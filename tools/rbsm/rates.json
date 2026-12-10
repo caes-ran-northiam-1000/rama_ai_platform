@@ -1,0 +1,8 @@
+{
+  "default_per_1m": 0.30,
+  "by_model": {
+    "lfm2.5": {"per_1m": 0.10, "prompt_per_1m": 0.08, "completion_per_1m": 0.20},
+    "nomic-embed": 0.02
+  },
+  "note": "USD per 1M tokens. A model entry may be a flat number or an object with optional prompt_per_1m / completion_per_1m overrides. RBSM Cost tab reads this file."
+}

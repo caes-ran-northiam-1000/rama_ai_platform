@@ -1,0 +1,48 @@
+{
+  "themes": {
+    "legacyWhite": {
+      "background": "#FAF9F7",
+      "surface": "#FFFFFF",
+      "surfaceRaised": "#F4F2EF",
+      "text": "#1D1C1A",
+      "muted": "#6D6862",
+      "border": "#E4E0DA",
+      "accent": "#4A5D52"
+    },
+    "graphite": {
+      "background": "#161719",
+      "surface": "#1E2023",
+      "surfaceRaised": "#24272B",
+      "text": "#E9E7E4",
+      "muted": "#A2A09C",
+      "border": "#32363B",
+      "accent": "#8FA898"
+    }
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64
+  ],
+  "radius": {
+    "control": 10,
+    "card": 14,
+    "composer": 18
+  },
+  "motion": {
+    "fastMs": 150,
+    "normalMs": 220,
+    "reducedMotion": "disable nonessential transforms and animation"
+  },
+  "typography": {
+    "bodyPx": 15,
+    "bodyLineHeight": 1.65,
+    "readingMaxWidthPx": 760
+  },
+  "note": "Starting tokens, not a completed contrast audit. Verify all foreground/background pairs, focus states and disabled states."
+}

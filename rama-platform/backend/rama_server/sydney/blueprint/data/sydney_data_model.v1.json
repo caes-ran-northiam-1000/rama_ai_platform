@@ -1,0 +1,128 @@
+{
+  "schema": "sydney.data_model.v1",
+  "entities": {
+    "project": {
+      "fields": {
+        "project_id": "uuid",
+        "user_id": "uuid",
+        "title": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "archived": "boolean",
+        "settings": "object"
+      },
+      "rules": [
+        "A project belongs to exactly one user.",
+        "Deleting a project must remove or make inaccessible its dependent project data.",
+        "Projects must support future collaboration roles without breaking single-user ownership."
+      ]
+    },
+    "project_chat_link": {
+      "fields": {
+        "project_id": "uuid",
+        "chat_id": "uuid",
+        "user_id": "uuid",
+        "added_at": "timestamp"
+      },
+      "rules": [
+        "A chat may belong to zero or more projects only if explicitly supported.",
+        "The initial Sydney contract requires one chat to belong to at most one project."
+      ]
+    },
+    "document": {
+      "fields": {
+        "document_id": "uuid",
+        "project_id": "uuid",
+        "user_id": "uuid",
+        "filename": "string",
+        "media_type": "string",
+        "size_bytes": "integer",
+        "sha256": "string",
+        "status": "enum[uploaded,parsing,ready,failed,deleted]",
+        "page_count": "integer|null",
+        "language": "string|null",
+        "metadata": "object",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
+      "rules": [
+        "Documents must be user-scoped.",
+        "Duplicate uploads are detected by SHA-256.",
+        "Documents with no extractable text must not be silently indexed.",
+        "Original source files must not be modified by parsing."
+      ]
+    },
+    "document_chunk": {
+      "fields": {
+        "chunk_id": "uuid",
+        "document_id": "uuid",
+        "project_id": "uuid",
+        "user_id": "uuid",
+        "ordinal": "integer",
+        "text": "string",
+        "page": "integer|null",
+        "section": "string|null",
+        "token_count": "integer",
+        "embedding_ref": "string|null"
+      },
+      "rules": [
+        "Every chunk must retain document and user ownership.",
+        "Chunks must preserve page or section provenance when available.",
+        "Chunk deletion must remove or invalidate associated embeddings."
+      ]
+    },
+    "summary": {
+      "fields": {
+        "summary_id": "uuid",
+        "document_id": "uuid",
+        "project_id": "uuid",
+        "user_id": "uuid",
+        "style": "enum[executive,detailed,sectioned,critical]",
+        "content": "string",
+        "source_refs": "array",
+        "model": "string|null",
+        "created_at": "timestamp"
+      },
+      "rules": [
+        "Summaries must retain source references.",
+        "Summaries must identify uncertainty and missing information."
+      ]
+    },
+    "tool_invocation": {
+      "fields": {
+        "invocation_id": "uuid",
+        "user_id": "uuid",
+        "project_id": "uuid|null",
+        "tool_name": "string",
+        "arguments": "object",
+        "permission_grants": "array",
+        "status": "enum[requested,approved,running,succeeded,failed,cancelled]",
+        "result_ref": "string|null",
+        "created_at": "timestamp",
+        "completed_at": "timestamp|null"
+      },
+      "rules": [
+        "Tools must declare required permissions.",
+        "Destructive tools require explicit user approval.",
+        "Every invocation must be auditable."
+      ]
+    },
+    "plugin": {
+      "fields": {
+        "plugin_id": "string",
+        "version": "string",
+        "user_id": "uuid|null",
+        "enabled": "boolean",
+        "permissions": "array",
+        "manifest_hash": "string",
+        "installed_at": "timestamp"
+      },
+      "rules": [
+        "Plugins must declare permissions.",
+        "Plugins must not gain implicit access to user data.",
+        "Plugin code must be locally reviewed or explicitly trusted by the user."
+      ]
+    }
+  }
+}

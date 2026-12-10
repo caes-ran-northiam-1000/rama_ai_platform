@@ -1,0 +1,198 @@
+openapi: 3.1.0
+info:
+  title: Sydney Application API
+  version: 1.0.0
+  description: >
+    Versioned Sydney application contract. Sydney must remain compatible with
+    Rama's existing authentication, authorization, CSRF, and daemon model.
+paths:
+  /api/sydney/v1/retrieve:
+    post:
+      summary: Retrieve and fuse project and canonical knowledge
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  maxLength: 4000
+                project_id:
+                  type: string
+                conversation_context:
+                  type: string
+                  maxLength: 16000
+                top_k:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                document_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Retrieval result
+        "401":
+          description: Authentication required
+        "403":
+          description: Project access denied
+        "422":
+          description: Validation error
+
+  /api/sydney/v1/projects:
+    get:
+      summary: List projects for the authenticated user
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Project list
+    post:
+      summary: Create a project
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "201":
+          description: Project created
+
+  /api/sydney/v1/projects/{project_id}/documents:
+    post:
+      summary: Upload a document to a project
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+      responses:
+        "202":
+          description: Upload accepted; parsing queued
+        "400":
+          description: Invalid upload
+        "403":
+          description: Project access denied
+
+  /api/sydney/v1/documents/{document_id}/summary:
+    post:
+      summary: Generate a document summary
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                style:
+                  type: string
+                  enum: [executive, detailed, sectioned, critical]
+                max_words:
+                  type: integer
+                  minimum: 50
+                  maximum: 5000
+      responses:
+        "202":
+          description: Summary job accepted
+
+  /api/sydney/v1/projects/{project_id}/ask:
+    post:
+      summary: Answer a question using project documents and canonical knowledge
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question:
+                  type: string
+                  maxLength: 4000
+                document_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                conversation_context:
+                  type: string
+                  maxLength: 16000
+      responses:
+        "200":
+          description: Answer or low-evidence response
+        "202":
+          description: Long-running answer job accepted
+
+  /api/sydney/v1/tools:
+    get:
+      summary: List available tools and required permissions
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Tool registry
+
+  /api/sydney/v1/plugins:
+    get:
+      summary: List installed plugins and permissions
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Plugin registry
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: rama_session

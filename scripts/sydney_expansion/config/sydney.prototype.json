@@ -1,0 +1,41 @@
+{
+  "features": {
+    "sydney_rag_v1": false,
+    "sydney_jobs_v1": false,
+    "sydney_health_v1": true,
+    "sydney_metrics_v1": true,
+    "sydney_rate_limit_v1": false,
+    "sydney_eval_v1": false
+  },
+  "retrieval": {
+    "lexical_limit": 40,
+    "vector_limit": 40,
+    "final_limit": 8,
+    "rrf_k": 60,
+    "enable_reranking": true,
+    "max_query_expansions": 2,
+    "min_overlap_tokens": 8
+  },
+  "citations": {
+    "require_at_least_one": false,
+    "reject_unknown_ids": true,
+    "max_citations": 16
+  },
+  "abstention": {
+    "enabled": true,
+    "minimum_sources": 1,
+    "minimum_score": 0.0
+  },
+  "jobs": {
+    "database_path": "data/sydney_jobs.sqlite3",
+    "workers": 2,
+    "max_attempts": 3,
+    "lease_seconds": 300
+  },
+  "rate_limit": {
+    "database_path": "data/sydney_rate_limits.sqlite3",
+    "window_seconds": 60,
+    "chat_limit": 30,
+    "upload_limit": 10
+  }
+}

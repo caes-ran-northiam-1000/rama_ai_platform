@@ -1,0 +1,83 @@
+.export-preflight-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.export-preflight {
+  width: min(460px, calc(100vw - 32px));
+  padding: 20px 22px;
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.25);
+}
+
+.export-preflight h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.export-preflight-file {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.export-preflight-summary {
+  margin: 6px 0 10px;
+}
+
+.export-preflight-warnings {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 0.9rem;
+}
+
+.export-preflight-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.export-preflight-actions button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.export-preflight-actions button.primary {
+  background: var(--accent, #1f3a5f);
+  border-color: transparent;
+  color: #fff;
+}
+
+.cv-export-progress {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  font-size: 0.85rem;
+}
+
+.cv-export-progress progress {
+  width: 140px;
+}

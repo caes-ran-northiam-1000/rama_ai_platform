@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DEPRECATED — do not install.
+
+     This placeholder predates the live launchd setup. The production
+     backend agent is ``com.rama.backend`` (see deploy/launchd/):
+
+       <venv-python> -m rama_server --root <repo-root>
+           serve --port 8798
+
+     working dir: <repo-root>/rama-platform/backend
+     PYTHONPATH:  <repo-root>/rama-platform/backend
+
+     Repo copies of all live agents live in deploy/launchd/. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.rama.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@RAMA_PYTHON@</string>
+    <string>-m</string>
+    <string>rama_server</string>
+    <string>--root</string>
+    <string>@RAMA_ROOT@</string>
+    <string>serve</string>
+    <string>--port</string>
+    <string>8798</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONPATH</key><string>@RAMA_ROOT@/rama-platform/backend</string>
+  </dict>
+  <key>WorkingDirectory</key><string>@RAMA_ROOT@/rama-platform/backend</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>/tmp/rama.out.log</string>
+  <key>StandardErrorPath</key><string>/tmp/rama.err.log</string>
+</dict>
+</plist>

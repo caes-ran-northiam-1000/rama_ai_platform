@@ -1,0 +1,133 @@
+{
+  "backend": {
+    "ok": false,
+    "url": "http://127.0.0.1:8799/api/ready",
+    "status_code": 503,
+    "status": "not_ready",
+    "checks": {
+      "liveness": {
+        "ok": true
+      },
+      "vision": {
+        "ok": true,
+        "status": "ok"
+      },
+      "model": {
+        "ok": false,
+        "backend": "echo",
+        "readiness": null,
+        "error": null
+      },
+      "knowledge_store": {
+        "ok": false,
+        "error": "Could not read active.json: [Errno 2] No such file or directory: '/tmp/rama-audit-ui-data/vector_store/active.json'"
+      },
+      "platform_db": {
+        "ok": true
+      },
+      "sydney": {
+        "ok": true,
+        "status": "healthy",
+        "checks": {
+          "database": {
+            "ok": true,
+            "latency_ms": 1.22
+          },
+          "daemon": {
+            "ok": true,
+            "backend": "echo",
+            "loaded": true,
+            "latency_ms": 0.01
+          },
+          "knowledge_store": {
+            "ok": true,
+            "documents": 0,
+            "chunks": 0,
+            "latency_ms": 1.09
+          },
+          "embeddings": {
+            "ok": true,
+            "model": "/Users/northiamran/Desktop/rama_ai_platform/default_embedding_model/default.gguf",
+            "latency_ms": 0.01
+          },
+          "job_queue": {
+            "ok": true,
+            "enabled": true,
+            "recent": 0,
+            "status_counts": {},
+            "queued": 0,
+            "running": 0,
+            "queue_depth": 0,
+            "last_error_at": null,
+            "recent_window_hours": 24,
+            "recent_failed": 0,
+            "recent_succeeded": 0,
+            "latency_ms": 1.6
+          },
+          "job_workers": {
+            "ok": true,
+            "enabled": true,
+            "pool_running": true,
+            "configured_workers": 2,
+            "alive_workers": 2,
+            "all_workers_alive": true,
+            "latency_ms": 0.05
+          },
+          "disk": {
+            "ok": true,
+            "path": "/tmp/rama-audit-ui-data",
+            "total_bytes": 245107195904,
+            "used_bytes": 231877222400,
+            "free_bytes": 13229973504,
+            "used_percent": 94.6,
+            "latency_ms": 0.04
+          }
+        }
+      },
+      "storage_migrations": {
+        "ok": true,
+        "manifest_version": 1,
+        "databases": [],
+        "drifted": [],
+        "errors": [],
+        "busy": []
+      }
+    }
+  },
+  "frontend": {
+    "ok": true,
+    "url": "http://127.0.0.1:5173",
+    "status_code": 200
+  },
+  "vision": {
+    "ok": true,
+    "url": "http://127.0.0.1:8080/health",
+    "status_code": 200,
+    "status": "ok"
+  },
+  "daemon": {
+    "ok": true,
+    "status": "ready",
+    "error": null
+  },
+  "model": {
+    "ok": true,
+    "status": "ready",
+    "runtime_present": true,
+    "slots": [
+      {
+        "name": "default",
+        "alias": null,
+        "state": "ready",
+        "source": "/Users/northiamran/Desktop/rama_ai_platform/config/config.json",
+        "loaded_at": null,
+        "last_used": 1796880573.351365,
+        "est_mem_bytes": null,
+        "pinned": false,
+        "idle_ttl_s": null,
+        "error": null,
+        "runtime_present": true
+      }
+    ]
+  }
+}

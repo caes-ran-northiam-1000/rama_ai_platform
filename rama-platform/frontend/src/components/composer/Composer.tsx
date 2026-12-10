@@ -1,0 +1,884 @@
+/**
+ * Composer — the primary message input for the Rama platform chat.
+ *
+ * Features:
+ * - Auto-growing textarea with keyboard shortcuts (Enter to send, Shift+Enter for newline)
+ * - Per-conversation context settings (scope/depth/collections) persisted to localStorage
+ * - File attachments (text, images with OCR, audio with STT, links to Sources)
+ * - Slash commands and @mentions autocomplete
+ * - Voice input (browser dictation + push-to-talk audio recording)
+ * - Prompt templates and translation instructions
+ * - Edit-and-resend with conversation branching
+ * - Failed send retry banner
+ * - Drag-and-drop visual feedback
+ * - Token estimate display
+ *
+ * This component is an orchestrator — it delegates to specialized hooks and
+ * sub-components for context management, autocomplete, voice input, and
+ * attachment rendering.
+ */
+import { useEffect, useMemo, useRef, useState, useCallback, useTransition } from 'react'
+import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
+import type { Attachment } from '../../types'
+import { api } from '../../lib/api/client'
+import Icon from '../common/Icon'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { usePopover } from './usePopover'
+import { useComposerContext } from './useComposerContext'
+import { useAudioRecording } from './useAudioRecording'
+import { useDictation } from './useDictation'
+import { useAutocomplete } from './useAutocomplete'
+import { ContextSettingsPopover } from './ContextSettingsPopover'
+import { ContextMeter } from './ContextMeter'
+import { AttachmentChip } from './AttachmentChip'
+import { AutocompleteMenu } from './AutocompleteMenu'
+import { VoiceInputPanel } from './VoiceInputPanel'
+import SendQueueBar from '../chat/SendQueueBar'
+import ShortcutsDialog from '../common/ShortcutsDialog'
+import { sendQueue, MAX_QUEUED } from '../../lib/chat/sendQueue'
+import { announce } from '../../lib/chat/announcer'
+import { useStopGeneration } from '../../lib/chat/useStopGeneration'
+import {
+  sanitizeFileName,
+  validateSafeUrl,
+  isTextFile,
+  isAudioFile,
+  formatFileSize,
+  estimateTokens,
+  buildAttachmentContext,
+  isAttachmentReady,
+  isBareUrl,
+} from './utils'
+import {
+  MAX_COMPOSER_HEIGHT,
+  MAX_TEXT_ATTACHMENT_SIZE,
+  MAX_ATTACHMENT_TEXT_LENGTH,
+  TOOL_COOLDOWN_MS,
+  DRAFT_DEBOUNCE_MS,
+  TRANSLATION_LANGUAGES,
+  ATTACHMENT_TOKEN_ESTIMATE,
+} from './constants'
+
+interface ComposerProps {
+  docked?: boolean
+  newChat?: boolean
+}
+
+export default function Composer({ docked = true, newChat = false }: ComposerProps) {
+  const a = useAppActions()
+  const st = useAppState(s => ({ activeThreadId: s.activeThreadId, attachments: s.attachments, drafts: s.drafts, editingMessage: s.editingMessage, messages: s.messages, projects: s.projects, sources: s.sources, streaming: s.streaming, templates: s.templates, threads: s.threads, user: s.user }))
+  
+  const threadKey = newChat ? 'new' : (st.activeThreadId ?? 'new')
+
+  // ---- Local state ----
+  const [value, setValue] = useState(st.drafts[threadKey] ?? '')
+  const [isDragging, setIsDragging] = useState(false)
+  const [savingTemplate, setSavingTemplate] = useState(false)
+  const [templateName, setTemplateName] = useState('')
+  const [translating, setTranslating] = useState(false)
+  const [language, setLanguage] = useState<string>(TRANSLATION_LANGUAGES[0])
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [projectId, setProjectId] = useState('')
+  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; supports_images?: boolean }>>([])
+  const [selectedModelProfile, setSelectedModelProfile] = useState(() => {
+    try { return window.localStorage.getItem('ramaChatModelProfile') ?? '__rama_default__' }
+    catch { return '__rama_default__' }
+  })
+
+  // ---- Refs ----
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const fileRefs = useRef(new Map<string, File>())
+  const appRef = useRef(a)
+  appRef.current = a
+  const draftTimer = useRef<number | undefined>(undefined)
+  const pendingDraft = useRef<{ key: string; text: string } | null>(null)
+  const lastToolCall = useRef(0)
+
+  // ---- Hooks ----
+  const { ctx, updateCtx } = useComposerContext(threadKey)
+  const audio = useAudioRecording(a.showToast)
+  const dictation = useDictation(a.showToast)
+  const toolsMenu = usePopover({ arrowNav: true })
+  const stop = useStopGeneration()
+
+  // Model choice is request-scoped: Rama keeps the shared corpus/retrieval
+  // pipeline, while the selected saved model handles generation for this send.
+  useEffect(() => {
+    if (!st.user) return
+    let cancelled = false
+    void api.models.options().then(profiles => {
+      if (cancelled) return
+      setModelProfiles(profiles)
+      const selected = (() => { try { return window.localStorage.getItem('ramaChatModelProfile') } catch { return null } })()
+      if (selected && selected !== '__rama_default__' && !profiles.some(profile => profile.profile_id === selected)) {
+        setSelectedModelProfile('__rama_default__')
+        try { window.localStorage.setItem('ramaChatModelProfile', '__rama_default__') } catch { /* storage may be disabled */ }
+      }
+    }).catch(() => { if (!cancelled) setModelProfiles([]) })
+    return () => { cancelled = true }
+  }, [st.user?.user_id])
+
+  const handleModelChange = useCallback((profileId: string) => {
+    setSelectedModelProfile(profileId)
+    try { window.localStorage.setItem('ramaChatModelProfile', profileId) } catch { /* storage may be disabled */ }
+  }, [])
+
+  // Mention pool for @autocomplete
+  const mentionPool = useMemo(
+    () => Array.from(new Set([
+      ...st.sources.map(s => s.title),
+      ...st.projects.map(p => p.name),
+      ...st.attachments.map(f => f.name),
+    ])),
+    [st.sources, st.projects, st.attachments],
+  )
+
+  // Autocomplete with useTransition for non-urgent filtering
+  const [, startTransition] = useTransition()
+  const autocomplete = useAutocomplete({
+    value,
+    onApply: (newValue: string) => {
+      startTransition(() => {
+        edit(newValue)
+      })
+    },
+    mentionPool,
+    templates: st.templates,
+    textareaRef,
+  })
+
+  const { depth, scopeMode, selected: selectedCollections } = ctx
+
+  // ---- Effects ----
+
+  // Sync value when thread changes
+  useEffect(() => {
+    setValue(st.drafts[threadKey] ?? '')
+  }, [threadKey, st.drafts[threadKey]])
+
+  // Prefill when editing a message
+  useEffect(() => {
+    if (st.editingMessage) setValue(st.editingMessage.text)
+  }, [st.editingMessage])
+
+  // Sync project ID from thread
+  useEffect(() => {
+    if (!st.editingMessage) {
+      setProjectId(newChat ? '' : (st.threads.find(t => t.id === st.activeThreadId)?.projectId ?? ''))
+    }
+  }, [st.activeThreadId, st.threads, st.editingMessage, newChat])
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const el = textareaRef.current
+    if (el) {
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
+    }
+  }, [value])
+
+  // ---- Draft persistence (debounced) ----
+  const flushDraft = useCallback(() => {
+    if (draftTimer.current !== undefined) {
+      window.clearTimeout(draftTimer.current)
+      draftTimer.current = undefined
+    }
+    const pending = pendingDraft.current
+    pendingDraft.current = null
+    if (pending) appRef.current.setDraft(pending.key, pending.text)
+  }, [])
+
+  const edit = useCallback((next: string) => {
+    setValue(next)
+    pendingDraft.current = { key: threadKey, text: next }
+    if (draftTimer.current !== undefined) window.clearTimeout(draftTimer.current)
+    draftTimer.current = window.setTimeout(flushDraft, DRAFT_DEBOUNCE_MS)
+  }, [threadKey, flushDraft])
+
+  // Flush draft on unmount, thread change, or page hide (tab close/crash).
+  useEffect(() => {
+    const onHide = () => flushDraft()
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      flushDraft()
+    }
+  }, [threadKey, flushDraft])
+
+  // ---- File attachment processing ----
+
+  /**
+   * Process a single file for attachment: classify by type, read content,
+   * and update attachment status. Handles text, image, audio, and link files.
+   */
+  const processFile = useCallback(async (file: File, id: string) => {
+    const safeName = sanitizeFileName(file.name)
+    const isImage = file.type.startsWith('image/')
+    const isAudio = isAudioFile(file)
+    const base: Attachment = {
+      id,
+      name: safeName,
+      kind: isImage ? 'image' : isAudio ? 'audio' : 'file',
+      size: formatFileSize(file.size),
+      url: isImage ? URL.createObjectURL(file) : undefined,
+      status: 'reading',
+    }
+    a.addAttachment(base)
+    fileRefs.current.set(id, file)
+
+    const textFile = isTextFile(file)
+
+    if (isAudio) {
+      a.updateAttachment(id, { status: 'reading', note: 'Transcribing locally…' })
+      try {
+        const res = await api.chat.mediaTranscribe(file, safeName) as {
+          status?: string; text?: string; engine?: string; error?: string; confidence?: number
+        }
+        if (res?.status === 'ok' && res.text) {
+          const label = `transcribed locally via ${res.engine ?? 'local STT'}; not persisted`
+          a.updateAttachment(id, {
+            status: 'ready',
+            note: `${label}${res.confidence != null ? ` · conf ${res.confidence}` : ''}`,
+            text: `--- ${safeName} (${label}) ---\n${res.text}`,
+          })
+        } else {
+          a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'Transcription unavailable.' })
+        }
+      } catch {
+        a.updateAttachment(id, { status: 'failed', note: 'Transcription request failed.' })
+      }
+    } else if (isImage) {
+      if (file.size > 4 * 1024 * 1024) {
+        a.updateAttachment(id, { status: 'unsupported', note: 'Image exceeds the 4 MiB vision limit. Use local OCR or resize the image.' })
+        return
+      }
+      try {
+        const vision = await api.chat.mediaVisionHealth()
+        const selectedProfile = modelProfiles.find(profile => profile.profile_id === selectedModelProfile)
+        a.updateAttachment(id, (vision.available || selectedProfile?.supports_images)
+          ? { status: 'ready', note: 'Ready — local vision model will analyze this image when sent.' }
+          : { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
+      } catch {
+        a.updateAttachment(id, { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
+      }
+    } else if (!textFile) {
+      a.updateAttachment(id, {
+        status: 'unsupported',
+        note: 'This file type is not available as chat context yet. Add it through Sources.',
+      })
+    } else if (file.size > MAX_TEXT_ATTACHMENT_SIZE) {
+      a.updateAttachment(id, { status: 'unsupported', note: 'Text attachments are limited to 1 MB.' })
+    } else {
+      try {
+        const text = (await file.text()).slice(0, MAX_ATTACHMENT_TEXT_LENGTH)
+        a.updateAttachment(id, { text, status: 'ready' })
+      } catch {
+        a.updateAttachment(id, { status: 'failed', note: 'The file could not be read.' })
+      }
+    }
+  }, [a, modelProfiles, selectedModelProfile])
+
+  /**
+   * Attach one or more files. Files are processed asynchronously.
+   */
+  const attach = useCallback(async (files: FileList | File[]) => {
+    for (const file of Array.from(files)) {
+      const id = crypto.randomUUID()
+      await processFile(file, id)
+    }
+  }, [processFile])
+
+  // Listen for drag-and-drop from ChatView
+  const attachRef = useRef(attach)
+  attachRef.current = attach
+  useEffect(() => {
+    const drop = (event: Event) => void attachRef.current((event as CustomEvent<File[]>).detail)
+    window.addEventListener('atlas-files', drop)
+    return () => window.removeEventListener('atlas-files', drop)
+  }, [])
+
+  // Drag-and-drop visual feedback
+  useEffect(() => {
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault()
+        setIsDragging(true)
+      }
+    }
+    const onDragLeave = () => setIsDragging(false)
+    const onDrop = () => setIsDragging(false)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
+  // ---- OCR for images ----
+
+  /**
+   * Run local OCR on an image attachment.
+   */
+  const handleOcr = useCallback(async (id: string) => {
+    const file = fileRefs.current.get(id)
+    if (!file) return
+    a.updateAttachment(id, { status: 'reading', note: 'Extracting text locally (tesseract)…' })
+    try {
+      const res = await api.chat.mediaOcr(file) as {
+        status?: string; text?: string; confidence?: number; error?: string
+      }
+      if (res?.status === 'ok' && res.text) {
+        const conf = res.confidence != null ? ` · conf ${res.confidence}` : ''
+        a.updateAttachment(id, {
+          status: 'ready',
+          note: `extracted via local OCR (tesseract)${conf}; not persisted`,
+          text: `--- ${file.name} (extracted via local OCR; not persisted) ---\n${res.text}`,
+        })
+      } else {
+        a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'OCR unavailable — no local engine installed.' })
+      }
+    } catch {
+      a.updateAttachment(id, { status: 'failed', note: 'OCR request failed.' })
+    }
+  }, [a])
+
+  // ---- Save link to Sources ----
+
+  /**
+   * Register a pasted link as a Sources intake entry.
+   */
+  const handleSaveLinkToSources = useCallback(async (file: Attachment) => {
+    if (!file.url) return
+    try {
+      await api.intake.register({ kind: 'url', uri: file.url, name: file.name })
+      fileRefs.current.delete(file.id)
+      a.removeAttachment(file.id)
+      a.showToast('Link sent to Sources — capture it there to use it as evidence.')
+    } catch {
+      a.showToast('This link could not be registered in Sources.')
+    }
+  }, [a])
+
+  // ---- Audio transcript attachment ----
+
+  const handleAttachAudioTranscript = useCallback(() => {
+    audio.attachTranscript((text, engine) => {
+      a.addAttachment({
+        id: crypto.randomUUID(),
+        name: 'recording.webm',
+        kind: 'file',
+        status: 'ready',
+        note: engine ?? 'recorded transcript',
+        text: `--- recording.webm (${engine ?? 'recorded; transcribed locally'}) ---\n${text.slice(0, MAX_ATTACHMENT_TEXT_LENGTH)}`,
+      })
+    })
+  }, [a, audio])
+
+  // ---- Dictation ----
+
+  const handleDictationDone = useCallback((transcript: string) => {
+    if (transcript.trim()) {
+      edit(`${value}${value ? ' ' : ''}${transcript.trim()}`)
+    }
+    dictation.setTranscript('')
+    dictation.stopDictation()
+  }, [value, edit, dictation])
+
+  // ---- Submit ----
+
+  /**
+   * Submit the current message. Handles tool commands, attachments, and
+   * context options. The input is cleared immediately on submit — the send
+   * is fire-and-forget; failures are handled by the store's failedSends queue.
+   */
+  const submit = useCallback(async () => {
+    const now = Date.now()
+
+    // Explicit tool invocation — `/tool <name> {json}` (rate-limited, never queued)
+    const toolMatch = value.trim().match(/^\/tool\s+(\S+)(?:\s+(\{[\s\S]*\}))?\s*$/)
+    if (toolMatch) {
+      if (st.streaming) { a.showToast('Tools can run once the current response has finished.'); return }
+      if (now - lastToolCall.current < TOOL_COOLDOWN_MS) { a.showToast('Please wait before running another tool.'); return }
+      let args: Record<string, unknown> | null = null
+      if (toolMatch[2]) {
+        try { args = JSON.parse(toolMatch[2]) as Record<string, unknown> }
+        catch { a.showToast('Tool args must be valid JSON.'); return }
+      }
+      lastToolCall.current = now
+      edit('')
+      void a.runTool(toolMatch[1], args)
+      return
+    }
+
+    const text = value.trim() ||
+      (st.attachments.length
+        ? 'Please review the attached context and summarize its key contents, claims and open questions.'
+        : '')
+    if (!text) return
+
+    // Block if non-link attachments aren't ready
+    const unavailable = st.attachments.filter(item => !isAttachmentReady(item))
+    if (unavailable.length) {
+      a.showToast(
+        `Remove or add unsupported files through Sources before sending: ${unavailable.map(item => item.name).join(', ')}`,
+      )
+      return
+    }
+
+    const attachmentNote = st.attachments.length
+      ? `\n\n[Attached context: ${st.attachments.map(item => item.name).join(', ')}]`
+      : ''
+    const attachmentsText = buildAttachmentContext(st.attachments)
+    const imageAttachments = await Promise.all(st.attachments.flatMap(item => {
+      const file = fileRefs.current.get(item.id)
+      if (item.kind !== 'image' || !file || item.status !== 'ready' || file.size > 4 * 1024 * 1024) return []
+      return [file.arrayBuffer().then(buffer => {
+        const bytes = new Uint8Array(buffer)
+        let binary = ''
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+        }
+        return {
+        name: item.name, mime_type: file.type || 'image/png',
+        attachment_id: item.id, data: btoa(binary),
+      }})]
+    }))
+    const collectionIds = scopeMode === 'all' ? null : scopeMode === 'selected' ? selectedCollections : []
+    // Capture before clearing edit state
+    const supersedesMessageId = st.editingMessage?.serverId
+    const body = text + attachmentNote
+    const options = {
+      collectionIds,
+      useKnowledge: scopeMode !== 'none',
+      depth,
+      attachmentsText,
+      modelProfileId: selectedModelProfile === '__rama_default__' ? undefined : selectedModelProfile,
+      supersedesMessageId,
+      forceNew: newChat,
+      imageAttachments,
+    }
+
+    if (st.streaming) {
+      if (sendQueue.get().items.length >= MAX_QUEUED) {
+        a.showToast(`${MAX_QUEUED} messages are already queued. Wait for Rama to catch up.`)
+        return
+      }
+      const ok = sendQueue.enqueue({
+        threadKey,
+        text: body,
+        projectId: projectId || undefined,
+        options,
+      })
+      if (!ok) {
+        a.showToast(`${MAX_QUEUED} messages are already queued. Wait for Rama to catch up.`)
+        return
+      }
+      // Clear the input immediately; the store handles success / failure from here.
+      edit('')
+      a.clearAttachments()
+      a.cancelEdit()
+      flushDraft()
+      announce(`Message queued. It will send when the response finishes. ${sendQueue.get().items.length} waiting.`)
+      return
+    }
+
+    // Clear the input IMMEDIATELY — before the async send. The store's send
+    // handles success (clears draft) and failure (queues in failedSends).
+    edit('')
+    a.clearAttachments()
+    a.cancelEdit()
+    flushDraft()
+
+    // Fire-and-forget — do not await. Failures surface via failedSends banner.
+    void a.send(body, projectId, options)
+  }, [a, value, projectId, scopeMode, selectedCollections, depth, edit, flushDraft, selectedModelProfile])
+
+  // ---- Keyboard handler ----
+
+  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // IME: Enter confirms a candidate and must never send (keyCode 229 covers older Safari)
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    // Autocomplete menu navigation
+    if (autocomplete.handleKeyDown(event)) return
+
+    if (event.key === 'Escape') {
+      if (st.editingMessage) { event.preventDefault(); a.cancelEdit(); return }
+      if (st.streaming) { event.preventDefault(); stop(); return }
+    }
+
+    // ↑ in an empty composer → edit the last message you sent
+    if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey
+      && value === '' && !st.streaming) {
+      const last = [...st.messages].reverse().find(m => m.role === 'user' && m.serverId)
+      if (last) {
+        event.preventDefault()
+        window.dispatchEvent(new CustomEvent('rama:edit-message', { detail: { id: last.serverId } }))
+      }
+      return
+    }
+
+    // Send on Enter (without Shift). On touch keyboards Enter inserts a
+    // newline; Ctrl/⌘+Enter always sends.
+    if (event.key === 'Enter') {
+      const mod = event.metaKey || event.ctrlKey
+      const touch = window.matchMedia?.('(pointer: coarse)')?.matches ?? false
+      if (event.shiftKey || (touch && !mod)) return
+      event.preventDefault()
+      void submit()
+    }
+  }, [autocomplete, a, value, submit, stop])
+
+  // ---- Paste handler ----
+
+  const onPaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (event.clipboardData.files.length) {
+      event.preventDefault()
+      void attach(event.clipboardData.files)
+      return
+    }
+    const pasted = event.clipboardData.getData('text').trim()
+    if (isBareUrl(pasted)) {
+      const safeUrl = validateSafeUrl(pasted)
+      if (safeUrl) {
+        a.addAttachment({
+          id: crypto.randomUUID(),
+          name: safeUrl,
+          kind: 'link',
+          url: safeUrl,
+          status: 'unsupported',
+          note: 'Capture this URL in Sources before using it as evidence.',
+        })
+      }
+    }
+  }, [attach, a])
+
+  // ---- Template saving ----
+
+  const saveCurrentTemplate = useCallback(() => {
+    if (!templateName.trim() || !value.trim()) return
+    a.saveTemplate(templateName.trim(), value.trim())
+    setTemplateName('')
+    setSavingTemplate(false)
+  }, [templateName, value, a])
+
+  // ---- Computed values ----
+
+  // Context breakdown for the meter: prior turns count as cached input
+  // (prompt-cache reuse); the draft + attachments are fresh input.
+  const { historyTokens, inputTokens, tokenEstimate } = useMemo(() => {
+    const history = estimateTokens(st.messages.reduce((t, m) => t + m.content.length, 0))
+    const input = estimateTokens(value.length) + st.attachments.length * ATTACHMENT_TOKEN_ESTIMATE
+    return { historyTokens: history, inputTokens: input, tokenEstimate: history + input }
+  }, [value.length, st.messages, st.attachments.length])
+
+  const hasContent = !!value.trim() || !!st.attachments.length
+
+  // ---- Render ----
+
+  const threadTitle = newChat ? 'New chat' : (st.threads.find(t => t.id === st.activeThreadId)?.title || 'New chat')
+
+  return (
+    <div className={`composer-wrap ${docked ? '' : 'inline'} ${isDragging ? 'drag-over' : ''}`}>
+      <div
+        className="composer-shell"
+        onClick={e => {
+          // Clicking chrome (title bar, padding, rails) focuses the input;
+          // real controls keep their own behavior.
+          const t = e.target as HTMLElement
+          if (t.closest('button, input, select, textarea, a, label, [role="button"], [role="menu"], [role="dialog"], .menu-pop, .composer-chip')) return
+          textareaRef.current?.focus()
+        }}
+      >
+      <div className="composer-titlebar"><span className="composer-title">{threadTitle}</span></div>
+      <SendQueueBar />
+      {/* Edit banner */}
+      {st.editingMessage && (
+        <div className="edit-banner" role="status">
+          Editing an earlier message — sending creates a new branch; the original is preserved.
+          <button type="button" className="text-button" onClick={a.cancelEdit}>Cancel edit</button>
+        </div>
+      )}
+
+      <div className={`composer ${isDragging ? 'drag-active' : ''}`}>
+        {/* Drag-and-drop overlay */}
+        {isDragging && (
+          <div className="composer-drop-overlay" role="status">
+            Drop files to attach
+          </div>
+        )}
+
+        {/* Attachments row */}
+        {!!st.attachments.length && (
+          <div className="attachment-row">
+            {st.attachments.map(file => (
+              <AttachmentChip
+                key={file.id}
+                attachment={file}
+                hasFile={fileRefs.current.has(file.id)}
+                onOcr={handleOcr}
+                onSaveToSources={handleSaveLinkToSources}
+                onRemove={(id) => { fileRefs.current.delete(id); a.removeAttachment(id) }}
+                onShowToast={a.showToast}
+              />
+            ))}
+            <button type="button" className="text-button" onClick={a.clearAttachments}>
+              Remove all
+            </button>
+          </div>
+        )}
+
+        {/* Textarea with autocomplete */}
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          aria-label="Message"
+          placeholder={st.streaming
+            ? 'Rama is responding… type your next message and it will send when she’s done'
+            : 'Ask a question, explore an idea, or type / for prompt tools…'}
+          value={value}
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={autocomplete.menuOpen}
+          aria-controls={autocomplete.menuOpen ? 'composer-menu' : undefined}
+          aria-activedescendant={autocomplete.menuOpen ? `composer-opt-${autocomplete.activeIndex}` : undefined}
+          onChange={event => edit(event.target.value)}
+          onPaste={onPaste}
+          onKeyDown={onKeyDown}
+        />
+
+        {/* Autocomplete menu */}
+        <AutocompleteMenu
+          options={autocomplete.options}
+          activeIndex={autocomplete.activeIndex}
+          isSlashMenu={value.startsWith('/')}
+          onChoose={autocomplete.choose}
+          onHover={autocomplete.setActiveIndex}
+        />
+
+        {/* Composer toolbar row */}
+        <div className="composer-row">
+          <div className="composer-tools">
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              hidden
+              type="file"
+              multiple
+              aria-label="Choose files to attach"
+              onChange={event => {
+                if (event.target.files) void attach(event.target.files)
+                event.target.value = ''
+              }}
+            />
+
+            {/* + menu (attachments and prompt tools) */}
+            <DropdownMenu.Root open={toolsMenu.open} onOpenChange={toolsMenu.setOpen}>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className={`icon-btn ${toolsMenu.open ? 'on' : ''}`}
+                  aria-label="Add attachments and prompt tools"
+                  title="Attach files and prompt tools"
+                >
+                  <Icon name="plus" size={18} />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content className="menu-pop up" side="top" align="start" sideOffset={6} aria-label="Attachments and prompt tools">
+                  <DropdownMenu.Item onSelect={() => fileInputRef.current?.click()}>
+                    <Icon name="paperclip" size={16} /> Attach files
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => void audio.toggleRecording()}>
+                    <Icon name={audio.isBusy ? 'stop' : 'record'} size={16} />{' '}
+                    {audio.isBusy ? 'Stop recording' : 'Record audio clip'}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className="menu-sep" />
+                  <DropdownMenu.Item disabled={!value.trim()} onSelect={() => { setSavingTemplate(true); setTranslating(false) }}>
+                    <Icon name="bookmark" size={16} /> Save prompt as template
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => { setTranslating(true); setSavingTemplate(false) }}>
+                    <Icon name="refresh" size={16} /> Add translation instruction
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className="menu-sep" />
+                  <DropdownMenu.Item onSelect={() => setShowShortcuts(true)}>
+                    <Icon name="keyboard" size={16} /> Keyboard shortcuts
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+
+            {/* Dictation button */}
+            <button
+              type="button"
+              className={`icon-btn ${dictation.isRecording ? 'on' : ''}`}
+              title={dictation.isRecording ? 'Stop dictation' : 'Dictate'}
+              aria-label="Dictate"
+              aria-pressed={dictation.isRecording}
+              onClick={dictation.startDictation}
+            >
+              <Icon name="mic" size={17} />
+            </button>
+
+            {/* Context settings popover */}
+            <ContextSettingsPopover
+              ctx={ctx}
+              updateCtx={updateCtx}
+              projectId={projectId}
+            />
+            {/* Context meter — ring + usage breakdown (always visible) */}
+            <ContextMeter used={tokenEstimate} cached={historyTokens} input={inputTokens} />
+          </div>
+
+          {/* Send / Queue / Stop */}
+          <div className="composer-end">
+            {st.user && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button type="button" className="composer-model-picker" aria-label="Choose model for this reply"
+                    title="Choose which model generates this reply. Rama keeps the same sources, corpus, retrieval, and research context.">
+                    <span>{selectedModelProfile === '__rama_default__' ? 'Rama · Default' : (() => {
+                      const profile = modelProfiles.find(item => item.profile_id === selectedModelProfile)
+                      return profile ? `${profile.name} · ${profile.model}` : 'Rama · Default'
+                    })()}</span>
+                    <Icon name="chevron-down" size={13} />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="composer-model-menu" align="end" side="top" sideOffset={8} collisionPadding={12}>
+                    <div className="composer-model-menu-label">Generate with</div>
+                    <DropdownMenu.RadioGroup value={selectedModelProfile} onValueChange={handleModelChange}>
+                      <DropdownMenu.RadioItem className="composer-model-option" value="__rama_default__">
+                        <span className="composer-model-check"><DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator></span>
+                        <span className="composer-model-option-copy"><strong>Rama</strong><small>Default · shared retrieval</small></span>
+                      </DropdownMenu.RadioItem>
+                      {modelProfiles.map(profile => (
+                        <DropdownMenu.RadioItem className="composer-model-option" key={profile.profile_id} value={profile.profile_id}>
+                          <span className="composer-model-check"><DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator></span>
+                          <span className="composer-model-option-copy"><strong>{profile.name}</strong><small>{profile.model}{profile.loaded ? '' : ' · Loads on use'}</small></span>
+                        </DropdownMenu.RadioItem>
+                      ))}
+                      {modelProfiles.length === 0 && <div className="composer-model-empty">No saved models yet</div>}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
+            {st.streaming && (
+              <>
+                {hasContent && (
+                  <button type="button" className="composer-queue-btn" onClick={() => submit()}
+                    aria-label="Queue message to send when the response finishes">
+                    <Icon name="send" size={14} /> Queue
+                  </button>
+                )}
+                <button type="button" className="btn streaming-stop" onClick={stop} aria-keyshortcuts="Escape">
+                  <Icon name="stop" size={13} /> Stop
+                </button>
+              </>
+            )}
+            {!st.streaming && (
+              <button
+                type="button"
+                className="composer-send"
+                disabled={!hasContent}
+                onClick={() => submit()}
+                aria-label="Send message"
+              >
+                <Icon name="send" size={17} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Template saving panel */}
+        {savingTemplate && (
+          <div className="inline-composer-panel">
+            <label>
+              Template name
+              <input
+                className="input"
+                value={templateName}
+                onChange={event => setTemplateName(event.target.value)}
+                placeholder="e.g. Weekly research review"
+                autoFocus
+                onKeyDown={event => {
+                  if (event.key === 'Enter') { event.preventDefault(); saveCurrentTemplate() }
+                  if (event.key === 'Escape') { setSavingTemplate(false); setTemplateName('') }
+                }}
+              />
+            </label>
+            <div>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!templateName.trim() || !value.trim()}
+                onClick={saveCurrentTemplate}
+              >
+                Save template
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => { setSavingTemplate(false); setTemplateName('') }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Translation panel */}
+        {translating && (
+          <div className="inline-composer-panel">
+            <label>
+              Target language
+              <select
+                className="input"
+                value={language}
+                onChange={event => setLanguage(event.target.value)}
+              >
+                {TRANSLATION_LANGUAGES.map(item => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <div>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!value.trim()}
+                onClick={() => {
+                  edit(`Translate into ${language}:\n${value}`)
+                  setTranslating(false)
+                }}
+              >
+                Add translation instruction
+              </button>
+              <button type="button" className="btn" onClick={() => setTranslating(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Voice input panels */}
+        <VoiceInputPanel
+          isAudioRecording={audio.isBusy}
+          audioPreview={audio.preview}
+          onAudioPreviewChange={audio.setPreview}
+          onAttachTranscript={handleAttachAudioTranscript}
+          isDictating={dictation.isRecording}
+          dictationTranscript={dictation.transcript}
+          onDictationTranscriptChange={dictation.setTranscript}
+          onDictationDone={() => handleDictationDone(dictation.transcript)}
+        />
+      </div>
+      </div>
+
+      {/* Keyboard shortcuts help */}
+      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+    </div>
+  )
+}

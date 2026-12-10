@@ -1,0 +1,47 @@
+{
+  "sydney": {
+    "version": "0.1.0",
+    "release_channel": "preview",
+    "features": {
+      "sydney_rag_v1": false,
+      "sydney_jobs_v1": false,
+      "sydney_health_v1": true,
+      "sydney_metrics_v1": true,
+      "sydney_rate_limit_v1": false,
+      "sydney_eval_v1": false,
+      "sydney_projects_v1": false,
+      "sydney_documents_v1": false,
+      "sydney_summaries_v1": false,
+      "sydney_treaty_analysis_v1": false,
+      "sydney_read_aloud_v1": false,
+      "sydney_dictation_v1": false,
+      "sydney_export_v1": false,
+      "sydney_agent_tools_v1": false,
+      "sydney_plugins_v1": false,
+      "sydney_collaboration_v1": false
+    },
+    "agent": {
+      "default_mode": "research",
+      "require_approval_for_destructive_tools": true,
+      "allow_external_network": false,
+      "allow_code_execution": false,
+      "audit_all_tool_invocations": true
+    },
+    "plugins": {
+      "enabled": false,
+      "require_manifest_signature_or_explicit_trust": true,
+      "default_network_access": false
+    },
+    "evaluation": {
+      "retrieval_gate": true,
+      "citation_gate": true,
+      "prompt_injection_gate": true,
+      "human_review_gate": true
+    },
+    "operations": {
+      "backup_before_major_release": true,
+      "retention_days": 30,
+      "job_history_limit": 10000
+    }
+  }
+}

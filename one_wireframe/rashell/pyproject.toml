@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rashell"
+version = "1.2.0"
+description = "A themed PySide6 desktop application shell."
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.6", "mypy>=1.10", "build>=1.2"]
+keyring = ["keyring>=25"]
+
+[project.scripts]
+rashell = "rashell.app:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+rashell = ["py.typed", "style/*.qss"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "skip"
+files = [
+    "src/rashell/actions/__init__.py",
+    "src/rashell/chrome/workspace_pill.py",
+    "src/rashell/concurrency/__init__.py",
+    "src/rashell/core/prefs.py",
+    "src/rashell/diagnostics/__init__.py",
+    "src/rashell/dialogs/__init__.py",
+    "src/rashell/mvvm/__init__.py",
+    "src/rashell/navigation/__init__.py",
+    "src/rashell/persistence/__init__.py",
+    "src/rashell/platform/native.py",
+    "src/rashell/plugins/__init__.py",
+    "src/rashell/settings/appearance.py",
+    "src/rashell/shell/main_window.py",
+    "src/rashell/shell/widget_shell.py",
+    "scripts/check_manifest.py",
+    "scripts/generate_api_docs.py",
+    "scripts/gallery.py",
+    "tests/test_helpers.py",
+    "tests/test_shell_features.py",
+    "tests/test_window_chrome.py",
+]

@@ -1,0 +1,89 @@
+Dev login through UI; fixture attached using existing file input.
+Question: What fruit is shown?
+200 GET /src/lib/api/client.ts
+200 GET /src/lib/api/ramaAdapter.ts
+200 GET /src/lib/api/http.ts
+200 GET /src/lib/api/domains/knowledge.ts
+200 GET /src/lib/api/domains/projects.ts
+200 GET /src/lib/api/domains/artifacts.ts
+200 GET /src/lib/api/domains/chat.ts
+200 GET /src/lib/api/chatKit.ts
+200 GET /src/lib/api/domains/objectLibrary.ts
+200 GET /src/lib/api/domains/eval.ts
+200 GET /src/lib/api/domains/intake.ts
+200 GET /src/lib/api/domains/models.ts
+200 GET /src/lib/api/domains/sources.ts
+200 GET /src/lib/api/domains/research.ts
+200 GET /src/lib/api/domains/claims.ts
+200 GET /src/lib/api/domains/missions.ts
+200 GET /src/lib/api/domains/notifications.ts
+200 GET /src/lib/api/domains/documents.ts
+200 GET /src/lib/api/domains/studio.ts
+200 GET /src/lib/api/domains/system.ts
+200 GET /src/lib/api/result.ts
+200 GET /src/lib/api/sse.ts
+200 GET /api/auth/me
+200 GET /api/auth/me
+200 POST /api/auth/dev-login
+200 GET /api/sydney/notifications
+200 GET /api/sydney/workspace/projects
+200 GET /api/account/preferences
+200 GET /api/conversations
+200 GET /api/v4/memory
+200 GET /api/v5/artifact-store
+200 GET /api/sydney/notifications
+200 GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+200 GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+200 GET /api/models/options
+200 GET /api/logs
+200 GET /api/models/options
+200 GET /api/logs
+200 GET /api/sydney/workspace/projects/dc55d377-0b8c-4953-9415-1e1bd033f221
+200 GET /api/sydney/workspace/projects/c0b9a2c5-c6f3-47e6-b977-725b95564a13
+200 GET /api/media/vision-health
+200 GET /api/knowledge/collections
+200 GET /api/models/options
+200 PATCH /api/account/preferences
+200 GET /api/v5/artifacts
+200 GET /api/models/options
+200 GET /api/v5/artifacts
+200 GET /api/knowledge/collections/14f18770c3d64b1f8fc97f8eda8e0a66/documents
+200 GET /api/knowledge/collections/3b1087852f554db385860767ef464120/documents
+200 GET /api/knowledge/collections/e2b8ec8619f740959c298506dfab82aa/documents
+200 POST /api/chat/stream
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+Skip to main content
+Chats
+What fruit is shown? [Attached context: real-photo-apple.jpg]
+9+
+2 messages  Private to this workspaceStarted 10 Dec, 09:48 · Active 10 Dec, 09:49
+Canvas
+Find
+TODAY
+What fruit is shown?
+
+[Attached context: real-photo-apple.jpg]
+Copy
+Edit
+9:48
+Activity · Complete
+3 steps
+Based on local vision helper (local-vision)
+
+The fruit shown is a red apple.
+
+Library grounding unavailableNo Library sources matched this question; the response may use the model’s general knowledge.
+Context & process
+Scope: all · 0 history turns
+Copy
+Regenerate
+Read aloud
+Feedback
+9:49
+WHAT FRUIT IS SHOWN? [ATTACHED CONTEXT: REAL-PHOTO-APPLE.JPG]
+All sources
+Rama · Default
+Response complete. 7 words. Press Alt plus Up Arrow to read it.

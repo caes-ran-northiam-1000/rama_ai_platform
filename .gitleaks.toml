@@ -1,0 +1,18 @@
+# gitleaks configuration — extend allowlists as needed, never allowlist real secrets.
+title = "rama gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist"
+paths = [
+  '''\.secrets\.baseline$''',
+  '''audit_report.*\.md$''',
+  '''reports/.*\.md$''',
+  '''tests/fixtures/.*''',
+  '''webapp/static/sw\.js$''',
+]
+regexes = [
+  '''(?i)(example|placeholder|dummy|test|fake|your[_-]?(api[_-]?)?key|redacted|<.*>)''',
+]

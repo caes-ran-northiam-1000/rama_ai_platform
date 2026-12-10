@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maya-data-workbench"
+version = "0.1.0"
+description = "Maya Data Workbench - A PySide6 GUI app to view, edit, and analyze records from various file formats"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.5",
+    "pandas>=2.1",
+    "pyarrow>=14",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+maya-data-workbench = "maya_data_workbench.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+records_viewer = ["py.typed"]

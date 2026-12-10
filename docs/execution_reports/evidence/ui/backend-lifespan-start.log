@@ -1,0 +1,62 @@
+INFO:     Started server process [3325]
+INFO:     Waiting for application startup.
+2026-12-10 11:20:49,761 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 503 Service Unavailable"
+2026-12-10 11:20:50,790 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 200 OK"
+2026-12-10 11:20:50,799 INFO rama.models: model backend echo ready
+ggml_metal_device_init: tensor API disabled for pre-M5 and pre-A19 devices
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: compiled 'fa_aux' library in 5.050 sec
+ggml_metal_library_compile_all: compiled 'fa_f16' library in 2.960 sec
+ggml_metal_library_compile_all: compiled 'fa_f32' library in 2.960 sec
+ggml_metal_library_compile_all: compiled 'fa_q4_0' library in 6.169 sec
+ggml_metal_library_compile_all: compiled 'fa_q4_1' library in 3.486 sec
+ggml_metal_library_compile_all: compiled 'fa_q5_0' library in 7.287 sec
+ggml_metal_library_compile_all: compiled 'fa_q5_1' library in 5.050 sec
+ggml_metal_library_compile_all: compiled 'fa_q8_0' library in 3.109 sec
+ggml_metal_library_compile_all: compiled 'fa_tensor' library in 0.451 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_f16' library in 10.425 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_f32' library in 7.256 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q4_0' library in 9.321 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q4_1' library in 9.119 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q5_0' library in 9.365 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q5_1' library in 6.973 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q8_0' library in 7.164 sec
+ggml_metal_library_compile_all: compiled 'mul_mv' library in 3.254 sec
+ggml_metal_library_compile_all: compiled 'mul_mv_mma' library in 4.133 sec
+ggml_metal_library_compile_all: compiled 'mul_mm' library in 6.486 sec
+ggml_metal_library_compile_all: compiled 'quantize' library in 5.048 sec
+ggml_metal_library_compile_all: compiled 'softmax' library in 5.048 sec
+ggml_metal_library_compile_all: compiled 'norm' library in 7.285 sec
+ggml_metal_library_compile_all: compiled 'unary' library in 0.543 sec
+ggml_metal_library_compile_all: compiled 'binbcast' library in 7.163 sec
+ggml_metal_library_compile_all: compiled 'reduce' library in 2.958 sec
+ggml_metal_library_compile_all: compiled 'tri' library in 0.500 sec
+ggml_metal_library_compile_all: compiled 'ssm' library in 0.526 sec
+ggml_metal_library_compile_all: compiled 'wkv' library in 3.073 sec
+ggml_metal_library_compile_all: compiled 'gated_delta_net' library in 3.107 sec
+ggml_metal_library_compile_all: compiled 'solve_tri' library in 3.107 sec
+ggml_metal_library_compile_all: compiled 'rope' library in 2.958 sec
+ggml_metal_library_compile_all: compiled 'conv' library in 5.275 sec
+ggml_metal_library_compile_all: compiled 'upscale' library in 0.500 sec
+ggml_metal_library_compile_all: compiled 'argsort' library in 7.163 sec
+ggml_metal_library_compile_all: compiled 'pool' library in 2.958 sec
+ggml_metal_library_compile_all: compiled 'misc' library in 3.410 sec
+ggml_metal_library_compile_all: loaded 36 libraries from embedded data in 10.425 sec (max single = 10.425 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M2)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple8  (1008)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = false
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  =  5726.63 MB
+2026-12-10 11:21:02,021 INFO rama: embedder active: llamacpp_embedding
+2026-12-10 11:21:02,058 INFO rama_server.sydney.jobs_runtime: sydney job workers started (2)
+INFO:     Application startup complete.
+ERROR:    [Errno 48] error while attempting to bind on address ('127.0.0.1', 8798): address already in use
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.

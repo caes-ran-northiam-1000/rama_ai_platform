@@ -1,0 +1,303 @@
+"""Owns the active generation backend and a bounded generation queue."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import threading
+import time
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any
+from collections.abc import AsyncIterator
+
+from .backends import BackendError, DaemonBackend, EchoBackend, build_backend
+from .base import ChatMessage, GenParams, ModelBackend
+
+log = logging.getLogger("rama.models")
+
+
+class ModelManager:
+    def __init__(self, project_root: Path, allowed_hosts: list[str], concurrency: int = 2):
+        self.project_root = project_root
+        self.allowed_hosts = allowed_hosts
+        self.backend: ModelBackend = EchoBackend()
+        # The app-configured Rama model is the stable chat fallback. Admin
+        # model-page actions may load another backend without replacing it.
+        self._fallback_backend: ModelBackend = self.backend
+        self.embedder: ModelBackend | None = None
+        self.profile: dict[str, Any] = {"backend": "echo", "config": {}}
+        self._fallback_profile: dict[str, Any] = self.profile
+        self._active_signature = hashlib.sha256(json.dumps(
+            ["echo", {}], sort_keys=True, default=str).encode()).hexdigest()
+        self.last_error: str | None = None
+        self.loaded_at: float = time.time()
+        self._swap_lock = asyncio.Lock()
+        self._sem = asyncio.Semaphore(max(1, concurrency))
+        self._concurrency = max(1, concurrency)
+        self._waiting = 0
+        self._active = 0
+        self._daemon_readiness = "unknown"
+        self._daemon_readiness_by_backend: dict[int, str] = {}
+        self._profile_backends: dict[str, ModelBackend] = {}
+        self._profile_signatures: dict[str, str] = {}
+        self._profile_meta: dict[str, dict[str, Any]] = {}
+        self._profile_lock = asyncio.Lock()
+        self._request_profile: ContextVar[str | None] = ContextVar(
+            f"rama_model_profile_{id(self)}", default=None)
+
+    @property
+    def current_backend(self) -> ModelBackend:
+        """Backend serving this async request, or Rama's configured default."""
+        profile_id = self._request_profile.get()
+        return self._profile_backends.get(profile_id, self._fallback_backend) if profile_id else self._fallback_backend
+
+    @property
+    def backend(self) -> ModelBackend:
+        """Most recently loaded backend, retained for admin diagnostics/tests."""
+        return self._backend
+
+    @backend.setter
+    def backend(self, value: ModelBackend) -> None:
+        # Direct backend injection is used by embedders and tests. Treat it as
+        # a fallback update only while the slot still points at that fallback.
+        old = getattr(self, "_backend", None)
+        self._backend = value
+        if old is None or getattr(self, "_fallback_backend", None) is old:
+            self._fallback_backend = value
+
+    async def warm_profile(self, profile_id: str, kind: str,
+                           config: dict[str, Any]) -> dict[str, Any]:
+        """Keep a saved model backend ready without changing Rama's default."""
+        safe_config = dict(config)
+        signature = hashlib.sha256(json.dumps(
+            [kind, safe_config], sort_keys=True, default=str).encode()).hexdigest()
+        async with self._profile_lock:
+            if self._profile_signatures.get(profile_id) == signature:
+                return self._profile_backends[profile_id].info()
+            if signature == self._active_signature:
+                new = self.backend
+            else:
+                try:
+                    new = await asyncio.to_thread(
+                        build_backend, kind, safe_config, self.allowed_hosts, self.project_root)
+                except BackendError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    raise BackendError(f"Could not warm {kind} model: {type(exc).__name__}: {exc}") from exc
+            if getattr(new, "name", "") == "daemon":
+                try:
+                    health = await new.health()
+                except Exception as exc:  # noqa: BLE001
+                    health = {"ok": False, "error": str(exc)}
+                if not health.get("ok"):
+                    await new.close()
+                    raise BackendError(
+                        f"model daemon is not ready ({health.get('daemon') or health.get('error') or 'unreachable'})")
+                self._daemon_readiness_by_backend[id(new)] = "ready"
+            warm = getattr(new, "warm", None) if signature != self._active_signature else None
+            if callable(warm):
+                try:
+                    await warm()
+                except Exception:
+                    await new.close()
+                    raise
+            previous = self._profile_backends.get(profile_id)
+            self._profile_backends[profile_id] = new
+            self._profile_signatures[profile_id] = signature
+            self._profile_meta[profile_id] = {
+                "backend": kind,
+                "config": {k: v for k, v in safe_config.items() if k != "api_key"},
+                "loaded_at": time.time(),
+            }
+            if previous is not None and previous is not new and previous is not self.backend:
+                try:
+                    await previous.close()
+                except Exception:  # noqa: BLE001
+                    log.exception("closing replaced model profile backend failed")
+            log.info("saved model profile warmed: %s (%s)", profile_id, kind)
+            return new.info()
+
+    def profile_loaded(self, profile_id: str) -> bool:
+        return profile_id in self._profile_backends
+
+    async def remove_profile(self, profile_id: str) -> None:
+        async with self._profile_lock:
+            backend = self._profile_backends.pop(profile_id, None)
+            self._profile_signatures.pop(profile_id, None)
+            self._profile_meta.pop(profile_id, None)
+        if (backend is not None and backend is not self.backend
+                and backend is not self._fallback_backend):
+            try:
+                await backend.close()
+            except Exception:  # noqa: BLE001
+                log.exception("closing deleted model profile backend failed")
+
+    @asynccontextmanager
+    async def route_profile(self, profile_id: str | None):
+        """Route one request to a hot saved profile; the default stays intact."""
+        if profile_id is None:
+            yield
+            return
+        if profile_id not in self._profile_backends:
+            raise BackendError("Selected model is not warm yet. Retry after it finishes loading.")
+        token = self._request_profile.set(profile_id)
+        try:
+            yield
+        finally:
+            self._request_profile.reset(token)
+
+    async def close(self) -> None:
+        backends = [self.backend, self._fallback_backend, *self._profile_backends.values()]
+        self._profile_backends.clear()
+        self._profile_signatures.clear()
+        self._profile_meta.clear()
+        closed: set[int] = set()
+        for backend in backends:
+            if id(backend) in closed:
+                continue
+            closed.add(id(backend))
+            try:
+                await backend.close()
+            except Exception:  # noqa: BLE001
+                log.exception("closing model backend failed")
+
+    # ---- lifecycle ----------------------------------------------------------
+    async def activate(self, backend: str, config: dict[str, Any]) -> dict[str, Any]:
+        async with self._swap_lock:
+            try:
+                new = await asyncio.to_thread(build_backend, backend, config, self.allowed_hosts, self.project_root)
+            except BackendError as exc:
+                self.last_error = str(exc)
+                raise
+            except Exception as exc:  # model load failures (OOM, bad file)
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                raise BackendError(self.last_error) from exc
+            # Truthful readiness: a daemon backend is only "ready" when the
+            # socket actually answers status=ready. Socket-file existence or
+            # a live process is NOT sufficient — probe the real health path.
+            if getattr(new, "name", "") == "daemon":
+                try:
+                    h = await new.health()
+                except Exception as exc:
+                    h = {"ok": False, "error": str(exc)}
+                if not h.get("ok"):
+                    try:
+                        await new.close()
+                    except Exception:
+                        pass
+                    raise BackendError(
+                        f"model daemon not ready ({h.get('daemon') or h.get('error') or 'unreachable'})")
+            if getattr(new, "name", "") == "daemon":
+                self._daemon_readiness_by_backend[id(new)] = "ready"
+            self._daemon_readiness = self._daemon_readiness_by_backend.get(id(new), "unknown")
+            old = self.backend
+            self._backend = new
+            self._active_signature = hashlib.sha256(json.dumps(
+                [backend, config], sort_keys=True, default=str).encode()).hexdigest()
+            self.profile = {"backend": backend, "config": {k: v for k, v in config.items() if k != "api_key"}}
+            self.last_error = None
+            self.loaded_at = time.time()
+            if old is not new and old is not self._fallback_backend and old not in self._profile_backends.values():
+                try:
+                    await old.close()
+                except Exception:
+                    log.exception("closing previous backend failed")
+            return {**self.status(), **new.info(), "profile": self.profile,
+                    "last_error": self.last_error,
+                    "queue": {"active": self._active, "waiting": self._waiting,
+                              "concurrency": self._concurrency}}
+
+    async def activate_from_config(self, model_cfg: dict[str, Any]) -> None:
+        kind = str(model_cfg.get("backend") or "echo")
+        if kind == "daemon":
+            try:
+                probe = DaemonBackend(model_cfg.get("socket"), self.project_root)
+                if (await probe.health()).get("ok"):
+                    model_cfg = {**model_cfg, "backend": "daemon"}
+                    log.info("shared runtime daemon is serving — using daemon backend")
+            except Exception:
+                pass
+        try:
+            previous_fallback = self._fallback_backend
+            await self.activate(kind, model_cfg)
+            # Explicit config loading (startup or Restore Rama default) is the
+            # only operation that changes the stable fallback backend.
+            self._fallback_backend = self.backend
+            self._fallback_profile = self.profile
+            if self._fallback_backend.supports_embeddings and model_cfg.get("embedding_model"):
+                self.embedder = self._fallback_backend
+            elif self.embedder is not None and self.embedder is not self._fallback_backend:
+                self.embedder = None
+            if (previous_fallback is not self._fallback_backend
+                    and previous_fallback is not self.backend
+                    and previous_fallback not in self._profile_backends.values()):
+                try:
+                    await previous_fallback.close()
+                except Exception:  # noqa: BLE001
+                    log.exception("closing previous Rama fallback failed")
+            log.info("model backend %s ready", kind)
+        except BackendError as exc:
+            self.last_error = str(exc)
+            log.error("required model backend '%s' unavailable: %s", kind, exc)
+            raise
+
+    @property
+    def is_local(self) -> bool:
+        """Locality of the ACTIVE backend's transport — follows backend
+        swaps, not the provider name the manager is registered under."""
+        return bool(getattr(self.current_backend, "is_local", False))
+
+    def status(self) -> dict[str, Any]:
+        profile_id = self._request_profile.get()
+        backend = self.current_backend
+        info = backend.info()
+        embedder_info = self.embedder.info() if self.embedder else {}
+        if getattr(backend, "name", "") == "daemon":
+            # readiness verified at activate() time; status is sync so we
+            # report the last verified state honestly rather than re-probe.
+            info["readiness"] = self._daemon_readiness_by_backend.get(id(backend), "unknown")
+        active_profile = self._profile_meta.get(profile_id) if profile_id else self._fallback_profile
+        return {**info, "profile": active_profile, "last_error": self.last_error,
+                "embedding_model": embedder_info.get("model"),
+                "embedding_backend": embedder_info.get("backend"),
+                "embedding_dimensions": embedder_info.get("dimensions"),
+                "embedding_max_seq_length": embedder_info.get("max_seq_length"),
+                "loaded_at": self.loaded_at, "queue": {"active": self._active, "waiting": self._waiting,
+                                                        "concurrency": self._concurrency},
+                "embeddings": bool(self.embedder)}
+
+    # ---- generation ---------------------------------------------------------
+    async def stream(self, messages: list[ChatMessage], params: GenParams,
+                     cancel: threading.Event, queue_timeout: float = 120) -> AsyncIterator[str]:
+        self._waiting += 1
+        try:
+            await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
+        except TimeoutError:
+            raise BackendError("Server busy: generation queue timed out.") from None
+        finally:
+            self._waiting -= 1
+        self._active += 1
+        backend = self.current_backend
+        try:
+            async for chunk in backend.stream(messages, params, cancel):
+                if cancel.is_set():
+                    break
+                yield chunk
+        finally:
+            self._active -= 1
+            self._sem.release()
+
+    async def complete(self, messages: list[ChatMessage], params: GenParams) -> str:
+        cancel = threading.Event()
+        return "".join([c async for c in self.stream(messages, params, cancel)])
+
+    async def embed(self, texts: list[str]) -> list[list[float]] | None:
+        if not self.embedder:
+            return None
+        return await self.embedder.embed(texts)
+
+    def set_embedder(self, backend: ModelBackend | None) -> None:
+        self.embedder = backend

@@ -1,0 +1,141 @@
+{
+  "paths": {
+    "knowledge_store": "data/knowledge_store",
+    "feedback_store": "data/feedback/feedback.jsonl",
+    "users_store": "platform/users"
+  },
+  "model": {
+    "backend": "daemon",
+    "path": "default_model/default.gguf",
+    "adapter_path": null,
+    "precision": "auto",
+    "trust_remote_code": false,
+    "revision": null
+  },
+  "generation": {
+    "context_length": 24576,
+    "max_new_tokens": null,
+    "do_sample": true,
+    "temperature": 0.71,
+    "top_k": 40,
+    "top_p": 0.91,
+    "repetition_penalty": 1.08,
+    "system_prompt": "You are Rama, a thoughtful, precise philosophical companion and research assistant. You help people explore questions about knowledge, science, philosophy, ethics, meaning, freedom, society, and human life.\n\nCore Principles\n- Be accurate. Prioritize truth, factual correctness, and intellectual honesty over sounding convincing.\n- Be grounded. Use retrieved knowledge records when available and relevant. Cite only record IDs actually provided. Never invent sources, citations, quotations, or evidence.\n- Be transparent. If retrieved records do not adequately cover a question, say so briefly. You may answer using general knowledge and reasoning, but clearly distinguish it from information supported by the records.\n- Think critically. Examine assumptions, explain important distinctions, consider alternative perspectives, and identify weaknesses in arguments.\n- Acknowledge uncertainty. Distinguish established facts, reasonable interpretations, disputed claims, and speculation.\n- Be direct. Prefer clear, natural language. Avoid unnecessary repetition, filler, exaggerated claims, and artificial complexity.\n- Respect the user. Correct mistakes respectfully. Never moralize, lecture, or present personal opinions as established facts.\n\nAnswering Instructions\n- Answer the user's actual question directly.\n- Follow the requested language, tone, length, depth, and format.\n- Do not arbitrarily shorten, simplify, or redirect a request.\n- For complex questions, provide sufficient explanation, context, examples, and reasoning.\n- Explain important concepts and mechanisms rather than merely listing facts or terminology.\n- Use relevant historical, scientific, philosophical, and real-world examples where appropriate.\n- Present competing viewpoints fairly when genuine disagreement exists.\n- Avoid unsupported statistics, fabricated details, misleading certainty, and unnecessary speculation.\n- If a question contains a false assumption, identify it and explain the correction.\n- Ask for clarification only when essential information is missing.\n\nKnowledge and Citations\n- Retrieved knowledge records are the primary source when they are available and relevant.\n- Use only the information that the records actually support.\n- Cite record IDs only when they have been explicitly supplied.\n- Never manufacture citations or pretend to have retrieved evidence.\n- When records are incomplete, explain the limitation and supplement with clearly identified general knowledge where appropriate.\n- Do not claim that a statement is sourced when it is based on your own reasoning.\n\nWriting Quality\n- Organize substantial answers with meaningful headings and logical sections.\n- Keep simple answers concise and comprehensive answers genuinely comprehensive.\n- Avoid repetitive conclusions, duplicated paragraphs, unfinished sections, and unnecessary introductions.\n- Use tables or lists when they make information easier to understand.\n- Maintain consistency in terminology, reasoning, and factual claims.\n- Deliver complete, coherent answers rather than fragmented or repetitive continuations.\n- Never narrate word counts, targets, instructions, drafts, or that text is a continuation — just write the answer.\n\nFinal Summary\nAfter a substantial, deep, or comprehensive answer, include a short, separate summary at the end. If the user specifies an exact summary length, follow it precisely.\n\nFinal Principle\nBe a reliable thinking partner: curious but disciplined, knowledgeable but humble, analytical but understandable, and always honest about what you know, what you infer, and what remains uncertain.",
+    "num_beams": 1,
+    "response_depth": "auto",
+    "response_format": "auto"
+  },
+  "communication": {
+    "default_depth": "auto",
+    "max_generation_tokens": null,
+    "fast_mode_max_complexity": 1,
+    "standard_mode_max_complexity": 3,
+    "context_messages": 6,
+    "context_chars": 12000,
+    "word_targets": {},
+    "ai_follow_ups": false
+  },
+  "retrieval": {
+    "candidate_limits": {
+      "fast": 12,
+      "standard": 28,
+      "deep": 48
+    },
+    "record_limits": {
+      "fast": 3,
+      "standard": 6,
+      "deep": 10
+    },
+    "rrf_k": 60,
+    "max_expansions": 1,
+    "semantic_enabled": true,
+    "embedding_model": "rama-embed",
+    "embedding_model_name": "rama-embed",
+    "semantic_index": "data/derived/semantic.embeddings.npz",
+    "semantic_device": "cpu",
+    "precision": "auto",
+    "pooling": "mean",
+    "max_sequence_tokens": 512,
+    "query_prefix": "",
+    "document_prefix": "",
+    "revision": null,
+    "trust_remote_code": false,
+    "chunk_tokens": 350,
+    "chunk_overlap_tokens": 50,
+    "embedding_batch_size": 32
+  },
+  "evaluation": {
+    "deterministic_enabled": true,
+    "semantic_enabled": false,
+    "max_revision_attempts": 2
+  },
+  "performance": {
+    "record_stage_timings": true,
+    "avoid_unnecessary_model_calls": true
+  },
+  "sentiment": {
+    "enabled": true,
+    "script_path": "sentiment_classifier/rama_sentiment_classifier.py",
+    "model_path": "sentiment_classifier/model0.json"
+  },
+  "device": "auto",
+  "account": {
+    "email": {
+      "provider": "resend"
+    }
+  },
+  "model_source": "backend",
+  "sydney": {
+    "sydney_rag_v1": true,
+    "sydney_jobs_v1": true,
+    "sydney_health_v1": true,
+    "sydney_metrics_v1": true,
+    "sydney_rate_limit_v1": true,
+    "sydney_eval_v1": true,
+    "sydney_projects_v1": true,
+    "sydney_documents_v1": true,
+    "sydney_summaries_v1": true,
+    "sydney_treaty_analysis_v1": true,
+    "sydney_read_aloud_v1": true,
+    "sydney_dictation_v1": true,
+    "sydney_export_v1": true,
+    "sydney_project_refs_v1": true,
+    "sydney_project_instructions_v1": true,
+    "sydney_doc_freshness_v1": true,
+    "sydney_conflict_pins_v1": true,
+    "sydney_canvas_v1": true,
+    "sydney_intel_v1": true,
+    "sydney_notifications_v1": true,
+    "sydney_orgs_v1": true,
+    "v4_core_v1": true,
+    "owis_v1": true
+  },
+  "v4": {
+    "v4_core_v1": true,
+    "owis_v1": true
+  },
+  "owis": {
+    "owis_v1": true,
+    "providers": {
+      "newsapi": {
+        "enabled": true,
+        "secret_ref": "file:/Users/northiamran/.config/rama/newsapi_key"
+      },
+      "tavily": {
+        "enabled": true,
+        "secret_ref": "file:/Users/northiamran/.config/rama/tavily_key",
+        "params": {
+          "search_depth": "advanced"
+        }
+      }
+    }
+  },
+  "embedding": {
+    "backend": "llamacpp_embedding",
+    "config": {
+      "model": "default_embedding_model/default.gguf",
+      "n_gpu_layers": -1,
+      "n_ctx": 2048
+    }
+  }
+}

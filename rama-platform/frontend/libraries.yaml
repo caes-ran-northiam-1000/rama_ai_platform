@@ -1,0 +1,677 @@
+# libraries.yaml
+# Single source of truth for every third-party library the frontend and
+# artifact pipeline may use. CI fails if a package.json dependency is missing
+# here, if an import appears outside its allowed_in scope, or if a budget is exceeded.
+#
+# Status values:
+#   keep     - in use, approved
+#   add      - approved, installed by this change
+#   replace  - being replaced; see replaced_by
+#   remove   - delete from package.json once migration lands
+#   decision - needs an explicit choice before the next release
+#
+# Bundle budgets measured from `npm run build` on 2026-12-02
+# (vite build, gzip sizes from dist/ output).
+
+schema_version: 1
+
+policy:
+  update:
+    patch_and_minor: auto-merge after CI passes (grouped weekly)
+    major: reviewed individually, one PR each
+  duplicates: forbidden  # one library per job; see `job` field
+  eager_budget:
+    initial_bundle_gzip_kb: 320   # measured ~300 kB (index chunks + entry); ratchet down
+  lazy_chunk_budget_gzip_kb: 1500  # largest lazy chunk is PlotlyChart ~1489 kB gzip
+  forbidden_patterns:
+    - "eval("
+    - "new Function("
+    - "<script src="  # no runtime script injection from third-party hosts
+  cdn_allowlist:
+    - cdn.jsdelivr.net   # pyodide only, pinned version (v314.0.8 in pyodide.worker.ts)
+    - unpkg.com          # not for new code; migrate off
+  licence_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0]
+  owners: TODO  # team or person per row; required before status: keep
+
+libraries:
+
+  # ---------- app core ----------
+  - id: react
+    package: react
+    version: "^18.3.1"
+    job: ui-runtime
+    status: keep
+    loading: eager
+    allowed_in: ["**"]
+    owner: TODO
+
+  - id: react-dom
+    package: react-dom
+    version: "^18.3.1"
+    job: ui-runtime
+    status: keep
+    loading: eager
+    allowed_in: ["**"]
+    owner: TODO
+
+  - id: zod
+    package: zod
+    version: "^4.6.7"
+    job: validation
+    status: keep
+    loading: eager
+    allowed_in: ["src/lib/api/**", "src/lib/chat/**", "src/artifacts/**"]
+    notes: Validates API responses and every model-generated artifact spec before rendering.
+    owner: TODO
+
+  - id: dompurify
+    package: dompurify
+    version: "^3.5.0"
+    job: html-sanitising
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/chat/**", "src/lib/chat/**"]
+    notes: Only sanitiser allowed. Required wherever model output becomes HTML.
+    owner: TODO
+
+  - id: motion
+    package: motion
+    version: "^14.14.0"
+    job: animation
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/**"]
+    owner: TODO
+
+  # ---------- routing and data ----------
+  - id: tanstack-virtual
+    package: "@tanstack/react-virtual"
+    version: "^3.14.31"
+    job: list-virtualisation
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/**"]
+    owner: TODO
+
+  - id: tanstack-table
+    package: "@tanstack/react-table"
+    version: "^8.21.3"
+    job: table-model
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/DataTable.tsx"]
+    owner: TODO
+
+  - id: radix-dropdown
+    package: "@radix-ui/react-dropdown-menu"
+    version: "^2.2.1"
+    job: accessible-menus
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/**"]
+    owner: TODO
+
+  # ---------- markdown and rich text ----------
+  - id: react-markdown
+    package: react-markdown
+    version: "^10.1.0"
+    job: markdown-render
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/chat/Markdown.tsx"]
+    owner: TODO
+
+  - id: remark-gfm
+    package: remark-gfm
+    version: "^4.0.1"
+    job: markdown-render
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/chat/Markdown.tsx"]
+    owner: TODO
+
+  - id: remark-math
+    package: remark-math
+    version: "^6.0.0"
+    job: markdown-math
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/chat/Markdown.tsx"]
+    owner: TODO
+
+  - id: highlight-js
+    package: highlight.js
+    version: "^11.12.0"
+    job: code-highlight
+    status: keep
+    loading: eager
+    allowed_in: ["src/lib/chat/highlight.ts", "src/components/chat/CodeBlock.tsx"]
+    notes: Consider lazy loading per language to cut the eager cost.
+    owner: TODO
+
+  - id: katex
+    package: katex
+    version: "^0.19.1"
+    job: math-render
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MathView.tsx", "src/components/chat/fences.ts"]
+    notes: Pinned to match rehype-katex usage; both at ^0.19/^7 line up on the wire format.
+    owner: TODO
+
+  - id: rehype-katex
+    package: rehype-katex
+    version: "^7.0.1"
+    job: math-render
+    status: keep
+    loading: eager
+    allowed_in: ["src/components/chat/Markdown.tsx"]
+    owner: TODO
+
+  - id: tiptap-core
+    package: "@tiptap/react"
+    version: "^3.35.1"
+    job: rich-editor
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    owner: TODO
+
+  - id: tiptap-starter-kit
+    package: "@tiptap/starter-kit"
+    version: "^3.35.1"
+    job: rich-editor
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    owner: TODO
+
+  - id: tiptap-table
+    package: "@tiptap/extension-table"
+    version: "^3.35.1"
+    job: rich-editor
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    owner: TODO
+
+  - id: tiptap-placeholder
+    package: "@tiptap/extension-placeholder"
+    version: "^3.35.1"
+    job: rich-editor
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    owner: TODO
+
+  - id: tiptap-pm
+    package: "@tiptap/pm"
+    version: "^3.35.1"
+    job: rich-editor
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    owner: TODO
+
+  - id: tiptap-markdown
+    package: tiptap-markdown
+    version: "^0.9.0"
+    job: rich-editor-markdown
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/RichEditor.tsx"]
+    notes: Verified compatible — peer dep is @tiptap/core ^3.0.1 and the app runs @tiptap v3.35.1.
+    owner: TODO
+
+  # ---------- code editing ----------
+  - id: codemirror
+    package: "@codemirror/view"
+    version: "^6.44.2"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    notes: Companion packages are listed separately below. Install with matching majors.
+    owner: TODO
+
+  - id: codemirror-core
+    package: "@codemirror/state"
+    version: "^6.7.6"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: codemirror-commands
+    package: "@codemirror/commands"
+    version: "^6.11.2"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: codemirror-search
+    package: "@codemirror/search"
+    version: "^6.7.3"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: codemirror-language
+    package: "@codemirror/language"
+    version: "^6.13.1"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: codemirror-langs
+    package: "@codemirror/lang-*"  # javascript, python, json, css, html, markdown, sql
+    version: "^6.x"
+    job: code-editor-languages
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: codemirror-theme
+    package: "@codemirror/theme-one-dark"
+    version: "^6.1.3"
+    job: code-editor
+    status: add
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CodeEditor.tsx"]
+    owner: TODO
+
+  - id: monaco
+    package: "monaco-editor"
+    version: "^0.58.0"
+    job: code-diff
+    status: decision
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MonacoDiff.tsx"]
+    replaced_by: codemirror
+    notes: Remove if diff moves to CodeMirror. Otherwise this is the only diff engine.
+    owner: TODO
+
+  - id: monaco-react
+    package: "@monaco-editor/react"
+    version: "^4.7.0"
+    job: code-diff
+    status: decision
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MonacoDiff.tsx"]
+    replaced_by: codemirror
+    owner: TODO
+
+  - id: react-diff-viewer
+    package: react-diff-viewer-continued
+    version: "^4.4.0"
+    job: text-diff
+    status: decision
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/TextDiff.tsx"]
+    notes: Pick one diff engine with monaco-react. Prefer whichever covers both split and inline views.
+    owner: TODO
+
+  # ---------- charts and data viz ----------
+  - id: plotly
+    package: "plotly.js-dist-min"
+    version: "^4.3.1"
+    job: chart-interactive
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PlotlyChart.tsx"]
+    notes: Single Plotly build. Use through react-plotly.js/factory. Largest lazy chunk (~1.49 MB gzip).
+    owner: TODO
+
+  - id: react-plotly
+    package: react-plotly.js
+    version: "^2.6.0"
+    job: chart-interactive
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PlotlyChart.tsx"]
+    notes: Only the factory entry point is used. Do not import the default entry.
+    owner: TODO
+
+  - id: plotly-full
+    package: plotly.js
+    version: "^4.3.1"
+    job: chart-interactive
+    status: remove
+    loading: lazy
+    allowed_in: []
+    replaced_by: plotly
+    notes: Duplicate of plotly.js-dist-min. Remove.
+    owner: TODO
+
+  - id: vega-lite
+    package: vega-lite
+    version: "^6.5.0"
+    job: chart-declarative
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/VegaChart.tsx"]
+    owner: TODO
+
+  - id: vega
+    package: vega
+    version: "^6.4.0"
+    job: chart-declarative
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/VegaChart.tsx"]
+    owner: TODO
+
+  - id: vega-embed
+    package: vega-embed
+    version: "^7.4.0"
+    job: chart-declarative
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/VegaChart.tsx"]
+    notes: Use directly and drop react-vega.
+    owner: TODO
+
+  - id: react-vega
+    package: react-vega
+    version: "^8.0.0"
+    job: chart-declarative
+    status: remove
+    loading: lazy
+    allowed_in: []
+    replaced_by: vega-embed
+    owner: TODO
+
+  - id: recharts
+    package: recharts
+    version: "^3.11.1"
+    job: chart-simple
+    status: remove
+    loading: lazy
+    allowed_in: []
+    replaced_by: plotly
+    notes: Third chart system with no unique use. Remove after checking its call sites.
+    owner: TODO
+
+  - id: d3-sankey
+    package: d3-sankey
+    version: "^0.12.3"
+    job: chart-sankey
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/SankeyChart.tsx"]
+    owner: TODO
+
+  - id: perspective
+    package: "@finos/perspective"
+    version: "^3.8.0"
+    job: pivot-grid
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PerspectiveTable.tsx"]
+    owner: TODO
+
+  - id: perspective-viewer
+    package: "@finos/perspective-viewer"
+    version: "^3.8.0"
+    job: pivot-grid
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PerspectiveTable.tsx"]
+    owner: TODO
+
+  # ---------- diagrams and graphs ----------
+  - id: mermaid
+    package: mermaid
+    version: "^12.3.0"
+    job: diagram-text
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MermaidView.tsx", "src/components/chat/fences.ts"]
+    owner: TODO
+
+  - id: xyflow
+    package: "@xyflow/react"
+    version: "^13.0.3"
+    job: graph-editable
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/FlowDiagram.tsx"]
+    owner: TODO
+
+  - id: cytoscape
+    package: cytoscape
+    version: "^3.35.0"
+    job: graph-network
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/CytoscapeGraph.tsx"]
+    owner: TODO
+
+  - id: react-cytoscapejs
+    package: react-cytoscapejs
+    version: "^2.0.0"
+    job: graph-network
+    status: remove
+    loading: lazy
+    allowed_in: []
+    replaced_by: cytoscape
+    owner: TODO
+
+  - id: markmap
+    package: "markmap-lib"
+    version: "^0.18.13"
+    job: mindmap
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MindMap.tsx"]
+    owner: TODO
+
+  - id: markmap-view
+    package: "markmap-view"
+    version: "^0.18.13"
+    job: mindmap
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MindMap.tsx"]
+    owner: TODO
+
+  - id: markmap-common
+    package: "markmap-common"
+    version: "^0.18.9"
+    job: mindmap
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MindMap.tsx"]
+    owner: TODO
+
+  - id: vis-timeline
+    package: vis-timeline
+    version: "^8.5.6"
+    job: timeline
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/TimelineView.tsx"]
+    owner: TODO
+
+  - id: vis-data
+    package: vis-data
+    version: "^8.0.6"
+    job: timeline
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/TimelineView.tsx"]
+    notes: Required by vis-timeline. Currently listed as a devDependency; move to dependencies.
+    owner: TODO
+
+  # ---------- maps and 3D ----------
+  - id: maplibre
+    package: maplibre-gl
+    version: "^6.20.0"
+    job: map
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/GeoMap.tsx"]
+    notes: Tile style comes from VITE_MAP_STYLE_URL. Demo style is development only.
+    owner: TODO
+
+  - id: react-map-gl
+    package: react-map-gl
+    version: "^7.1.9"
+    job: map
+    status: remove
+    loading: lazy
+    allowed_in: []
+    replaced_by: maplibre
+    owner: TODO
+
+  - id: 3dmol
+    package: 3dmol
+    version: "^3.0.0"
+    job: molecule-3d
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/MolViewer.tsx"]
+    notes: Bundled import only. No runtime script from 3Dmol.org. Uses eval internally — allowlisted exception.
+    owner: TODO
+
+  - id: openchemlib
+    package: openchemlib
+    version: "^9.23.0"
+    job: molecule-edit
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/**"]
+    owner: TODO
+
+  # ---------- media ----------
+  - id: pdfjs
+    package: react-pdf
+    version: "^9.2.1"
+    job: pdf-view
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PdfViewer.tsx"]
+    owner: TODO
+
+  - id: pdfjs-dist
+    package: pdfjs-dist
+    version: "^4.8.69"
+    job: pdf-view
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/PdfViewer.tsx"]
+    notes: Pinned to react-pdf's peer line. Worker is bundled via import.meta.url — no CDN.
+    owner: TODO
+
+  - id: wavesurfer
+    package: wavesurfer.js
+    version: "^8.1.1"
+    job: audio-wave
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/AudioWave.tsx"]
+    owner: TODO
+
+  # ---------- python ----------
+  - id: pyodide
+    package: pyodide
+    version: "^314.0.8"
+    job: python-runtime
+    status: keep
+    loading: lazy
+    allowed_in: ["src/components/chat/renderers/pyodide.worker.ts"]
+    notes: CDN index URL is https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ — matches this version exactly.
+    owner: TODO
+
+  # ---------- documents and exports (planned) ----------
+  - id: docx
+    package: docx
+    version: TODO
+    job: export-docx
+    status: add
+    loading: lazy
+    allowed_in: ["src/lib/export/**"]
+    owner: TODO
+
+  - id: pptxgenjs
+    package: pptxgenjs
+    version: TODO
+    job: export-pptx
+    status: add
+    loading: lazy
+    allowed_in: ["src/lib/export/**"]
+    owner: TODO
+
+  - id: jspdf
+    package: jspdf
+    version: TODO
+    job: export-pdf
+    status: add
+    loading: lazy
+    allowed_in: ["src/lib/export/**"]
+    owner: TODO
+
+  - id: html-to-image
+    package: html-to-image
+    version: TODO
+    job: export-image
+    status: add
+    loading: lazy
+    allowed_in: ["src/lib/export/**"]
+    owner: TODO
+
+  # ---------- collaboration (planned) ----------
+  - id: yjs
+    package: yjs
+    version: TODO
+    job: collab-crdt
+    status: add
+    loading: lazy
+    allowed_in: ["src/lib/collab/**"]
+    notes: Net-new. Not needed until real-time co-editing is scheduled.
+    owner: TODO
+
+  # ---------- build, test, lint (devDependencies) ----------
+  - id: vitest
+    package: vitest
+    version: "^2.1.9"
+    job: test-unit
+    status: keep
+    loading: dev
+    allowed_in: ["**"]
+    owner: TODO
+
+  - id: playwright
+    package: "@playwright/test"
+    version: "^1.65.1"
+    job: test-e2e
+    status: keep
+    loading: dev
+    allowed_in: ["e2e/**"]
+    owner: TODO
+
+  - id: testing-library
+    package: "@testing-library/react"
+    version: "^16.3.3"
+    job: test-unit
+    status: keep
+    loading: dev
+    allowed_in: ["**/*.test.tsx"]
+    owner: TODO
+
+  - id: eslint
+    package: eslint
+    version: "^10.16.0"
+    job: lint
+    status: keep
+    loading: dev
+    allowed_in: ["**"]
+    owner: TODO

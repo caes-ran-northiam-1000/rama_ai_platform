@@ -1,0 +1,627 @@
+backend/rama_server/aib/router.py:58:61: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/aib/router.py:76:35: S607 Starting a process with a partial executable path
+backend/rama_server/dbutil.py:97:9: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/dbutil.py:110:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/feedback.py:223:5: E731 Do not assign a `lambda` expression, use a `def`
+backend/rama_server/feedback.py:287:14: F841 Local variable `buf` is assigned to but never used
+backend/rama_server/feedback.py:294:23: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:295:28: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:296:27: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:297:23: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:298:23: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:325:35: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:326:40: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:327:36: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:328:39: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:329:36: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:330:51: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:331:40: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:332:36: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:333:42: E701 Multiple statements on one line (colon)
+backend/rama_server/feedback.py:724:43: E702 Multiple statements on one line (semicolon)
+backend/rama_server/knowledge/connectors.py:416:5: SIM103 Return the condition directly
+backend/rama_server/legacy/accounts.py:469:62: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:470:62: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:471:88: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:473:56: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:474:52: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:475:55: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/legacy/accounts.py:678:9: F841 Local variable `ip_lookup` is assigned to but never used
+backend/rama_server/legacy/accounts.py:686:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:723:40: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:1117:9: F841 Local variable `directory` is assigned to but never used
+backend/rama_server/legacy/accounts.py:1154:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/legacy/accounts.py:1203:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:1280:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:1293:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:2030:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/legacy/accounts.py:2342:32: E701 Multiple statements on one line (colon)
+backend/rama_server/legacy/email_delivery.py:71:14: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+backend/rama_server/legacy/short_fallback.py:185:12: S311 Standard pseudo-random generators are not suitable for cryptographic purposes
+backend/rama_server/legacy/verification_delivery.py:130:14: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+backend/rama_server/rag/file_store.py:299:9: SIM103 Return the negated condition directly
+backend/rama_server/rag/index.py:259:5: F841 Local variable `GROUP_TARGET_MIN` is assigned to but never used
+backend/rama_server/rag/index.py:884:34: SIM222 Use `f"page:{ch.get('page')}|heading:{ch.get('heading')}"` instead of `f"page:{ch.get('page')}|heading:{ch.get('heading')}" or ...`
+backend/rama_server/rag/index.py:908:21: B007 Loop control variable `ordinal` not used within loop body
+backend/rama_server/rag/index.py:1123:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/rag/index.py:1194:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/rag/index.py:1242:30: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/rag/index.py:1265:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/rag/index.py:1321:28: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/rag/parsers.py:251:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/rag/pipeline.py:751:5: SIM110 Use `return any(" ".join(words[i:i + 6]) in corpus for i in range(len(words) - 5))` instead of `for` loop
+backend/rama_server/rag/pipeline.py:968:15: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+backend/rama_server/rag/pipeline.py:1128:65: F821 Undefined name `cont_params`
+backend/rama_server/rag/pipeline.py:1163:17: F841 Local variable `cont_params` is assigned to but never used
+backend/rama_server/rag/pipeline.py:1189:24: E741 Ambiguous variable name: `l`
+backend/rama_server/rag/pipeline.py:1272:9: F841 Local variable `evaluation` is assigned to but never used
+backend/rama_server/rag/pipeline.py:1273:9: F841 Local variable `grounding` is assigned to but never used
+backend/rama_server/routers/admin.py:393:23: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/routers/chat.py:148:1: E402 Module level import not at top of file
+backend/rama_server/routers/chat.py:181:18: SIM115 Use a context manager for opening files
+backend/rama_server/routers/chat.py:261:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/routers/chat.py:1444:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/routers/chat.py:1548:9: SIM113 Use `enumerate()` for index variable `n` in `for` loop
+backend/rama_server/routers/chat.py:1786:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v3.py:217:17: F841 Local variable `plan` is assigned to but never used
+backend/rama_server/routers/v5_assets.py:271:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:66:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:89:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:134:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:171:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:205:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:207:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:213:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:214:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_delegation.py:234:5: F841 Local variable `svc` is assigned to but never used
+backend/rama_server/routers/v5_delegation.py:252:5: F841 Local variable `svc` is assigned to but never used
+backend/rama_server/routers/v5_delegation.py:280:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/routers/v5_delegation.py:293:5: F841 Local variable `svc` is assigned to but never used
+backend/rama_server/routers/v5_delegation.py:308:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/routers/v5_delegation.py:325:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:50:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:116:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:181:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:196:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:219:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:241:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:274:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:282:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:317:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:337:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:365:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_documents.py:381:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/routers/v5_studio.py:103:29: E702 Multiple statements on one line (semicolon)
+backend/rama_server/routers/v5_studio.py:105:31: E702 Multiple statements on one line (semicolon)
+backend/rama_server/routers/v5_studio.py:106:60: E702 Multiple statements on one line (semicolon)
+backend/rama_server/sydney/core_rag/tests/test_sydney_rag.py:41:5: F841 Local variable `retriever` is assigned to but never used
+backend/rama_server/sydney/jobs_runtime.py:73:93: F821 Undefined name `_wf_inner`
+backend/rama_server/sydney/notifications/service.py:133:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/notifications/service.py:151:13: F841 Local variable `cursor` is assigned to but never used
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:210:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:226:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:247:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:304:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:397:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_jobs.py:416:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/platform_hardening/sydney_workers.py:256:21: SIM108 Use ternary operator `result = handler(job.payload, ctx) if self._takes_ctx.get(job.kind) else handler(job.payload)` instead of `if`-`else`-block
+backend/rama_server/sydney/workspace/export/artifacts.py:278:16: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace/export/chat_export_service.py:100:28: S108 Probable insecure usage of temporary file or directory: "/tmp/sydney_export_"
+backend/rama_server/sydney/workspace/intel/service.py:471:25: E741 Ambiguous variable name: `l`
+backend/rama_server/sydney/workspace/services/document_intelligence_service.py:121:9: F841 Local variable `prompt` is assigned to but never used
+backend/rama_server/sydney/workspace/services/document_intelligence_service.py:137:9: F841 Local variable `prompt` is assigned to but never used
+backend/rama_server/sydney/workspace/services/projects_service.py:561:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace/services/projects_service.py:769:39: E702 Multiple statements on one line (semicolon)
+backend/rama_server/sydney/workspace/services/projects_service.py:771:40: E702 Multiple statements on one line (semicolon)
+backend/rama_server/sydney/workspace/services/projects_service.py:1144:28: B007 Loop control variable `title_col` not used within loop body
+backend/rama_server/sydney/workspace/services/projects_service.py:1144:39: B007 Loop control variable `state_col` not used within loop body
+backend/rama_server/sydney/workspace/services/projects_service.py:1146:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace/services/projects_service.py:1186:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace/tests/test_projects_migration.py:156:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace_runtime.py:80:1: E402 Module level import not at top of file
+backend/rama_server/sydney/workspace_runtime.py:300:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/sydney/workspace_runtime.py:309:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/sydney/workspace_runtime.py:594:9: F841 Local variable `kind` is assigned to but never used
+backend/rama_server/sydney/workspace_runtime.py:699:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/sydney/workspace_runtime.py:792:13: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v4/agents/runtime.py:160:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/agents/runtime.py:170:23: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/agents/runtime.py:493:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/analysis/corpus.py:125:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/automation/engine.py:581:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/automation/engine.py:1027:13: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v4/collab/_common.py:185:5: SIM108 Use ternary operator `conn = db if isinstance(db, sqlite3.Connection) else dbutil.connect(str(db), timeout=10, wal=True)` instead of `if`-`else`-block
+backend/rama_server/v4/collab/activity.py:115:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/collab/comments.py:259:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/collab/shares.py:228:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/collab/shares.py:382:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/collab/workspace.py:289:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/collab/workspace.py:351:9: F841 Local variable `ws` is assigned to but never used
+backend/rama_server/v4/contracts/enums.py:17:7: UP042 Class FetchStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/enums.py:31:7: UP042 Class ContentStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/enums.py:62:7: UP042 Class SupportType inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/enums.py:75:7: UP042 Class ValidationStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/enums.py:89:7: UP042 Class SourceType inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/models.py:37:7: UP042 Class ActorType inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/models.py:181:7: UP042 Class EvidenceRelation inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/models.py:190:7: UP042 Class EvidenceReviewStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/contracts/models.py:269:7: UP042 Class ClaimStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/governance/audit.py:289:13: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/governance/audit.py:365:26: B007 Loop control variable `ts_col` not used within loop body
+backend/rama_server/v4/governance/dlp.py:74:19: S105 Possible hardcoded password assigned to: "SEVERITY_SECRET"
+backend/rama_server/v4/governance/policy_decisions.py:122:9: SIM108 Use ternary operator `data = _as_mapping(decision) if isinstance(decision, Mapping) or hasattr(decision, "__dict__") else {}` instead of `if`-`else`-block
+backend/rama_server/v4/governance/retention.py:512:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/governance/retention.py:564:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/governance/retention.py:621:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/governance/retention.py:664:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/governance/retention.py:685:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/bridge.py:130:11: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/bridge.py:183:11: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/bridge.py:278:11: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/bridge.py:333:11: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/bridge.py:411:9: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/schema.py:118:19: S324 Probable use of insecure hash functions in `hashlib`: `sha1`
+backend/rama_server/v4/graph/service.py:209:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:211:23: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:213:23: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:215:23: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:272:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:294:9: SIM108 Use ternary operator `out = "e.src=?" if direction in ("out", "both") else "1=0"` instead of `if`-`else`-block
+backend/rama_server/v4/graph/service.py:298:9: SIM108 Use ternary operator `inn = "e.dst=?" if direction in ("in", "both") else "1=0"` instead of `if`-`else`-block
+backend/rama_server/v4/graph/service.py:313:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:362:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:362:21: UP031 Use format specifiers instead of percent format
+backend/rama_server/v4/graph/service.py:381:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:386:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:416:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:431:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:464:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:495:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:495:17: UP031 Use format specifiers instead of percent format
+backend/rama_server/v4/graph/service.py:498:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:498:17: UP031 Use format specifiers instead of percent format
+backend/rama_server/v4/graph/service.py:527:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:556:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:568:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/graph/service.py:568:17: UP031 Use format specifiers instead of percent format
+backend/rama_server/v4/lang/detect.py:143:5: F841 Local variable `total` is assigned to but never used
+backend/rama_server/v4/lang/detect.py:160:5: F841 Local variable `token_set` is assigned to but never used
+backend/rama_server/v4/lang/detect.py:184:5: SIM108 Use ternary operator `margin = 1.0 if second <= 0 else (top - second) / max(top, 1e-09)` instead of `if`-`else`-block
+backend/rama_server/v4/lang/normalize.py:92:5: SIM108 Use ternary operator `text = _TASHKEEL_RE.sub("", text) if strip_tashkeel else text.replace(_TATWEEL, "")` instead of `if`-`else`-block
+backend/rama_server/v4/lang/providers.py:174:5: SIM108 Use ternary operator `code = (language.code if language.known else None) if isinstance(language, LanguageDetection) else language` instead of `if`-`else`-block
+backend/rama_server/v4/learning/curriculum.py:351:33: B023 Function definition does not bind loop variable `tid`
+backend/rama_server/v4/learning/curriculum.py:441:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/learning/curriculum.py:528:9: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/learning/curriculum.py:543:39: F821 Undefined name `Path`
+backend/rama_server/v4/learning/domainpacks.py:239:9: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/learning/domainpacks.py:280:13: F841 Local variable `wanted` is assigned to but never used
+backend/rama_server/v4/learning/study.py:225:9: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/learning/study.py:286:9: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/learning/study.py:377:16: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/memory/decisions.py:271:16: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/memory/decisions.py:325:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/memory/decisions.py:356:47: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/memory/decisions.py:358:43: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/memory/decisions.py:360:41: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/memory/decisions.py:366:44: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/memory/decisions.py:369:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/memory/decisions.py:410:9: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/memory/service.py:203:9: SIM103 Return the condition `item.get("review_status") != "expired"` directly
+backend/rama_server/v4/memory/service.py:386:9: F841 Local variable `clauses` is assigned to but never used
+backend/rama_server/v4/memory/service.py:387:9: F841 Local variable `params` is assigned to but never used
+backend/rama_server/v4/memory/service.py:461:17: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v4/missions/approvals.py:126:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/missions/approvals.py:245:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/missions/approvals.py:408:9: F841 Local variable `now` is assigned to but never used
+backend/rama_server/v4/missions/plan.py:232:9: SIM108 Use ternary operator `plan = llm_plan(mission, llm_generator) if use_llm and llm_generator is not None else heuristic_plan(mission)` instead of `if`-`else`-block
+backend/rama_server/v4/missions/service.py:92:55: F821 Undefined name `Path`
+backend/rama_server/v4/missions/service.py:136:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/missions/service.py:267:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/missions/service.py:334:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/missions/service.py:391:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/citation.py:127:9: SIM103 Return the negated condition directly
+backend/rama_server/v4/owis/citation.py:499:9: SIM108 Use ternary operator `data = report.as_dict() if isinstance(report, CitationReport) else dict(report)` instead of `if`-`else`-block
+backend/rama_server/v4/owis/contracts.py:25:7: UP042 Class SourceType inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:37:7: UP042 Class FetchStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:45:7: UP042 Class SourceLifecycle inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:52:7: UP042 Class SearchContentStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:60:7: UP042 Class ClaimSupportType inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:67:7: UP042 Class ClaimValidationStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:75:7: UP042 Class SearchIntent inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:86:7: UP042 Class PolicyOutcome inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:91:7: UP042 Class DataCategory inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:97:7: UP042 Class ProviderErrorKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/contracts.py:114:7: UP042 Class ExtractionStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/owis/evidence.py:279:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/evidence.py:403:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/history.py:324:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/history.py:443:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/history.py:473:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/monitoring.py:309:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/v4/owis/monitoring.py:402:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/v4/owis/monitoring.py:638:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/monitoring.py:683:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/monitoring.py:787:13: SIM108 Use ternary operator `label = freshness_of(it, now=now) if isinstance(it, Mapping) else "unknown"` instead of `if`-`else`-block
+backend/rama_server/v4/owis/monitoring.py:954:31: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/owis/monitoring.py:982:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/monitoring.py:996:30: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/owis/orchestrator.py:732:13: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v4/owis/registry.py:212:82: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/owis/registry.py:389:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/registry.py:457:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/owis/registry.py:465:82: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/plugins/registry.py:282:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/_common.py:104:42: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/portability/_common.py:246:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/_common.py:258:45: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v4/portability/bundle.py:439:32: B007 Loop control variable `srcs` not used within loop body
+backend/rama_server/v4/portability/import.py:175:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/portability/import.py:297:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/import.py:306:18: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/import.py:315:9: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/import.py:596:9: F841 Local variable `to_pk` is assigned to but never used
+backend/rama_server/v4/portability/import.py:627:31: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v4/portability/import.py:692:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/portability/verify.py:24:29: F822 Undefined name `VerifyReport` in `__all__`
+backend/rama_server/v4/providers/base.py:293:15: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+backend/rama_server/v4/providers/health.py:104:15: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+backend/rama_server/v4/providers/rss_provider.py:99:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/providers/rss_provider.py:110:16: S314 Using `xml` to parse untrusted data is known to be vulnerable to XML attacks; use `defusedxml` equivalents
+backend/rama_server/v4/providers/rss_provider.py:270:13: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v4/repro/integrate.py:112:9: F841 Local variable `text` is assigned to but never used
+backend/rama_server/v4/repro/integrate.py:316:9: F841 Local variable `tel` is assigned to but never used
+backend/rama_server/v4/repro/record.py:381:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/research/jobs.py:99:13: SIM108 Use ternary operator `_pipeline = pipeline_factory() if pipeline_factory is not None else ResearchPipeline(store=resolved_store)` instead of `if`-`else`-block
+backend/rama_server/v4/research/stages.py:56:7: UP042 Class StageStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v4/research/store.py:197:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/secrets.py:266:1: E402 Module level import not at top of file
+backend/rama_server/v4/studio/_common.py:127:5: SIM108 Use ternary operator `conn = db if isinstance(db, sqlite3.Connection) else dbutil.connect(str(db), timeout=10, wal=True)` instead of `if`-`else`-block
+backend/rama_server/v4/studio/publish.py:166:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/studio/reports.py:220:13: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/studio/reports.py:224:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:251:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v4/studio/reports.py:282:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:286:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:296:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:308:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:325:19: F821 Undefined name `ReportNotFoundError`
+backend/rama_server/v4/studio/reports.py:584:57: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:632:26: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:666:31: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:687:25: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:781:30: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:828:31: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/studio/reports.py:833:13: E741 Ambiguous variable name: `l`
+backend/rama_server/v4/temporal/model.py:46:5: SIM108 Use ternary operator `dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)` instead of `if`-`else`-block
+backend/rama_server/v4/temporal/model.py:178:34: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v4/temporal/service.py:264:13: F841 Local variable `extra` is assigned to but never used
+backend/rama_server/v4/temporal/service.py:332:40: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:335:46: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:340:25: UP031 Use format specifiers instead of percent format
+backend/rama_server/v4/temporal/service.py:343:39: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:345:45: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:347:43: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:349:43: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:351:40: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:353:39: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v4/temporal/service.py:393:15: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/activity.py:152:12: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/activity.py:168:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/agents/handoff.py:34:7: UP042 Class HandoffStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/agents/messages.py:61:7: UP042 Class MessageKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/agents/registry.py:60:7: UP042 Class RegistryState inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/agents/scheduler.py:562:9: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v5/agents/scheduler.py:567:9: SIM103 Return the condition `not (bucket is not None and not bucket.try_take())` directly
+backend/rama_server/v5/agents/supervisor.py:57:7: UP042 Class AgentHealth inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/agents/supervisor.py:67:7: UP042 Class TaskRunState inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/artifacts.py:165:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/artifacts.py:197:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/artifacts.py:320:44: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v5/artifacts.py:391:56: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v5/artifacts.py:413:23: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v5/artifacts.py:426:23: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v5/artifacts.py:547:9: SIM108 Use ternary operator `text = raw.decode("utf-16") if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else raw.decode("utf-8-sig")` instead of `if`-`else`-block
+backend/rama_server/v5/assets.py:183:13: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/assets.py:188:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/assets.py:215:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/capabilities/registry.py:40:7: UP042 Class CapabilityKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/capabilities/registry.py:52:7: UP042 Class CapabilityStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/capabilities/registry.py:377:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/capability_engines.py:582:16: F823 Local variable `sys` referenced before assignment
+backend/rama_server/v5/capability_engines.py:1121:31: F401 `pptx.util.Inches` imported but unused; consider using `importlib.util.find_spec` to test for availability
+backend/rama_server/v5/capability_engines.py:1128:36: E741 Ambiguous variable name: `l`
+backend/rama_server/v5/chat_tools.py:59:1: E402 Module level import not at top of file
+backend/rama_server/v5/chat_tools.py:106:17: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/v5/compute/contracts.py:42:7: UP042 Class ComputeOp inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/compute/contracts.py:50:7: UP042 Class JobStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/compute/executor.py:304:13: E731 Do not assign a `lambda` expression, use a `def`
+backend/rama_server/v5/compute/io.py:89:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/v5/compute/ops.py:197:30: B905 `zip()` without an explicit `strict=` parameter
+backend/rama_server/v5/compute/ops.py:299:13: SIM108 Use ternary operator `r = _pearson(_rankdata(xs), _rankdata(ys)) if method == "spearman" else _pearson(xs, ys)` instead of `if`-`else`-block
+backend/rama_server/v5/content/documents.py:215:13: F841 Local variable `new_blocks` is assigned to but never used
+backend/rama_server/v5/content/extract.py:51:20: E741 Ambiguous variable name: `l`
+backend/rama_server/v5/content/extract.py:54:32: E741 Ambiguous variable name: `l`
+backend/rama_server/v5/content/extract.py:130:9: B007 Loop control variable `i` not used within loop body
+backend/rama_server/v5/content/producer.py:264:9: F841 Local variable `emitted` is assigned to but never used
+backend/rama_server/v5/context/model.py:31:7: UP042 Class ContextScope inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/context/model.py:38:7: UP042 Class ContextKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/context/model.py:45:7: UP042 Class ContextSource inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/context/model.py:55:7: UP042 Class EpistemicStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/context/model.py:65:7: UP042 Class ItemStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/context/model.py:158:5: SIM103 Return the condition `not (expires and now_iso and expires <= now_iso)` directly
+backend/rama_server/v5/context/service.py:300:9: SIM103 Return the negated condition directly
+backend/rama_server/v5/context/service.py:384:9: SIM108 Use ternary operator `status = ItemStatus.ACTIVE.value if src in DIRECT_ACTIVE_SOURCES else ItemStatus.PROPOSED.value` instead of `if`-`else`-block
+backend/rama_server/v5/context/service.py:768:16: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/context/service.py:917:17: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v5/contracts.py:25:7: UP042 Class ResourceType inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:43:7: UP042 Class Visibility inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:107:7: UP042 Class ResourceState inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:141:7: UP042 Class TaskState inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:200:7: UP042 Class EventKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:230:7: UP042 Class EvidenceStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:273:7: UP042 Class ApprovalState inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:349:7: UP042 Class ArtifactKind inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:382:7: UP042 Class ProviderCapability inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/contracts.py:390:7: UP042 Class DataClass inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/eng/repo_intel.py:278:5: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v5/evidence/__init__.py:57:60: F401 `.lineage.LineageLimits` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+backend/rama_server/v5/evidence/__init__.py:58:23: F401 `.lineage.LineageService` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+backend/rama_server/v5/execution/checkpoints.py:453:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/execution/dispatch.py:271:13: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/execution/mission_service.py:282:44: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/execution/mission_service.py:946:17: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/execution/mission_service.py:965:32: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/execution/mission_service.py:999:13: SIM102 Use a single `if` statement instead of nested `if` statements
+backend/rama_server/v5/execution/mission_service.py:1254:35: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/execution/mission_service.py:1602:25: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/execution/policy.py:23:7: UP042 Class FailureClass inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/gateway/__init__.py:3:23: F401 `.gateway.ModelManagerGatewayAdapter` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+backend/rama_server/v5/gateway/errors.py:3:33: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/gateway/errors.py:3:55: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/gateway/gateway.py:113:9: SIM108 Use ternary operator `allowed = list(pol.allowed_providers) if pol and pol.allowed_providers else list(self.adapters)` instead of `if`-`else`-block
+backend/rama_server/v5/gateway/gateway.py:135:9: SIM103 Return the negated condition directly
+backend/rama_server/v5/intake/jobs.py:115:9: SIM108 Use ternary operator `out = asyncio.run(_await_result(maybe)) if asyncio.iscoroutine(maybe) else maybe` instead of `if`-`else`-block
+backend/rama_server/v5/media.py:135:51: E741 Ambiguous variable name: `l`
+backend/rama_server/v5/mm_orchestrate.py:403:28: UP031 Use format specifiers instead of percent format
+backend/rama_server/v5/parse/models.py:41:7: UP042 Class BlockType inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/parse/models.py:49:7: UP042 Class ExtractionStatus inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/parse/store.py:92:9: SIM108 Use ternary operator `prov = provenance.model_dump(mode="json") if isinstance(provenance, ProvenanceRecord) else dict(provenance)` instead of `if`-`else`-block
+backend/rama_server/v5/parse/structure.py:90:32: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/parse/structure.py:101:28: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/parse/structure.py:139:20: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/parse/structure.py:178:25: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/parse/structure.py:182:25: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/parse/structure.py:195:17: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/research/jobs.py:114:9: SIM108 Use ternary operator `mission = asyncio.run(_await_result(maybe)) if inspect.isawaitable(maybe) else maybe` instead of `if`-`else`-block
+backend/rama_server/v5/research/store.py:237:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/research/store.py:356:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/resources.py:216:5: F841 Local variable `uid` is assigned to but never used
+backend/rama_server/v5/shelf_notes.py:306:46: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/shelf_notes.py:307:53: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/shelf_notes.py:308:36: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/shelf_notes.py:310:20: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/shelf_notes.py:576:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/shelf_notes.py:627:32: SIM118 Use `key in dict` instead of `key in dict.keys()`
+backend/rama_server/v5/shelf_notes.py:909:21: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/shelf_notes.py:942:13: F841 Local variable `row` is assigned to but never used
+backend/rama_server/v5/shelf_notes.py:1321:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/shelf_notes.py:1324:17: S608 Possible SQL injection vector through string-based query construction
+backend/rama_server/v5/storage.py:82:26: SIM222 Use `True` instead of `... or True`
+backend/rama_server/v5/storage.py:202:21: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+backend/rama_server/v5/storage.py:282:24: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/storage.py:655:18: E702 Multiple statements on one line (semicolon)
+backend/rama_server/v5/tools/contracts.py:30:7: UP042 Class SideEffectClass inherits from both `str` and `enum.Enum`
+backend/rama_server/v5/trust.py:191:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/trust.py:261:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/trust.py:321:9: S112 `try`-`except`-`continue` detected, consider logging the exception
+backend/rama_server/v5/verification.py:362:9: F841 Local variable `evidence_texts` is assigned to but never used
+backend/rama_server/v5/verification.py:363:31: B007 Loop control variable `seg` not used within loop body
+tests/acceptance/test_v5_journeys.py:393:10: B017 Do not assert blind exception: `Exception`
+tests/acceptance/test_v5_journeys.py:611:14: B017 Do not assert blind exception: `Exception`
+tests/agents/test_composition.py:383:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_context.py:97:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:240:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:281:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:288:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:291:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:294:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:310:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_implementations.py:529:10: B017 Do not assert blind exception: `Exception`
+tests/agents/test_profiles.py:69:10: B017 Do not assert blind exception: `Exception`
+tests/execution/test_mission_service.py:139:5: F841 Local variable `r2` is assigned to but never used
+tests/execution/test_mission_service.py:198:16: E702 Multiple statements on one line (semicolon)
+tests/execution/test_mission_service.py:229:1: E402 Module level import not at top of file
+tests/execution/test_mission_service.py:307:19: E702 Multiple statements on one line (semicolon)
+tests/execution/test_mission_service.py:370:5: F841 Local variable `s` is assigned to but never used
+tests/execution/test_mission_service.py:393:5: F841 Local variable `s1` is assigned to but never used
+tests/execution/test_mission_service.py:562:16: E702 Multiple statements on one line (semicolon)
+tests/execution/test_mission_service.py:599:14: E702 Multiple statements on one line (semicolon)
+tests/execution/test_task_handler.py:139:9: F841 Local variable `job` is assigned to but never used
+tests/execution/test_task_handler.py:267:10: B017 Do not assert blind exception: `Exception`
+tests/execution/test_task_handler.py:269:10: B017 Do not assert blind exception: `Exception`
+tests/execution/test_task_handler.py:463:5: F841 Local variable `ho` is assigned to but never used
+tests/test_chat_replay.py:43:34: E741 Ambiguous variable name: `l`
+tests/test_fub01_chain.py:352:56: S108 Probable insecure usage of temporary file or directory: "/tmp/x"
+tests/test_fub01_intake.py:233:56: S108 Probable insecure usage of temporary file or directory: "/tmp/x"
+tests/test_fub01_qa.py:324:20: S607 Starting a process with a partial executable path
+tests/test_fub01_qa.py:505:28: S108 Probable insecure usage of temporary file or directory: "/tmp"
+tests/test_mar.py:20:38: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:38:33: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:83:38: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:133:59: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:143:37: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:193:37: E702 Multiple statements on one line (semicolon)
+tests/test_mar.py:201:34: E702 Multiple statements on one line (semicolon)
+tests/test_monitor_obs.py:25:12: F811 Redefinition of unused `client` from line 13: `client` redefined here
+tests/test_observability.py:56:13: S106 Possible hardcoded password assigned to argument: "password"
+tests/test_observability.py:59:13: S106 Possible hardcoded password assigned to argument: "session_token"
+tests/test_observability.py:60:13: S106 Possible hardcoded password assigned to argument: "csrf_token"
+tests/test_observability.py:69:50: S105 Possible hardcoded password assigned to: "client_secret"
+tests/test_quotas.py:108:41: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:120:36: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:129:38: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:146:44: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:155:35: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:170:38: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_quotas.py:180:39: F811 Redefinition of unused `app_factory` from line 20: `app_factory` redefined here
+tests/test_rag88_gui_contract.py:70:61: B905 `zip()` without an explicit `strict=` parameter
+tests/test_sydney_canvas.py:285:5: F841 Local variable `did` is assigned to but never used
+tests/test_sydney_exports.py:106:5: F841 Local variable `art` is assigned to but never used
+tests/test_sydney_exports.py:126:5: F841 Local variable `art` is assigned to but never used
+tests/test_sydney_jobs_fencing.py:113:45: S106 Possible hardcoded password assigned to argument: "claim_token"
+tests/test_sydney_jobs_v3.py:201:52: S108 Probable insecure usage of temporary file or directory: "/tmp/never.json"
+tests/test_sydney_unified.py:341:68: S108 Probable insecure usage of temporary file or directory: "/tmp/x.json"
+tests/test_v3_authz_wave5.py:148:5: F841 Local variable `admin` is assigned to but never used
+tests/test_v3_connectors.py:115:52: S108 Probable insecure usage of temporary file or directory: "/tmp"
+tests/test_v3_contracts.py:383:63: S108 Probable insecure usage of temporary file or directory: "/tmp/x.json"
+tests/test_v3_contracts.py:526:57: S108 Probable insecure usage of temporary file or directory: "/tmp/x.json"
+tests/test_v3_contracts.py:534:60: S108 Probable insecure usage of temporary file or directory: "/tmp/x.json"
+tests/test_v4_agent_run_security.py:96:22: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:104:22: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:113:36: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:139:44: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:149:40: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:158:32: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_agent_run_security.py:167:42: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agent_run_security.py:171:31: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_agent_run_security.py:174:44: S106 Possible hardcoded password assigned to argument: "approval_token"
+tests/test_v4_agents.py:117:31: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_agents.py:134:35: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_agents.py:139:35: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_agents.py:152:31: S106 Possible hardcoded password assigned to argument: "token_id"
+tests/test_v4_audit_fixes.py:313:5: F841 Local variable `bundle` is assigned to but never used
+tests/test_v4_contracts.py:175:10: B017 Do not assert blind exception: `Exception`
+tests/test_v4_events.py:170:41: S105 Possible hardcoded password assigned to: "password"
+tests/test_v4_events.py:172:33: S105 Possible hardcoded password assigned to: "auth_token"
+tests/test_v4_events.py:205:10: B017 Do not assert blind exception: `Exception`
+tests/test_v4_owis_adversarial.py:192:14: S105 Possible hardcoded password assigned to: "secret"
+tests/test_v4_owis_security.py:113:9: S106 Possible hardcoded password assigned to argument: "secret_ref"
+tests/test_v4_owis_security.py:128:5: F841 Local variable `provider` is assigned to but never used
+tests/test_v4_owis_security.py:284:14: S105 Possible hardcoded password assigned to: "secret"
+tests/test_v4_owis_security.py:354:14: S105 Possible hardcoded password assigned to: "secret"
+tests/test_v5_assets.py:171:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:172:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:173:26: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:174:24: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:188:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:189:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:191:5: F841 Local variable `LIMIT` is assigned to but never used
+tests/test_v5_assets.py:196:24: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:206:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:207:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:213:24: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:227:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:228:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:289:29: E702 Multiple statements on one line (semicolon)
+tests/test_v5_assets.py:290:5: F841 Local variable `store` is assigned to but never used
+tests/test_v5_boundary.py:360:16: E701 Multiple statements on one line (colon)
+tests/test_v5_capabilities.py:293:25: S108 Probable insecure usage of temporary file or directory: "/tmp"
+tests/test_v5_capabilities.py:294:22: S108 Probable insecure usage of temporary file or directory: "/tmp"
+tests/test_v5_citations.py:276:14: SIM401 Use `r.json().get("document_id", None)` instead of an `if` block
+tests/test_v5_claim_lineage.py:94:31: E741 Ambiguous variable name: `l`
+tests/test_v5_claim_lineage.py:98:31: E741 Ambiguous variable name: `l`
+tests/test_v5_compute_api.py:75:47: S108 Probable insecure usage of temporary file or directory: "/tmp/x.csv"
+tests/test_v5_compute_api.py:84:48: S108 Probable insecure usage of temporary file or directory: "/tmp/x.csv"
+tests/test_v5_content_documents.py:163:9: E741 Ambiguous variable name: `l`
+tests/test_v5_delegation_api_http.py:43:1: E402 Module level import not at top of file
+tests/test_v5_delegation_bridge.py:225:5: F841 Local variable `snap` is assigned to but never used
+tests/test_v5_delegation_bridge.py:250:1: E402 Module level import not at top of file
+tests/test_v5_delegation_bridge.py:254:1: E402 Module level import not at top of file
+tests/test_v5_delegation_bridge.py:379:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_delegation_bridge.py:397:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_delegation_bridge.py:403:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_delegation_bridge.py:424:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_delegation_bridge.py:429:1: E402 Module level import not at top of file
+tests/test_v5_delegation_bridge.py:431:1: E402 Module level import not at top of file
+tests/test_v5_delegation_bridge.py:432:1: E402 Module level import not at top of file
+tests/test_v5_intake_extras.py:86:5: F841 Local variable `snap` is assigned to but never used
+tests/test_v5_missions_p10.py:146:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_missions_p10.py:156:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_missions_p10.py:195:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_missions_p10.py:240:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_missions_p10.py:330:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_p2_research_ledger.py:334:30: E741 Ambiguous variable name: `l`
+tests/test_v5_p5_events.py:228:20: S607 Starting a process with a partial executable path
+tests/test_v5_p5_events.py:229:20: S607 Starting a process with a partial executable path
+tests/test_v5_p5_events.py:231:20: S607 Starting a process with a partial executable path
+tests/test_v5_p5_events.py:233:20: S607 Starting a process with a partial executable path
+tests/test_v5_p5_events.py:234:20: S607 Starting a process with a partial executable path
+tests/test_v5_p5_events.py:378:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p5_job_adopt.py:182:53: S108 Probable insecure usage of temporary file or directory: "/tmp/x.csv"
+tests/test_v5_p6_real_tools.py:163:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:215:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:260:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:272:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:323:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:336:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p6_real_tools.py:425:5: F841 Local variable `settings` is assigned to but never used
+tests/test_v5_p6_toolgw.py:82:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_p7_activity.py:239:5: F841 Local variable `admin` is assigned to but never used
+tests/test_v5_plan14_closeout.py:348:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_plan14_closeout.py:603:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_plan14_closeout.py:771:5: F841 Local variable `n` is assigned to but never used
+tests/test_v5_plan14_closeout.py:1039:16: E702 Multiple statements on one line (semicolon)
+tests/test_v5_plan14_wpde.py:381:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_plan14_wpde.py:389:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_rich_stream.py:45:34: E741 Ambiguous variable name: `l`
+tests/test_v5_shelf_org.py:111:9: F841 Local variable `svc_note_a` is assigned to but never used
+tests/test_v5_shelf_org.py:229:9: F841 Local variable `cid` is assigned to but never used
+tests/test_v5_wp01.py:97:5: F841 Local variable `s` is assigned to but never used
+tests/test_v5_wp01r.py:158:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp01r.py:162:28: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp01r.py:175:28: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:31:29: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:32:31: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:44:44: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:77:18: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:147:23: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:164:35: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:165:29: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:166:48: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:166:60: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:221:29: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:222:33: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:299:9: F841 Local variable `mutable` is assigned to but never used
+tests/test_v5_wp02.py:302:5: F841 Local variable `m` is assigned to but never used
+tests/test_v5_wp02.py:306:37: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:315:24: B018 Found useless expression. Either assign it to a variable or remove it.
+tests/test_v5_wp02.py:315:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:324:24: B018 Found useless expression. Either assign it to a variable or remove it.
+tests/test_v5_wp02.py:324:27: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:331:12: E701 Multiple statements on one line (colon)
+tests/test_v5_wp02.py:350:33: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp02.py:355:12: E701 Multiple statements on one line (colon)
+tests/test_v5_wp03.py:11:16: E701 Multiple statements on one line (colon)
+tests/test_v5_wp03.py:136:12: E701 Multiple statements on one line (colon)
+tests/test_v5_wp03.py:138:20: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:11:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:13:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:15:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:26:25: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:26:43: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:86:5: F841 Local variable `gw` is assigned to but never used
+tests/test_v5_wp04.py:91:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_wp04.py:158:5: F841 Local variable `gw` is assigned to but never used
+tests/test_v5_wp04.py:163:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_wp04.py:171:5: F841 Local variable `gw` is assigned to but never used
+tests/test_v5_wp04.py:211:31: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:237:11: SIM115 Use a context manager for opening files
+tests/test_v5_wp04.py:246:30: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:249:23: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:278:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:279:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:280:1: E402 Module level import not at top of file
+tests/test_v5_wp04.py:288:22: E702 Multiple statements on one line (semicolon)
+tests/test_v5_wp04.py:409:26: S108 Probable insecure usage of temporary file or directory: "/tmp/x.sock"
+tests/test_v5_wp04.py:409:46: S108 Probable insecure usage of temporary file or directory: "/tmp"
+tests/test_v5_wp13.py:77:53: S108 Probable insecure usage of temporary file or directory: "/tmp/x"
+tests/test_v5_wp18.py:246:10: B017 Do not assert blind exception: `Exception`
+tests/test_v5_wp18.py:256:5: F841 Local variable `actions` is assigned to but never used
+tests/test_v5_wp19.py:251:9: F841 Local variable `uid2` is assigned to but never used
+tests/test_v5_wp22_eng.py:32:1: E402 Module level import not at top of file
+tests/test_v5_wp22_eng.py:33:1: E402 Module level import not at top of file
+tests/test_v5_wp22_eng.py:35:1: E402 Module level import not at top of file
+tests/test_v5_wp22_isolation.py:157:34: S108 Probable insecure usage of temporary file or directory: "/tmp/ramahome"
+tests/test_v5_wp22_isolation.py:165:27: S108 Probable insecure usage of temporary file or directory: "/tmp/ramahome"
+Found 625 errors.
+196 unsafe fixes available with `--fix --unsafe-fixes`.

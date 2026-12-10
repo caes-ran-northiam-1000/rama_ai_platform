@@ -1,0 +1,2 @@
+Authenticated UI fallback run: POST /api/media/ocr returned HTTP 200 after helper-health GET returned HTTP 200 with UI status Vision model unavailable. The attachment displayed "extracted via local OCR (tesseract); not persisted"; Save extraction completed; downloaded text: --- ocr-text.png (extracted via local OCR; not persisted) ---
+RAMA OCR TEST 2042. Screenshot: image-helper-down-ocr.png.

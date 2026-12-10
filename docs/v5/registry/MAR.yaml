@@ -1,0 +1,435 @@
+registry_version: 1
+updated: '2026-11-26'
+artifacts:
+- id: ART-V5-MASTER
+  title: Rama V5 Master Plan (rama_v5.md v10)
+  class: master_plan
+  path: null
+  authority: normative
+  status: active
+  phase: 0-9
+  owner: principal-architect
+  path_external: external (Downloads/master_v5_rama library)
+  notes: Authoritative product spec. Registry indexes it; never replaces it.
+  review: self-reviewed
+  lifecycle: accepted
+- id: ART-V5-BUILD-KIT
+  title: Rama V5 Build Kit (engineering blueprint)
+  class: architecture
+  path: null
+  authority: supporting
+  status: active
+  phase: '1'
+  owner: principal-architect
+  path_external: external (Downloads)
+  notes: Subordinate to rama_v5.md.
+  lifecycle: accepted
+- id: ART-V5-SCAFFOLD
+  title: Rama V5 Reusable Scaffold
+  class: architecture
+  path: null
+  authority: informative
+  status: active
+  phase: '1'
+  owner: principal-architect
+  path_external: external (Downloads)
+  notes: Patterns/contracts source; NOT production code.
+  lifecycle: accepted
+- id: ART-V5-PHASE0-MAP
+  title: Phase 0 Implementation Map
+  class: implementation_report
+  path: docs/execution_reports/phase_0_implementation_map.txt
+  authority: supporting
+  status: accepted
+  phase: '0'
+  owner: devin
+  commit: 784192f
+  notes: Repo-grounded discovery; resolved open Q §6.3 (webapp_1 only).
+  lifecycle: accepted
+- id: ART-V5-ARCH-VALIDATION
+  title: V5 Architecture Validation
+  class: architecture
+  path: docs/execution_reports/RAMA_V5_ARCHITECTURE_VALIDATION.md
+  authority: supporting
+  status: accepted
+  phase: 0-1
+  owner: devin
+  commit: 5e37b1e
+  lifecycle: accepted
+- id: ART-V5-ORCH-REPORT
+  title: V5 Orchestrator Report
+  class: implementation_report
+  path: docs/execution_reports/RAMA_V5_ORCHESTRATOR_REPORT.md
+  authority: supporting
+  status: accepted
+  phase: 0-1
+  owner: devin
+  commit: 5e37b1e
+  lifecycle: accepted
+- id: ART-V5-P1-PLAN
+  title: Phase 1 Implementation Plan
+  class: phase_spec
+  path: docs/execution_reports/RAMA_V5_PHASE_1_IMPLEMENTATION_PLAN.md
+  authority: supporting
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  lifecycle: accepted
+- id: ART-V5-P1-WPS
+  title: Phase 1 Work Packages
+  class: work_package
+  path: docs/execution_reports/RAMA_V5_PHASE_1_WORK_PACKAGES.md
+  authority: supporting
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  lifecycle: accepted
+- id: ADR-01
+  title: Identity & authentication model
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-01-identity.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  notes: Retain cookie-session identity; federated login additive only.
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-02
+  title: Browser engine & browsing architecture
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-02-browser-engine.md
+  authority: normative
+  status: accepted
+  phase: '2'
+  owner: devin
+  commit: 5e37b1e
+  notes: Playwright/CDP direction; browse≠inspect≠capture≠import≠index.
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-03
+  title: Unified provider gateway
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-03-provider-gateway.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-04
+  title: Canonical resource identity & URNs
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-04-resource-identity.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  notes: rama:// URN = identifier only; version/scope resolved separately.
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-05
+  title: Storage ownership & consistency
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-05-storage-consistency.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  notes: Service-owned sqlite retained; manifest+migration runner added.
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-06
+  title: Durable task execution & recovery
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-06-task-durability.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  notes: Extend SydneyJobRuntime, not a new queue.
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ADR-07
+  title: Feature flags & rollout strategy
+  class: adr
+  path: docs/decisions/RAMA_V5_ADRS/ADR-07-feature-flags.md
+  authority: normative
+  status: accepted
+  phase: '1'
+  owner: devin
+  commit: 5e37b1e
+  review: orchestrator-review
+  lifecycle: accepted
+- id: ART-V5-FRAMEWORK
+  title: Integration & Acceptance Framework v0.1
+  class: architecture
+  path: docs/v5/RAMA_V5_INTEGRATION_ACCEPTANCE_FRAMEWORK.md
+  authority: normative
+  status: active
+  phase: all
+  owner: principal-architect
+  notes: Review standard; lifecycle prepared→…→released.
+  review: self-reviewed
+  lifecycle: accepted
+- id: ART-V5-VERIFY-ARCH
+  title: Unified Verification & Evidence Architecture v0.1
+  class: architecture
+  path: docs/v5/RAMA_V5_UNIFIED_VERIFICATION_EVIDENCE_ARCHITECTURE.md
+  authority: normative
+  status: active
+  phase: all
+  owner: principal-architect
+  notes: Traceability chain REQ→CTR→WP→commit→test→evidence→review→accept→integrate→release.
+  review: self-reviewed
+  lifecycle: accepted
+- id: ART-V5-PREP-PACK
+  title: Future-Phase Preparation Pack v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_FUTURE_PHASE_PREPARATION_PACK.md
+  authority: supporting
+  status: active
+  phase: 2-9
+  owner: principal-architect
+  lifecycle: accepted
+- id: PH-02-SPEC
+  title: Phase 2 Source Intake, Browser & Security Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_2_SOURCE_INTAKE_BROWSER_SECURITY_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '2'
+  owner: principal-architect
+  notes: 'PLANNING ONLY. Five distinct actions: browse≠inspect≠capture≠import≠index.'
+  depends_on:
+  - ADR-02
+- id: PH-03-SPEC
+  title: Phase 3 Evidence, Claim Verification & Research Integrity Spec v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_3_EVIDENCE_CLAIM_VERIFICATION_RESEARCH_INTEGRITY_SPECIFICATION.md
+  authority: supporting
+  status: proposed
+  phase: '3'
+  owner: principal-architect
+- id: PH-04-SPEC
+  title: Phase 4 Shelf Notes & Personal Knowledge Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_4_SHELF_NOTES_PERSONAL_KNOWLEDGE_INTELLECTUAL_DEVELOPMENT_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '4'
+  owner: principal-architect
+- id: PH-05-SPEC
+  title: Phase 5 Durable Missions, Agents, Automation & Continuity Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_5_DURABLE_MISSIONS_AGENTS_AUTOMATION_CONTINUITY_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '5'
+  owner: principal-architect
+  notes: Extends SydneyJobRuntime; continuity≠authority expansion.
+  depends_on:
+  - ADR-06
+- id: PH-06-SPEC
+  title: Phase 6 Data, Scientific Computation & Visual Analysis Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_6_DATA_SCIENTIFIC_COMPUTATION_VISUAL_ANALYSIS_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '6'
+  owner: principal-architect
+- id: PH-07-SPEC
+  title: Phase 7 Software Engineering & Development Environment Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_7_SOFTWARE_ENGINEERING_DEVELOPMENT_ENVIRONMENT_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '7'
+  owner: principal-architect
+- id: PH-08-SPEC
+  title: Phase 8 Learning, Personalization & Idea Discovery Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_8_LEARNING_PERSONALIZATION_IDEA_DISCOVERY_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '8'
+  owner: principal-architect
+- id: PH-09-SPEC
+  title: Phase 9 Integrated Hardening, Migration & V5 Graduation Blueprint v0.1
+  class: phase_spec
+  path: docs/v5/RAMA_V5_PHASE_9_INTEGRATED_HARDENING_MIGRATION_V5_GRADUATION_BLUEPRINT.md
+  authority: supporting
+  status: proposed
+  phase: '9'
+  owner: principal-architect
+  depends_on:
+  - ART-V5-FRAMEWORK
+  - ART-V5-VERIFY-ARCH
+- id: WP-01
+  title: WP-01 FlagRegistry + shared contracts
+  class: work_package
+  path: docs/execution_reports/RAMA_V5_WP01_IMPLEMENTATION_REPORT.md
+  authority: supporting
+  status: reviewed
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-flags
+  commit: 9af1cbf
+  lifecycle: implemented→reviewed (acceptance pending)
+  notes: 48+1 WP-01 tests; full remediation WP-01R/R2/R3 done.
+  depends_on:
+  - CTR-V5-CONTRACTS
+  - CTR-V5-FLAGS
+  - ADR-07
+- id: WP-02
+  title: WP-02 Storage manifest + migration runner
+  class: work_package
+  path: docs/execution_reports/RAMA_V5_WP02_IMPLEMENTATION_REPORT.md
+  authority: supporting
+  status: accepted
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-storage
+  commit: a4490ef
+  lifecycle: implemented→reviewed→accepted
+  notes: 26-entry manifest; deterministic fingerprinting incl. defaults/kwdefaults/closures
+    (WP-02R7); 29 tests.
+  depends_on:
+  - CTR-V5-STORAGE
+  - ADR-05
+  review: orchestrator-review
+- id: WP-03
+  title: WP-03 Resource URN resolver
+  class: work_package
+  path: docs/execution_reports/RAMA_V5_WP03_IMPLEMENTATION_REPORT.md
+  authority: supporting
+  status: accepted
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-resources
+  commit: c8c25db
+  lifecycle: implemented→reviewed→accepted (not yet integrated to main)
+  notes: Real KnowledgeIndex authz; fail-closed; 17 tests.
+  depends_on:
+  - CTR-V5-CONTRACTS
+  - CTR-V5-RESOLVER
+  - ADR-04
+- id: WP-02B
+  title: WP-02b SQLite pragma/concurrency safety assessment
+  class: evidence
+  path: docs/v5/WP02B_SQLITE_SAFETY_ASSESSMENT.md
+  authority: supporting
+  status: reviewed
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-storage-safety
+  notes: Assessment-only; no pragma changes authorized.
+  depends_on:
+  - CTR-V5-STORAGE
+  - ADR-05
+- id: INT-PHASE1-RECON
+  title: Phase 1 Reconciliation Branch
+  class: release
+  path: null
+  authority: supporting
+  status: reviewed
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-reconciliation
+  commit: 3d0c5e2
+  lifecycle: integrated (unmerged; awaiting orchestrator acceptance)
+  notes: Integrated candidate @ reconciliation head. Phase 1 exit criteria per RAMA_V5_PHASE_1_WORK_PACKAGES
+    require WP-04 (provider gateway), WP-05 (durable tasks), WP-06 (identity), WP-07
+    (renderer), WP-08/09 (shell), WP-10 (E2E/release) — NOT yet met. Phase 1 NOT accepted.
+  depends_on:
+  - WP-01
+  - WP-02
+  - WP-03
+- id: CTR-V5-CONTRACTS
+  title: V5 Shared Contracts (pydantic)
+  class: contract
+  path: rama-platform/backend/rama_server/v5/contracts.py
+  authority: normative
+  status: active
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-flags
+  notes: URN, ResourceRef/Scope, Task/Event/Evidence/Approval/Artifact, PolicyEnvelope,
+    provider_class.
+  depends_on:
+  - ADR-03
+  - ADR-04
+  - ADR-07
+  review: self-reviewed
+  lifecycle: accepted
+- id: CTR-V5-FLAGS
+  title: V5 FlagRegistry
+  class: contract
+  path: rama-platform/backend/rama_server/v5/flags.py
+  authority: normative
+  status: active
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-flags
+  depends_on:
+  - ADR-07
+  review: self-reviewed
+  lifecycle: accepted
+- id: CTR-V5-STORAGE
+  title: V5 Storage manifest + MigrationRunner
+  class: contract
+  path: rama-platform/backend/rama_server/v5/storage.py
+  authority: normative
+  status: active
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-storage
+  notes: storage_manifest.yaml companion; deterministic fingerprints.
+  depends_on:
+  - ADR-05
+  review: self-reviewed
+  lifecycle: accepted
+- id: CTR-V5-RESOLVER
+  title: V5 Resource resolver
+  class: contract
+  path: rama-platform/backend/rama_server/v5/resources.py
+  authority: normative
+  status: active
+  phase: '1'
+  owner: devin
+  branch: v5/phase1-resources
+  depends_on:
+  - CTR-V5-CONTRACTS
+  - ADR-04
+  review: self-reviewed
+  lifecycle: accepted
+- id: FND-V4-MEMORY2-MOUNT
+  title: v4_memory2 router imported but never mounted (/api/v4/memory/decisions*)
+  class: finding
+  path: rama-platform/tests/test_v4_routers.py
+  authority: supporting
+  status: active
+  phase: v4
+  owner: unassigned
+  notes: Manifests as xpassed test; separate V4 fix WP recommended.
+  lifecycle: accepted
+- id: ART-V5-MAR
+  title: Rama V5 Master Artifact Registry
+  class: architecture
+  path: docs/v5/registry/MAR.yaml
+  authority: normative
+  status: accepted
+  phase: all
+  owner: devin
+  branch: v5/master-artifact-registry
+  commit: 17ea7f6
+  lifecycle: implemented→reviewed→accepted
+  review: orchestrator-review
+  notes: Validator v1.2e accepted; 25 tests; read-only governance index.

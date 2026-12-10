@@ -1,0 +1,195 @@
+QWidget { color: $text; }
+QWidget:disabled { color: $muted; }  /* disabled controls dim */
+QMainWindow { background: transparent; }
+QDialog { background: $window; }
+QStackedWidget > QWidget { background: $window; }
+QLabel { background: transparent; }
+QToolTip { background: $card; color: $text; border: 1px solid $border; padding: $p_s $p_m; }
+
+#chrome { background: $chrome_bg; }
+#titleBar, #rail { background: transparent; }
+#headerTitle { font-size: $fs_head; font-weight: 600; }
+#contentHeader { background: $window; border-bottom: 1px solid $border; }
+#contentTitle { color: $text; font-size: $fs_head; font-weight: 600; }
+#shellStatusBar { background: $window; color: $muted; border-top: 1px solid $border; }
+QStatusBar::item { border: 0; }
+#headerButton { background: transparent; border: none; border-radius: $radius;
+                padding: $p_s $p_m; color: $muted; }
+#headerButton:hover { background: $hover; color: $text; }
+#headerButton:checked { background: $hover; color: $text; }  /* checkable actions */
+
+#panel { background: transparent; }
+#drawer { background: $drawer_bg; border-right: 1px solid $border; }
+#drawerTitle { font-size: $fs_head; font-weight: 700; }
+#drawerGrip { background: transparent; }
+#drawerGrip:hover { background: $accent; }
+#sidePanel { background: $drawer_bg; border-left: 1px solid $border; }
+#sideGrip { background: transparent; }
+
+/* Drawer navigation cards (widgets/nav_card.py). */
+#navCard { background: $card; border: 1px solid transparent; border-radius: $radius_l; }
+#navCard:hover { background: $hover; }
+#navCard[selected="true"] { border: 1px solid $accent; }
+#navCardTitle { color: $text; font-weight: 600; background: transparent; }
+#navCard[selected="true"] #navCardTitle { font-weight: 700; }
+#navCardSub { color: $muted; font-size: $fs_small; background: transparent; }
+#sideGrip:hover { background: $accent; }
+
+#emptyTitle { font-size: $fs_h1; font-weight: 700; }
+
+/* TFCC Studio look: Recents heading and transparent card lists. */
+#recentsTitle { font-size: $fs_h1; font-weight: 600; background: transparent; }
+QListWidget#drawerList, QListWidget#recentsList { background: transparent; border: none; outline: none; }
+#emptyHint { color: $muted; }
+
+QPushButton { background: $card; border: 1px solid $border; border-radius: $radius;
+              padding: $p_s $p_l; }
+QPushButton:hover { background: $hover; }
+QPushButton:focus { border-color: $accent; }
+QPushButton:disabled { color: $muted; }
+QPushButton:default { background: $accent; color: $accent_text; border-color: $accent; }
+QPushButton:default:disabled { background: $card; color: $muted; border-color: $border; }
+/* Semantic button variants — objectName-driven */
+QPushButton#Primary { background: $accent; border: 1px solid $accent; color: $accent_text;
+                      font-weight: 700; }
+QPushButton#Primary:hover { background: $hover; }
+QPushButton#Primary:disabled { background: $card; color: $muted; border-color: $border; }
+QPushButton#Danger { background: $card; border: 1px solid $danger; color: $danger;
+                     font-weight: 650; }
+QPushButton#Danger:hover { background: $hover; }
+QPushButton#Ghost { background: transparent; border: 1px solid transparent;
+                    color: $muted; }
+QPushButton#Ghost:hover { background: $hover; color: $text; }
+#fontPicker { text-align: left; padding: $p_m $p_l; }
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background: $input; border: 1px solid $border; border-radius: $radius;
+    padding: $p_s $p_m; selection-background-color: $accent; selection-color: $accent_text; }
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: $accent; }
+
+QCheckBox { spacing: $p_m; background: transparent; }
+QCheckBox::indicator { width: $ind; height: $ind; border: 1px solid $border;
+                       border-radius: 4px; background: $input; }
+QCheckBox::indicator:hover { border-color: $accent; }
+QCheckBox::indicator:checked { background: $accent; border-color: $accent; }
+
+QSlider { background: transparent; min-height: $sl_hd; }
+QSlider::groove:horizontal { height: $sl_h; background: $border; border-radius: $sl_r; }
+QSlider::add-page:horizontal { background: $border; border-radius: $sl_r; }
+QSlider::sub-page:horizontal { background: $accent; border-radius: $sl_r; }
+QSlider::handle:horizontal { background: $text; width: $sl_hd; height: $sl_hd;
+                             margin: $sl_m 0; border-radius: $sl_hr; }
+QSlider::handle:horizontal:hover { background: $accent; }
+
+QListWidget { background: $input; border: 1px solid $border; border-radius: $radius;
+              outline: 0; padding: 2px; }
+QListWidget::item { padding: $p_s $p_m; border-radius: 4px; }
+QListWidget::item:hover { background: $hover; }
+QListWidget::item:selected { background: transparent; color: $text; }
+
+#fontPreview { background: $card; border: 1px solid $border; border-radius: $radius;
+               padding: $p_l; }
+
+/* Stepper + DropDown widgets  ( font sizes in pt tokens, not px) */
+QWidget#selectTrigger { background: $input; border: 1px solid $border; border-radius: $radius_l; }
+QWidget#selectTrigger[open="true"] { border-color: $accent; }
+QWidget#selectTrigger:hover { border-color: $accent; }
+QWidget#selectTrigger:focus { border-color: $accent; }  /* keyboard focus */
+QLabel#selectText { color: $text; }
+QLabel#selectChevron { color: $muted; font-size: $fs_small; }
+QFrame#dropPopup { background: $window; border: 1px solid $border; border-radius: $radius_l; }
+QScrollArea#dropScroll { background: transparent; border: 0; }
+QWidget#optRow { background: transparent; border-radius: 6px; }
+QWidget#optRow[hovered="true"] { background: $hover; }
+QWidget#optRow[focused="true"] { background: $hover; }
+QWidget#optRow[selected="true"] QLabel#optText { font-weight: 600; }
+QLabel#optCheck { color: $accent; font-size: $fs_small; }
+QLabel#optText { color: $text; }
+QWidget#stepperShell { background: $card; border: 1px solid $border; border-radius: $radius_l; }
+QPushButton#stepperUp, QPushButton#stepperDown { border: 0; background: transparent;
+    color: $muted; font-size: $fs_tiny; padding: 0; }
+QPushButton#stepperUp:hover, QPushButton#stepperDown:hover { color: $text; background: $hover;
+    border-radius: 6px; }
+
+QScrollArea { background: transparent; border: none; }
+#settingsContent, #settingsColumn, #settingsSection { background: transparent; }
+#settingsDivider { background: $border; }
+#settingsHeading { font-size: $fs_h1; font-weight: 700; }
+#subHeading { font-size: $fs_sub; font-weight: 600; }
+#sectionSub { color: $muted; }
+#fieldLabel { color: $muted; font-size: $fs_small; }
+#settingsJump { background: transparent; border: none; border-radius: $radius;
+                padding: $p_s $p_m; color: $muted; }
+#settingsJump:hover { background: $hover; color: $text; }
+
+#filterCard { background: $card; border: 1px solid $border; border-radius: $radius_l; }
+#filterStatus { color: $muted; font-size: $fs_small; }
+#filterValue { color: $muted; }
+
+/* Pill scrollbars: a slim, fully rounded thumb inset from the track edge. */
+QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 2px; }
+QScrollBar:horizontal { background: transparent; height: 8px; margin: 2px 4px; }
+QScrollBar::handle:vertical { background: $muted; border-radius: 4px; min-height: 40px; }
+QScrollBar::handle:horizontal { background: $muted; border-radius: 4px; min-width: 40px; }
+QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: $text; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+
+/* ---- standard widgets, so ported apps look themed out of the box ---- */
+QTextEdit, QPlainTextEdit, QTextBrowser { background: $input; border: 1px solid $border;
+    border-radius: $radius; padding: $p_s; selection-background-color: $accent;
+    selection-color: $accent_text; }
+QTextEdit:focus, QPlainTextEdit:focus { border-color: $accent; }
+QAbstractItemView { background: $input; alternate-background-color: $card;
+    border: 1px solid $border; selection-background-color: $accent;
+    selection-color: $accent_text; outline: 0; }
+QTableView, QTreeView { gridline-color: $border; }
+QAbstractItemView::item:hover { background: $hover; }
+QHeaderView::section { background: $card; color: $muted; border: none;
+    border-right: 1px solid $border; border-bottom: 1px solid $border; padding: $p_s $p_m; }
+QTabWidget::pane { border: 1px solid $border; border-radius: $radius; top: -1px; }
+QTabBar::tab { background: transparent; color: $muted; padding: $p_s $p_l; border: none;
+    border-bottom: 2px solid transparent; }
+QTabBar::tab:hover { color: $text; }
+QTabBar::tab:selected { color: $text; border-bottom-color: $accent; }
+QMenu { background: $card; border: 1px solid $border; padding: $p_s; }
+QMenu::item { padding: $p_s $p_l; border-radius: 4px; }
+QMenu::item:selected { background: $accent; color: $accent_text; }
+QMenu::item:disabled { color: $muted; }
+QMenu::separator { height: 1px; background: $border; margin: $p_s $p_m; }
+QMenuBar { background: transparent; }
+QMenuBar::item { background: transparent; padding: $p_s $p_m; border-radius: 4px; }
+QMenuBar::item:selected { background: $hover; }
+QRadioButton { spacing: $p_m; background: transparent; }
+QRadioButton::indicator { width: $ind; height: $ind; border: 1px solid $border;
+    border-radius: $ind_r; background: $input; }
+QRadioButton::indicator:hover { border-color: $accent; }
+QRadioButton::indicator:checked { background: $accent; border-color: $accent; }
+QProgressBar { background: $input; border: 1px solid $border; border-radius: $radius;
+    text-align: center; }
+QProgressBar::chunk { background: $accent; border-radius: $radius; }
+QToolButton { background: transparent; border: none; border-radius: $radius; padding: $p_s; }
+QToolButton:hover, QToolButton:checked { background: $hover; }
+QToolButton:pressed { background: $border; }
+QGroupBox { border: 1px solid $border; border-radius: $radius; margin-top: 1.2ex;
+    padding-top: $p_m; }
+QGroupBox::title { subcontrol-origin: margin; left: $p_m; padding: 0 $p_s; color: $muted; }
+
+QPushButton#winCtl { background: transparent; border: none; color: palette(text); font-size: 13px; padding: 0; }
+QPushButton#winCtl:hover { background: rgba(128,128,128,60); border-radius: 6px; }
+
+/* Accessible keyboard focus: restrained, high-contrast outline. */
+*[ramaFocusRing="true"]:focus {
+    border: 2px solid $accent;
+    outline: none;
+}
+
+QPushButton#windowControlButton {
+    background: transparent;
+    color: $muted;
+    border: 0;
+    border-radius: $radius;
+    font-size: 12pt;
+}
+QPushButton#windowControlButton:hover { background: $hover; color: $text; }
+QPushButton#windowControlButton:pressed { background: $border; }

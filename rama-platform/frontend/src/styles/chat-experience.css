@@ -1,0 +1,192 @@
+/* ==========================================================================
+   Rama — chat experience layer (loaded LAST via styles/index.ts)
+   Screen-reader live regions, code blocks, send queue, find-in-chat,
+   timestamps, steps trail, inline feedback, mobile keyboard / safe areas.
+   ========================================================================== */
+
+/* ---------- Layout: the list always clears the docked composer ---------- */
+.chat { position: relative; }
+.chat-scroll {
+  position: relative;
+  overscroll-behavior: contain;
+  padding-bottom: calc(var(--composer-h, 190px) + 28px);
+}
+.scroll-btn { bottom: calc(var(--composer-h, 150px) + 14px); }
+.chat-log { display: block; }
+.chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.chat-find-btn { flex: none; }
+
+/* ---------- Message focus (Alt+↑/↓ navigation), timestamps, separators ---------- */
+.message:focus { outline: none; }
+.message:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 8px; border-radius: 10px; }
+.message-actions { flex-wrap: wrap; align-items: center; }
+.ma-time { margin-left: auto; padding: 0 4px; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.message.user .ma-time { margin-left: 8px; }
+.msg-edit-hint { margin-right: auto; font-size: 11.5px; color: var(--faint); }
+
+.date-sep { display: flex; align-items: center; gap: 12px; margin: 4px 0 28px; color: var(--faint); font-size: 11.5px; font-weight: 560; letter-spacing: .04em; text-transform: uppercase; }
+.date-sep::before, .date-sep::after { content: ''; flex: 1; height: 1px; background: var(--border-soft); }
+
+/* ---------- Steps trail ---------- */
+.trail { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
+.trail > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 10px 3px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border-soft); background: var(--surface-2); list-style: none; font-variant-numeric: tabular-nums; }
+.trail > summary::-webkit-details-marker { display: none; }
+.trail > summary:hover { color: var(--text); }
+.trail-steps { list-style: none; margin: 8px 0 0 6px; padding: 0 0 0 14px; border-left: 1px solid var(--border); display: grid; gap: 6px; }
+.trail-steps li { display: flex; align-items: center; gap: 8px; }
+.trail-steps li.active { color: var(--text); }
+.trail-label { flex: 1; min-width: 0; }
+.trail-ms { color: var(--faint); font-variant-numeric: tabular-nums; }
+.trail-spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: trailSpin .8s linear infinite; flex: none; }
+.trail-done { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+@keyframes trailSpin { to { transform: rotate(360deg); } }
+[data-motion='reduced'] .trail-spin { animation: none; border-top-color: var(--accent-line); }
+
+/* ---------- Code blocks ---------- */
+.cb { margin: 14px 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); overflow: hidden; }
+.cb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 6px 5px 12px; border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+.cb-lang { font-weight: 600; letter-spacing: .02em; }
+.cb-count { font-weight: 400; color: var(--faint); }
+.cb-actions { display: inline-flex; gap: 2px; }
+.cb-actions button, .cb-more { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px; font-size: 11.5px; color: var(--muted); }
+.cb-actions button:hover, .cb-more:hover { background: var(--surface-3, var(--surface-2)); color: var(--text); }
+.cb-actions button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); }
+.cb-body { display: flex; position: relative; }
+.cb pre { margin: 0; padding: 12px 14px 12px 10px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.75px; line-height: 1.6; tab-size: 2; color: var(--text); flex: 1; min-width: 0; }
+.cb code { display: block; min-width: max-content; background: none; border: 0; padding: 0; font: inherit; white-space: pre; }
+.cb-gutter { flex: none; padding: 12px 0 12px 12px; font-family: var(--font-mono); font-size: 12.75px; line-height: 1.6; color: var(--faint); opacity: .7; user-select: none; text-align: right; }
+.cb-gutter span { display: block; min-height: 1.6em; }
+.cb[data-wrap='true'] .cb-body { display: block; }
+.cb[data-wrap='true'] pre { overflow-x: visible; }
+.cb[data-wrap='true'] code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cb[data-collapsed='true'] .cb-body { max-height: 360px; overflow: hidden; }
+.cb[data-collapsed='true'] .cb-body::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(to bottom, transparent, var(--surface-2)); pointer-events: none; }
+.cb-more { width: 100%; justify-content: center; border-top: 1px solid var(--border); border-radius: 0; padding: 8px; background: linear-gradient(to bottom, transparent, var(--surface-3, var(--surface-2))); }
+.cb-more[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* highlight.js colours — light */
+.cb .hljs-keyword, .cb .hljs-selector-tag, .cb .hljs-literal { color: #8250df; }
+.cb .hljs-string, .cb .hljs-attr { color: #0a6b3d; }
+.cb .hljs-comment { color: #7a8088; font-style: italic; }
+.cb .hljs-number, .cb .hljs-built_in { color: #b5530a; }
+.cb .hljs-title, .cb .hljs-function { color: #0b62c4; }
+.cb .hljs-type, .cb .hljs-title.class_ { color: #9a4d00; }
+.cb .hljs-variable, .cb .hljs-template-variable { color: #0e7490; }
+.cb .hljs-attribute, .cb .hljs-name { color: #b5530a; }
+.cb .hljs-tag { color: #b0243f; }
+.cb .hljs-deletion { color: #b0243f; background: color-mix(in srgb, #b0243f 12%, transparent); }
+.cb .hljs-addition { color: #0a6b3d; background: color-mix(in srgb, #0a6b3d 12%, transparent); }
+.cb .hljs-meta, .cb .hljs-section { color: #8250df; }
+.cb .hljs-bullet, .cb .hljs-symbol, .cb .hljs-link { color: #0b62c4; }
+[data-mode='dark'] .cb .hljs-keyword, [data-mode='dark'] .cb .hljs-selector-tag, [data-mode='dark'] .cb .hljs-literal { color: #c6a0ff; }
+[data-mode='dark'] .cb .hljs-string, [data-mode='dark'] .cb .hljs-attr { color: #8fd9a8; }
+[data-mode='dark'] .cb .hljs-comment { color: #8b929c; }
+[data-mode='dark'] .cb .hljs-number, [data-mode='dark'] .cb .hljs-built_in { color: #f0b072; }
+[data-mode='dark'] .cb .hljs-title, [data-mode='dark'] .cb .hljs-function { color: #8ab8ff; }
+[data-mode='dark'] .cb .hljs-type, [data-mode='dark'] .cb .hljs-title.class_ { color: #f2c27a; }
+[data-mode='dark'] .cb .hljs-variable, [data-mode='dark'] .cb .hljs-template-variable { color: #7fd6e8; }
+[data-mode='dark'] .cb .hljs-attribute, [data-mode='dark'] .cb .hljs-name { color: #f0b072; }
+[data-mode='dark'] .cb .hljs-tag { color: #ff8fa3; }
+[data-mode='dark'] .cb .hljs-deletion { color: #ff8fa3; background: color-mix(in srgb, #ff8fa3 12%, transparent); }
+[data-mode='dark'] .cb .hljs-addition { color: #8fd9a8; background: color-mix(in srgb, #8fd9a8 12%, transparent); }
+[data-mode='dark'] .cb .hljs-meta, [data-mode='dark'] .cb .hljs-section { color: #c6a0ff; }
+[data-mode='dark'] .cb .hljs-bullet, [data-mode='dark'] .cb .hljs-symbol, [data-mode='dark'] .cb .hljs-link { color: #8ab8ff; }
+[data-contrast='high'] .cb .hljs-comment { color: var(--text-2); }
+
+/* ---------- Queued messages (inside the composer shell) ---------- */
+.queue-bar { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
+.queue-bar.paused { border-color: var(--warn); background: var(--warn-soft); }
+.queue-bar header { display: flex; align-items: center; gap: 8px; color: var(--muted); flex-wrap: wrap; }
+.queue-bar header strong { color: var(--text); font-weight: 600; }
+.queue-hint { font-size: 11.5px; color: var(--faint); }
+.queue-spacer, .qf-spacer { flex: 1; }
+.queue-bar ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.queue-bar li { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-soft); }
+.queue-n { color: var(--faint); font-variant-numeric: tabular-nums; width: 1.2em; }
+.queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.queue-bar li button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
+.queue-bar li button:hover { background: var(--surface-2); color: var(--text); }
+.queue-bar .text-button { font-size: 11.5px; }
+
+/* ---------- Composer states ---------- */
+.composer-queue-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--text); font-size: 12.5px; font-weight: 560; }
+.composer-end { display: flex; align-items: center; gap: 8px; }
+.composer > textarea { font-size: 14px; }
+
+/* ---------- Inline feedback ---------- */
+.qf-btn[aria-pressed='true'] { color: var(--accent); background: var(--accent-soft); }
+.qf-panel { flex: 1 0 100%; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); display: grid; gap: 8px; }
+.qf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.qf-chips .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.qf-actions { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Find in conversation ---------- */
+.find-bar { position: absolute; top: 10px; right: 16px; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); }
+.find-input { width: min(240px, 46vw); border: 0; outline: 0; background: transparent; color: var(--text); font-size: 13.5px; padding: 4px 6px; }
+.find-count { min-width: 64px; text-align: right; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.find-bar button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
+.find-bar button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.find-bar button:disabled { opacity: .4; }
+::highlight(rama-find) { background-color: color-mix(in srgb, var(--warn) 35%, transparent); color: inherit; }
+::highlight(rama-find-current) { background-color: color-mix(in srgb, var(--accent) 55%, transparent); color: inherit; }
+.message[data-find-current] { animation: findFlash 1.2s var(--ease-out) 1; }
+@keyframes findFlash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .message[data-find-current] { animation: none; } }
+
+/* ---------- Touch + mobile ---------- */
+@media (pointer: coarse) {
+  .message-actions button, .cb-actions button, .cb-more, .qf-btn, .find-bar button, .queue-bar li button { min-height: 40px; min-width: 40px; }
+  .composer > textarea { font-size: 16px; } /* stops iOS zooming into the field */
+}
+@media (max-width: 640px) {
+  .cb-actions button span { display: none; } /* icon-only code actions on phones */
+  .cb-actions button[aria-pressed] { font-size: 11px; }
+  .find-bar { left: 12px; right: 12px; top: 8px; }
+  .find-input { width: 100%; flex: 1; }
+  .chat-column { width: calc(100% - 28px); }
+}
+/* notches, home indicator */
+.composer-wrap { padding-bottom: max(22px, calc(env(safe-area-inset-bottom) + 10px)); padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+@media (max-width: 640px) { .composer-wrap { padding-left: 12px; padding-right: 12px; } }
+/* on-screen keyboard: shrink the app to the visual viewport (see useViewportInsets) */
+html[data-kb='open'] .app { height: calc(var(--vvh, 100dvh) / var(--ui-zoom, 1)); transform: translateY(var(--vv-top, 0px)); }
+html[data-kb='open'] .composer-wrap { padding-bottom: 10px; padding-top: 24px; }
+
+/* Canvas + Find stack vertically in the chat header — root-inset
+   positioned so they track container resize/zoom instead of a fixed
+   pixel offset. inset-inline-end pulls them a bit left of the edge. */
+.chat-head { position: relative; }
+/* reserve room for the absolute-positioned Canvas/Find stack so the
+   title/meta wrap instead of sliding under the buttons */
+.chat-head > div:first-child { padding-inline-end: clamp(96px, 12vw, 180px); }
+.chat-head-actions-col {
+  position: absolute; inset-block-start: 0; inset-inline-end: clamp(14px, 3.5vw, 64px);
+  flex-direction: row; align-items: center; gap: 10px; margin-right: 0;
+  white-space: nowrap; width: max-content; flex: none;
+}
+.chat-head-actions-col .btn.icon-btn {
+  /* .icon-btn forces 32px square — these have text labels, so restore
+     auto sizing or Canvas/Find overflow into each other */
+  width: auto; height: auto; display: inline-flex; align-items: center;
+  padding: 9px 16px; gap: 7px; flex: none; white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .chat-head-actions-col { position: static; width: 100%; align-items: flex-start; }
+}
+
+/* Inline chat-title rename input — matches h1 metrics so layout doesn't jump */
+.chat-title-input {
+  font-size: 25px; font-weight: 610; letter-spacing: -.045em; line-height: 1.25;
+  width: 100%; max-width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--accent);
+  background: transparent; color: var(--text);
+}
+
+/* Read-aloud loading: own spinner on theme vars (exec-spinner vars are
+   scoped to the exec trail and can render invisible here) */
+.tts-spin {
+  width: 14px; height: 14px; flex: none; display: inline-block;
+  border: 2px solid var(--border); border-top-color: var(--accent);
+  border-radius: 50%; animation: tts-spin-rot .8s linear infinite;
+}
+@keyframes tts-spin-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tts-spin { animation: none; } }

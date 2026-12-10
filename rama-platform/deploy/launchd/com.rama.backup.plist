@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS launchd agent: daily Rama backup at 03:30 local time.
+     Runs scripts/backup_daily.sh (wrapper around scripts/backup_restore.py
+     — SQLite online-safe snapshots + manifest.json with SHA-256 per file)
+     into timestamped dirs under ~/Backups/rama/. The script refuses a
+     non-empty --dest, so each run gets a unique YYYY-MM-DD-HHMMSS
+     directory; prune old snapshots manually
+     (see docs/runbooks/backup_schedule.md).
+
+     Coverage: data/, users/, rama-platform/data/, rama-platform/users/,
+     .rama/, config.json, main_configs/, AND rama_data_room/ via
+     --include-data-room (~292M corpus — added 2026-11-25; the live
+     ~/Library/LaunchAgents copy must be reloaded to pick this up).
+     Model weights and gitignored corpora are never covered — see
+     docs/runbooks/backup_restore.md.
+
+     ProcessType=Background + nice -n 10 keep the job at low CPU/I/O
+     priority so it does not contend with the live backend/daemon.
+
+     To (re)install:
+       launchctl bootout gui/$(id -u)/com.rama.backup   # if loaded
+       cp rama-platform/deploy/launchd/com.rama.backup.plist \
+          ~/Library/LaunchAgents/com.rama.backup.plist
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rama.backup.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.rama.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec @RAMA_ROOT@/scripts/backup_daily.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@RAMA_ROOT@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>@RAMA_ROOT@/rama-platform/.venv/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <!-- Daily at 03:30 local. Missed runs while asleep are NOT caught up
+       (launchd only fires StartCalendarInterval while awake). -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>3</integer>
+    <key>Minute</key><integer>30</integer>
+  </dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>@RAMA_ROOT@/runtime/backup.log</string>
+  <key>StandardErrorPath</key><string>@RAMA_ROOT@/runtime/backup.log</string>
+</dict>
+</plist>

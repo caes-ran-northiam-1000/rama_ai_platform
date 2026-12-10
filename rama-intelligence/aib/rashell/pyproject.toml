@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rashell"
+version = "1.1.0"
+description = "A themed PySide6 desktop application shell."
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+rashell = "rashell.app:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+rashell = ["py.typed", "style/*.qss"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191713" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Rama is a research workspace for conversations, knowledge, decisions and project delivery." />
+    <!-- CSP: self-hosted app; https: connect/img/media allow user-supplied artifact
+         URLs (PDFs, audio, tiles, pyodide CDN). 'wasm-unsafe-eval' is required by
+         Pyodide; 'unsafe-eval' is required by the bundled 3Dmol viewer. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: blob:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Rama — Research Workspace</title>
+  </head>
+  <body>
+    <noscript>Rama needs JavaScript enabled to run.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

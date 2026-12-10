@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sydney Plugin Manifest",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "permissions",
+    "entrypoint"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "project:read",
+          "project:write",
+          "document:read",
+          "document:write",
+          "chat:read",
+          "chat:write",
+          "memory:read",
+          "memory:write",
+          "export:create",
+          "network:external",
+          "code:execute",
+          "admin:read",
+          "admin:write"
+        ]
+      }
+    },
+    "entrypoint": {
+      "type": "string"
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "permissions"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "destructive": {
+            "type": "boolean",
+            "default": false
+          },
+          "requires_approval": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "properties": {
+        "allowed_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requires_consent": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}

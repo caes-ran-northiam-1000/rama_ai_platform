@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: Research workspace integration baseline
+  version: 0.1.0
+  description: Initial normative subset. Extend for remaining roadmap capabilities before implementation.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /threads:
+    get:
+      operationId: listThreads
+      responses:
+        '200':
+          description: Thread page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Thread'
+                  nextCursor:
+                    type: [string, 'null']
+    post:
+      operationId: createThread
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Thread'
+  /threads/{threadId}/runs:
+    parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      operationId: startRun
+      description: Create durable run; subscribe separately to SSE events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientRequestId, content, contextSourceIds]
+              properties:
+                clientRequestId: {type: string}
+                content: {type: string, minLength: 1}
+                contextSourceIds:
+                  type: array
+                  items: {type: string}
+                parentMessageId: {type: [string, 'null']}
+      responses:
+        '202':
+          description: Accepted; retry with the same clientRequestId must not duplicate execution.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId, messageId, eventsUrl]
+                properties:
+                  runId: {type: string}
+                  messageId: {type: string}
+                  eventsUrl: {type: string}
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+  schemas:
+    Thread:
+      type: object
+      required: [id, title, updatedAt, version]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 1}
+    Error:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string}
+        retryable: {type: boolean}

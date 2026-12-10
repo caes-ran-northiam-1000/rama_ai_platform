@@ -1,0 +1,38 @@
+{
+  "retrieval": {
+    "lexical_limit": 40,
+    "vector_limit": 40,
+    "final_limit": 8,
+    "rrf_k": 60,
+    "semantic_weight": 0.65,
+    "lexical_weight": 0.35,
+    "enable_reranking": true,
+    "reranker": "reciprocal_rank",
+    "max_query_expansions": 2,
+    "min_score": 0.0
+  },
+  "citations": {
+    "require_at_least_one": false,
+    "allow_general_knowledge": true,
+    "reject_unknown_ids": true,
+    "max_citations": 16
+  },
+  "conflicts": {
+    "enabled": true,
+    "min_overlap_tokens": 8,
+    "max_pairs": 20
+  },
+  "jobs": {
+    "database_path": "data/sydney_jobs.sqlite3",
+    "workers": 2,
+    "max_attempts": 3,
+    "lease_seconds": 300,
+    "heartbeat_seconds": 30
+  },
+  "health": {
+    "timeout_seconds": 3
+  },
+  "metrics": {
+    "retention_days": 30
+  }
+}

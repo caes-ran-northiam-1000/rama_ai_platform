@@ -1,0 +1,825 @@
+"""Concrete model backends.
+
+- ``ollama``: local or remote Ollama daemon (HTTP).
+- ``openai``: any OpenAI-compatible server (llama.cpp server, LM Studio, vLLM,
+  text-generation-inference, hosted providers).
+- ``llamacpp``: in-process GGUF via ``llama-cpp-python`` (optional extra).
+- ``transformers``: in-process Hugging Face model (optional extra).
+- ``rama``: adapter for any ``rama_slm.model.contracts.ModelEngine``.
+- ``echo``: dependency-free development backend; deterministic, for tests.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import socket
+import threading
+from pathlib import Path
+from typing import Any
+from collections.abc import AsyncIterator
+from urllib.parse import urlparse
+
+import httpx
+
+from .base import (BackendError, ModelBackend, iterate_in_thread,
+                   render_chat_template, message_text, openai_content,
+                   anthropic_content, gemini_content)
+
+
+# ---------------------------------------------------------------------------
+# URL policy for remote backends (SSRF guard)
+# ---------------------------------------------------------------------------
+
+def validate_backend_url(url: str, allowed_hosts: list[str]) -> str:
+    """Only http(s) URLs whose host is explicitly allowlisted by the operator.
+
+    ``allowed_hosts`` entries may be hostnames, IPs, CIDR ranges, or ``*``.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise BackendError("Backend URL must be http(s)://host[:port].")
+    if parsed.username or parsed.password:
+        raise BackendError("Credentials in backend URLs are not allowed; use the API key field.")
+    host = parsed.hostname.lower()
+    if "*" in allowed_hosts:
+        return url.rstrip("/")
+    if host in {h.lower() for h in allowed_hosts}:
+        return url.rstrip("/")
+    try:
+        addrs = {ipaddress.ip_address(ai[4][0]) for ai in socket.getaddrinfo(host, None)}
+    except (socket.gaierror, ValueError):
+        addrs = set()
+    for entry in allowed_hosts:
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            continue
+        if addrs and all(a in net for a in addrs):
+            return url.rstrip("/")
+    raise BackendError(f"Host '{host}' is not in server.allowed_model_hosts.")
+
+
+# ---------------------------------------------------------------------------
+# Echo (dev/test)
+# ---------------------------------------------------------------------------
+
+class EchoBackend(ModelBackend):
+    """Deterministic backend for development and automated tests.
+
+    It summarises supplied evidence records so the full RAG and citation path
+    can be exercised without model weights.
+    """
+    name = "echo"
+    supports_embeddings = True
+    is_local = True
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": "rama-echo", "loaded": True,
+                "note": "Development backend. Configure Ollama, an OpenAI-compatible server, or a GGUF model for real answers."}
+
+    async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        system = "\n".join(message_text(m) for m in messages if m.role == "system")
+        question = next((message_text(m) for m in reversed(messages) if m.role == "user"), "")
+        ids = re.findall(r"\[(K\d+|F\d+|D\d+)\]", system)
+        if ids:
+            text = (f"Based on the supplied records, here is what they say about: {question.strip()[:200]}\n\n"
+                    + "\n".join(f"- Evidence from record [{i}]." for i in dict.fromkeys(ids)))
+        else:
+            text = f"(echo backend) You asked: {question.strip()[:500]}"
+        for word in re.findall(r"\S+\s*", text)[: params.max_new_tokens]:
+            if cancel.is_set():
+                break
+            yield word
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        import hashlib
+        out = []
+        for t in texts:
+            vec = [0.0] * 64
+            for tok in re.findall(r"\w+", t.casefold()):
+                h = int(hashlib.md5(tok.encode()).hexdigest(), 16)  # noqa: S324 - not security
+                vec[h % 64] += 1.0
+            norm = sum(v * v for v in vec) ** 0.5 or 1.0
+            out.append([v / norm for v in vec])
+        return out
+
+
+# ---------------------------------------------------------------------------
+# Ollama
+# ---------------------------------------------------------------------------
+
+class OllamaBackend(ModelBackend):
+    name = "ollama"
+    supports_embeddings = True
+
+    @property
+    def is_local(self) -> bool:
+        """Ollama is local only when its HTTP endpoint is loopback."""
+        host = (urlparse(self.base_url).hostname or "").lower()
+        return host in {"localhost", "127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+    def __init__(self, base_url: str, model: str, embedding_model: str | None = None,
+                 timeout: float = 600, keep_alive: str | int | None = -1):
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.embedding_model = embedding_model
+        self.keep_alive = keep_alive
+        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=httpx.Timeout(timeout, connect=10))
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": self.model, "loaded": True, "base_url": self.base_url,
+                "embedding_model": self.embedding_model}
+
+    async def health(self) -> dict[str, Any]:
+        try:
+            r = await self.client.get("/api/tags")
+            r.raise_for_status()
+            names = [m.get("name") for m in r.json().get("models", [])]
+            return {"ok": True, "models": names, "model_installed": self.model in names}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    async def warm(self) -> None:
+        """Load the model into Ollama and keep it resident for this process."""
+        try:
+            response = await self.client.post("/api/generate", json={
+                "model": self.model, "prompt": "", "stream": False,
+                "keep_alive": self.keep_alive, "options": {"num_predict": 1},
+            })
+            if response.is_error:
+                raise BackendError(f"Ollama warmup HTTP {response.status_code}: {response.text[:300]}")
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Ollama warmup failed at {self.base_url}: {exc}") from exc
+
+    async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        payload = {
+            "model": self.model, "stream": True, "keep_alive": self.keep_alive,
+            "messages": [{"role": m.role, "content": openai_content(m)} for m in messages],
+            "options": {"temperature": params.temperature, "top_p": params.top_p, "top_k": params.top_k,
+                        "repeat_penalty": params.repetition_penalty, "num_predict": params.max_new_tokens,
+                        "num_ctx": params.context_length, **({"seed": params.seed} if params.seed is not None else {}),
+                        **({"stop": params.stop} if params.stop else {})},
+        }
+        try:
+            async with self.client.stream("POST", "/api/chat", json=payload) as r:
+                if r.status_code >= 400:
+                    raise BackendError(f"Ollama HTTP {r.status_code}: {(await r.aread())[:300].decode('utf-8', 'ignore')}")
+                async for line in r.aiter_lines():
+                    if cancel.is_set():
+                        break
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    if data.get("error"):
+                        raise BackendError(str(data["error"]))
+                    chunk = (data.get("message") or {}).get("content") or ""
+                    if chunk:
+                        yield chunk
+                    if data.get("done"):
+                        break
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Ollama unreachable at {self.base_url}: {exc}") from exc
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not self.embedding_model:
+            raise BackendError("No Ollama embedding model configured.")
+        r = await self.client.post("/api/embed", json={"model": self.embedding_model, "input": texts})
+        if r.status_code >= 400:
+            raise BackendError(f"Ollama embed HTTP {r.status_code}")
+        return r.json()["embeddings"]
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
+# ---------------------------------------------------------------------------
+# OpenAI-compatible
+# ---------------------------------------------------------------------------
+
+class OpenAICompatBackend(ModelBackend):
+    name = "openai"
+    supports_embeddings = True
+    # OpenAI-compatible endpoints are remote transports even when pointed at
+    # loopback — locality follows the transport class, not the URL host.
+    is_local = False
+
+    def __init__(self, base_url: str, model: str, api_key: str | None = None,
+                 embedding_model: str | None = None, timeout: float = 600):
+        self.base_url = base_url.rstrip("/")
+        if not self.base_url.endswith("/v1"):
+            self.base_url += "/v1"
+        self.model = model
+        self.embedding_model = embedding_model
+        key = api_key or os.environ.get("RAMA_OPENAI_API_KEY")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        self.client = httpx.AsyncClient(base_url=self.base_url, headers=headers,
+                                        timeout=httpx.Timeout(timeout, connect=10))
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": self.model, "loaded": True, "base_url": self.base_url,
+                "embedding_model": self.embedding_model}
+
+    async def health(self) -> dict[str, Any]:
+        try:
+            r = await self.client.get("/models")
+            r.raise_for_status()
+            return {"ok": True, "models": [m.get("id") for m in r.json().get("data", [])]}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        payload: dict[str, Any] = {
+            "model": self.model, "stream": True,
+            "messages": [{"role": m.role, "content": openai_content(m)} for m in messages],
+            "temperature": params.temperature, "top_p": params.top_p, "max_tokens": params.max_new_tokens,
+        }
+        if params.stop:
+            payload["stop"] = params.stop
+        if params.seed is not None:
+            payload["seed"] = params.seed
+        try:
+            async with self.client.stream("POST", "/chat/completions", json=payload) as r:
+                if r.status_code >= 400:
+                    raise BackendError(f"Upstream HTTP {r.status_code}: {(await r.aread())[:300].decode('utf-8', 'ignore')}")
+                async for line in r.aiter_lines():
+                    if cancel.is_set():
+                        break
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    obj = json.loads(data)
+                    for choice in obj.get("choices", []):
+                        delta = (choice.get("delta") or {}).get("content")
+                        if delta:
+                            yield delta
+        except httpx.HTTPError as exc:
+            raise BackendError(f"OpenAI-compatible server unreachable at {self.base_url}: {exc}") from exc
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not self.embedding_model:
+            raise BackendError("No embedding model configured for this backend.")
+        r = await self.client.post("/embeddings", json={"model": self.embedding_model, "input": texts})
+        if r.status_code >= 400:
+            raise BackendError(f"Embedding HTTP {r.status_code}")
+        return [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
+class NativeProviderBackend(ModelBackend):
+    """Native Anthropic Messages and Gemini generateContent transports."""
+    supports_embeddings = False
+
+    def __init__(self, provider: str, base_url: str, model: str, api_key: str,
+                 timeout: float = 600):
+        self.name = provider
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        if not api_key:
+            raise BackendError(f"{provider.title()} backend needs an API key.")
+        self.client = httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10))
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": self.model, "loaded": True,
+                "base_url": self.base_url}
+
+    async def health(self) -> dict[str, Any]:
+        try:
+            if self.name == "anthropic":
+                response = await self.client.get(
+                    f"{self.base_url}/v1/models", params={"limit": 1},
+                    headers={"x-api-key": self.api_key,
+                             "anthropic-version": "2023-06-01"})
+            else:
+                gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                               else f"{self.base_url}/v1beta")
+                response = await self.client.get(
+                    f"{gemini_base}/models", params={"pageSize": 1},
+                    headers={"x-goog-api-key": self.api_key})
+            if response.is_error:
+                return {"ok": False, "provider": self.name, "model": self.model,
+                        "error": f"{self.name.title()} HTTP {response.status_code}: {response.text[:300]}"}
+            return {"ok": True, "provider": self.name, "model": self.model}
+        except httpx.HTTPError as exc:
+            return {"ok": False, "provider": self.name, "model": self.model,
+                    "error": f"{self.name.title()} request failed: {exc}"}
+
+    async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        system = "\n\n".join(message_text(m) for m in messages if m.role == "system")
+        conversation = [{"role": m.role, "content": (anthropic_content(m) if self.name == "anthropic" else m.content)}
+                        for m in messages if m.role in {"user", "assistant"}]
+        try:
+            if self.name == "anthropic":
+                payload: dict[str, Any] = {"model": self.model,
+                    "max_tokens": min(params.max_new_tokens, 8192),
+                    "messages": conversation, "stream": False,
+                    "temperature": params.temperature, "top_p": params.top_p}
+                if system:
+                    payload["system"] = system
+                response = await self.client.post(
+                    f"{self.base_url}/v1/messages", json=payload,
+                    headers={"x-api-key": self.api_key,
+                             "anthropic-version": "2023-06-01"})
+                if response.is_error:
+                    raise BackendError(f"Anthropic HTTP {response.status_code}: {response.text[:300]}")
+                text = "".join(str(part.get("text") or "")
+                               for part in response.json().get("content", [])
+                               if part.get("type") == "text")
+            else:
+                gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                               else f"{self.base_url}/v1beta")
+                contents = [{"role": "model" if m.role == "assistant" else "user",
+                             "parts": gemini_content(m)} for m in messages
+                            if m.role in {"user", "assistant"}]
+                if system:
+                    payload = {"systemInstruction": {"parts": [{"text": system}]},
+                               "contents": contents,
+                               "generationConfig": {"maxOutputTokens": min(params.max_new_tokens, 8192),
+                                                    "temperature": params.temperature,
+                                                    "topP": params.top_p}}
+                else:
+                    payload = {"contents": contents,
+                               "generationConfig": {"maxOutputTokens": min(params.max_new_tokens, 8192),
+                                                    "temperature": params.temperature,
+                                                    "topP": params.top_p}}
+                response = await self.client.post(
+                    f"{gemini_base}/models/{self.model}:generateContent",
+                    headers={"x-goog-api-key": self.api_key}, json=payload)
+                if response.is_error:
+                    raise BackendError(f"Gemini HTTP {response.status_code}: {response.text[:300]}")
+                candidates = response.json().get("candidates", [])
+                text = "".join(str(part.get("text") or "")
+                               for candidate in candidates
+                               for part in candidate.get("content", {}).get("parts", []))
+                if not text:
+                    raise BackendError(
+                        f"Gemini model {self.model} returned no text. Select a text chat model, not an audio/TTS model.")
+            if text and not cancel.is_set():
+                yield text
+        except httpx.HTTPError as exc:
+            raise BackendError(f"{self.name.title()} request failed: {exc}") from exc
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
+# ---------------------------------------------------------------------------
+# llama.cpp (in-process GGUF)
+# ---------------------------------------------------------------------------
+
+def _disable_embedded_thinking(llm: Any) -> None:
+    metadata = getattr(llm, "metadata", {}) or {}
+    template = metadata.get("tokenizer.chat_template")
+    if not isinstance(template, str) or "enable_thinking" not in template:
+        return
+    if getattr(llm, "chat_handler", None) is not None:
+        return
+    handler = (getattr(llm, "_chat_handlers", {}) or {}).get(
+        getattr(llm, "chat_format", None),
+    )
+    if not callable(handler):
+        return
+
+    def answer_only_handler(**kwargs):
+        kwargs["enable_thinking"] = False
+        kwargs["preserve_thinking"] = False
+        return handler(**kwargs)
+
+    llm.chat_handler = answer_only_handler
+
+
+class LlamaCppBackend(ModelBackend):
+    name = "llamacpp"
+    is_local = True
+
+    def __init__(self, model_path: str, context_length: int = 8192, n_gpu_layers: int = -1,
+                 embedding_model_path: str | None = None):
+        try:
+            import llama_cpp  # noqa: F401
+        except ImportError as exc:
+            raise BackendError("Install the 'gguf' extra: pip install 'rama-platform[gguf]'") from exc
+        from llama_cpp import Llama
+        path = Path(model_path).expanduser()
+        if not path.is_file() or path.suffix.lower() != ".gguf":
+            raise BackendError(f"GGUF model not found: {path}")
+        self.model_path = str(path)
+        self._lock = threading.Lock()  # llama.cpp contexts are not re-entrant
+        self.llm = Llama(model_path=self.model_path, n_ctx=context_length, n_gpu_layers=n_gpu_layers,
+                         verbose=False)
+        _disable_embedded_thinking(self.llm)
+        self.embedder = None
+        if embedding_model_path:
+            self.embedder = Llama(model_path=str(Path(embedding_model_path).expanduser()), embedding=True,
+                                  n_ctx=2048, verbose=False)
+            self.supports_embeddings = True
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": Path(self.model_path).name, "loaded": True}
+
+    def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        def factory():
+            with self._lock:
+                for part in self.llm.create_chat_completion(
+                    messages=[{"role": m.role, "content": openai_content(m)} for m in messages], stream=True,
+                    temperature=params.temperature, top_p=params.top_p, top_k=params.top_k,
+                    repeat_penalty=params.repetition_penalty, max_tokens=params.max_new_tokens,
+                    stop=params.stop or None, seed=params.seed if params.seed is not None else -1,
+                ):
+                    if cancel.is_set():
+                        break
+                    delta = part["choices"][0].get("delta", {}).get("content")
+                    if delta:
+                        yield delta
+        return iterate_in_thread(factory, cancel)
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not self.embedder:
+            raise BackendError("No GGUF embedding model configured.")
+        import asyncio
+        return await asyncio.to_thread(lambda: [self.embedder.embed(t) for t in texts])
+
+
+# ---------------------------------------------------------------------------
+# Transformers (in-process)
+# ---------------------------------------------------------------------------
+
+class TransformersBackend(ModelBackend):
+    name = "transformers"
+    is_local = True
+
+    def __init__(self, model: str, device: str = "auto", revision: str | None = None,
+                 trust_remote_code: bool = False, adapter_path: str | None = None):
+        try:
+            import torch
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+        except ImportError as exc:
+            raise BackendError("Install the 'transformers' extra: pip install 'rama-platform[transformers]'") from exc
+        self.model_ref = model
+        self.tokenizer = AutoTokenizer.from_pretrained(model, revision=revision, trust_remote_code=trust_remote_code)
+        dev = device
+        if device == "auto":
+            dev = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.device = dev
+        self.model = AutoModelForCausalLM.from_pretrained(
+            model, revision=revision, trust_remote_code=trust_remote_code,
+            torch_dtype=torch.float16 if dev in {"cuda", "mps"} else torch.float32).to(dev)
+        if adapter_path:
+            from peft import PeftModel
+            self.model = PeftModel.from_pretrained(self.model, adapter_path)
+        self.model.eval()
+        self._lock = threading.Lock()
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": self.model_ref, "loaded": True, "device": self.device}
+
+    def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
+
+        class _Stop(StoppingCriteria):
+            def __call__(self, *_a, **_k):
+                return cancel.is_set()
+
+        def factory():
+            with self._lock:
+                chat = [{"role": m.role, "content": m.content} for m in messages]
+                if getattr(self.tokenizer, "chat_template", None):
+                    prompt = self.tokenizer.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
+                else:
+                    prompt = render_chat_template(messages)
+                inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
+                streamer = TextIteratorStreamer(self.tokenizer, skip_prompt=True, skip_special_tokens=True)
+                kwargs = dict(**inputs, streamer=streamer, max_new_tokens=params.max_new_tokens,
+                              do_sample=params.temperature > 0, temperature=max(params.temperature, 1e-5),
+                              top_p=params.top_p, top_k=params.top_k,
+                              repetition_penalty=params.repetition_penalty,
+                              stopping_criteria=StoppingCriteriaList([_Stop()]))
+                t = threading.Thread(target=self.model.generate, kwargs=kwargs, daemon=True)
+                t.start()
+                yield from streamer
+                t.join()
+        return iterate_in_thread(factory, cancel)
+
+
+# ---------------------------------------------------------------------------
+# rama_slm engine adapter
+# ---------------------------------------------------------------------------
+
+class RamaEngineBackend(ModelBackend):
+    """Wraps any object implementing ``rama_slm.model.contracts.ModelEngine``."""
+    name = "rama"
+    is_local = True
+
+    def __init__(self, engine_name: str, source: str, config: dict | None = None):
+        try:
+            from rama_slm.model.contracts import GenerationConfig, ModelInfo
+            from rama_slm.model.engines import build_default_registry
+        except ImportError as exc:
+            raise BackendError("rama_slm engines are not installed in this environment.") from exc
+        self._GenerationConfig = GenerationConfig
+        registry = build_default_registry()
+        engine = registry.get(engine_name) if hasattr(registry, "get") else registry[engine_name]
+        if engine is None:
+            raise BackendError(f"Unknown rama_slm engine '{engine_name}'.")
+        self.engine = engine
+        self.engine.load_model(ModelInfo(model_id=f"load:{source}", source=source), config or {})
+        self._lock = threading.Lock()
+
+    def info(self) -> dict[str, Any]:
+        mi = self.engine.model_info()
+        return {"backend": self.name, "engine": self.engine.name,
+                "model": getattr(mi, "name", None) or getattr(mi, "source", None), "loaded": self.engine.is_loaded()}
+
+    def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        cfg = self._GenerationConfig(max_new_tokens=params.max_new_tokens, temperature=params.temperature,
+                                     top_p=params.top_p, top_k=params.top_k,
+                                     repetition_penalty=params.repetition_penalty,
+                                     context_length=params.context_length, stop_sequences=params.stop,
+                                     seed=params.seed, stream=True)
+        prompt = render_chat_template(messages)
+
+        def factory():
+            with self._lock:
+                try:
+                    for ev in self.engine.generate_stream(prompt, cfg):
+                        if cancel.is_set():
+                            self.engine.cancel_generation()
+                            break
+                        if ev.kind == "token":
+                            yield ev.text
+                        elif ev.kind == "error":
+                            raise BackendError(ev.text or "engine error")
+                finally:
+                    if cancel.is_set():
+                        self.engine.cancel_generation()
+        return iterate_in_thread(factory, cancel)
+
+
+class SentenceTransformerEmbedder:
+    """Embedding-only backend via sentence-transformers (PyTorch, no llama.cpp).
+
+    Used for the durable embedder slot: avoids the in-process GGUF/llama.cpp
+    path whose GGML_ASSERT crashes were killing the whole server.
+    """
+    name = "sentence_transformers"
+    is_local = True
+    supports_embeddings = True
+
+    def __init__(self, model: str, device: str = "cpu"):
+        from sentence_transformers import SentenceTransformer
+        self.model_ref = model
+        self._st = SentenceTransformer(model, device=device)
+
+    def info(self) -> dict[str, Any]:
+        dimensions = getattr(self._st, "get_embedding_dimension", None)
+        if dimensions is None:  # compatibility with older sentence-transformers
+            dimensions = self._st.get_sentence_embedding_dimension
+        return {"backend": self.name, "model": self.model_ref, "loaded": True,
+                "dimensions": int(dimensions() or 0),
+                "max_seq_length": int(self._st.max_seq_length)}
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        import asyncio
+        vecs = await asyncio.to_thread(self._st.encode, list(texts),
+                                       normalize_embeddings=True, convert_to_numpy=True)
+        return vecs.tolist()
+
+    async def close(self) -> None:
+        return None
+
+
+class LlamaCppEmbedder:
+    """Dedicated GGUF embedding backend with llama.cpp GPU offload."""
+    name = "llamacpp_embedding"
+    is_local = True
+    supports_embeddings = True
+
+    def __init__(self, model_path: str, n_gpu_layers: int = -1, n_ctx: int = 2048):
+        try:
+            from llama_cpp import Llama, llama_supports_gpu_offload
+        except ImportError as exc:
+            raise BackendError("Install rama-platform's llama.cpp GGUF support to load this embedding model.") from exc
+        if not llama_supports_gpu_offload():
+            raise BackendError("The installed llama.cpp build has no GPU offload support.")
+        path = Path(model_path).expanduser()
+        if not path.is_absolute() or not path.is_file() or path.suffix.lower() != ".gguf":
+            raise BackendError(f"GGUF embedding model not found: {path}")
+        self.model_path = str(path)
+        self.n_gpu_layers = int(n_gpu_layers)
+        self._lock = threading.Lock()
+        try:
+            self._llm = Llama(model_path=self.model_path, embedding=True,
+                              n_gpu_layers=self.n_gpu_layers, n_ctx=int(n_ctx), verbose=False)
+        except Exception as exc:
+            raise BackendError(f"Could not load GGUF embedding model on GPU: {exc}") from exc
+        metadata = self._llm.metadata
+        arch = str(metadata.get("general.architecture") or "")
+        self.dimensions = int(metadata.get(f"{arch}.embedding_length") or 0)
+        self.max_seq_length = int(metadata.get(f"{arch}.context_length") or n_ctx)
+        if not self.dimensions:
+            raise BackendError("GGUF metadata does not declare an embedding dimension.")
+
+    def info(self) -> dict[str, Any]:
+        return {"backend": self.name, "model": self.model_path, "loaded": True,
+                "dimensions": self.dimensions, "max_seq_length": self.max_seq_length,
+                "device": "GPU", "gpu_layers": self.n_gpu_layers}
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        import math
+        out: list[list[float]] = []
+        with self._lock:
+            for text in texts:
+                vector = [float(value) for value in self._llm.embed(str(text))]
+                norm = math.sqrt(sum(value * value for value in vector))
+                if not norm or not math.isfinite(norm):
+                    raise BackendError("GGUF model returned an invalid embedding vector.")
+                out.append([value / norm for value in vector])
+        return out
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        import asyncio
+        return await asyncio.to_thread(self._embed, list(texts))
+
+    async def close(self) -> None:
+        self._llm.close()
+
+
+# ---------------------------------------------------------------------------
+# factory
+# ---------------------------------------------------------------------------
+
+BACKEND_TYPES = ("echo", "ollama", "openai", "anthropic", "gemini", "llamacpp", "llamacpp_embedding",
+                 "transformers", "sentence_transformers", "rama", "daemon")
+
+
+
+class DaemonBackend(ModelBackend):
+    """Thin client for the shared rama-runtime daemon (JSON-lines unix socket)."""
+    name = "daemon"
+    is_local = True
+
+    def __init__(self, socket_path, project_root):
+        self.sock_path = socket_path or str(project_root / "runtime" / "rama-runtime.sock")
+
+    def _call(self, cmd, timeout=10.0, stream=False):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(timeout)
+        try:
+            s.connect(self.sock_path)
+            s.sendall((json.dumps(cmd, ensure_ascii=False) + "\n").encode())
+            if stream:
+                return s
+            buf = b""
+            while b"\n" not in buf and len(buf) < 8 * 1024 * 1024:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            return json.loads(buf.split(b"\n", 1)[0].decode() or "{}")
+        except Exception:
+            s.close()
+            raise
+
+    def _status(self):
+        try:
+            return self._call({"cmd": "status"}, 5)
+        except Exception:
+            return {}
+
+    def info(self):
+        st = self._status()
+        cfg = st.get("config_path") or ""
+        return {"backend": self.name, "model": Path(cfg).stem or "daemon",
+                "loaded": st.get("status") == "ready"}
+
+    async def health(self):
+        st = self._status()
+        return {"ok": st.get("status") == "ready", "daemon": st.get("status")}
+
+    def stream(self, messages, params, cancel):
+        import uuid
+        rid = uuid.uuid4().hex
+
+        def factory():
+            cfg = {"max_new_tokens": params.max_new_tokens,
+                   "temperature": params.temperature, "top_p": params.top_p,
+                   "messages": [{"role": m.role, "content": message_text(m)} for m in messages]}
+            s = None
+            try:
+                s = self._call({"cmd": "generate_stream", "id": rid,
+                                "prompt": "", "config": cfg}, timeout=600, stream=True)
+                buf = b""
+                while not cancel.is_set():
+                    try:
+                        chunk = s.recv(65536)
+                    except TimeoutError:
+                        break
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        if not line.strip():
+                            continue
+                        try:
+                            ev = json.loads(line.decode())
+                        except Exception:
+                            ev = None
+                        if ev is None:
+                            continue
+                        t = ev.get("type")
+                        if t == "token":
+                            yield str(ev.get("text") or "")
+                        elif t == "error":
+                            raise BackendError(str(ev.get("error") or "daemon error"))
+                        elif t == "done":
+                            return
+            finally:
+                if s is not None:
+                    try:
+                        s.sendall((json.dumps({"cmd": "cancel", "id": rid}) + "\n").encode())
+                    except Exception:
+                        pass
+                    s.close()
+        return iterate_in_thread(factory, cancel)
+
+    async def embed(self, texts):
+        raise BackendError("daemon backend does not provide embeddings.")
+
+    async def close(self):
+        return None
+
+
+def build_backend(kind: str, config: dict[str, Any], allowed_hosts: list[str],
+                  project_root: Path) -> ModelBackend:
+    kind = (kind or "echo").strip().casefold()
+    if kind == "gguf":
+        kind = "llamacpp"
+    if kind == "echo":
+        return EchoBackend()
+    if kind == "ollama":
+        url = validate_backend_url(config.get("base_url") or "http://127.0.0.1:11434", allowed_hosts)
+        model = str(config.get("model") or config.get("path") or "").strip()
+        if not model:
+            raise BackendError("Ollama backend needs a model name (e.g. llama3.2:3b).")
+        return OllamaBackend(url, model, config.get("embedding_model"),
+                             keep_alive=config.get("keep_alive", -1))
+    if kind == "openai":
+        url = validate_backend_url(str(config.get("base_url") or ""), allowed_hosts)
+        model = str(config.get("model") or "").strip()
+        if not model:
+            raise BackendError("OpenAI-compatible backend needs a model id.")
+        return OpenAICompatBackend(url, model, config.get("api_key"), config.get("embedding_model"))
+    if kind in {"anthropic", "gemini"}:
+        default_url = ("https://api.anthropic.com" if kind == "anthropic"
+                       else "https://generativelanguage.googleapis.com")
+        url = validate_backend_url(str(config.get("base_url") or default_url), allowed_hosts)
+        model = str(config.get("model") or "").strip()
+        if not model:
+            raise BackendError(f"{kind.title()} backend needs a model id.")
+        return NativeProviderBackend(kind, url, model, str(config.get("api_key") or ""))
+
+    def local(p: str | None) -> str | None:
+        return resolve_project_path(p, project_root)
+
+    if kind == "llamacpp":
+        return LlamaCppBackend(local(config.get("path") or config.get("model")) or "",
+                               int(config.get("context_length") or 8192),
+                               int(config.get("n_gpu_layers", -1)), local(config.get("embedding_model")))
+    if kind == "llamacpp_embedding":
+        model_path = local(config.get("model") or config.get("path"))
+        if not model_path:
+            raise BackendError("llamacpp_embedding needs a local GGUF model path.")
+        return LlamaCppEmbedder(model_path, int(config.get("n_gpu_layers", -1)),
+                                int(config.get("n_ctx") or 2048))
+    if kind == "transformers":
+        return TransformersBackend(str(config.get("path") or config.get("model")), str(config.get("device") or "auto"),
+                                   config.get("revision"), bool(config.get("trust_remote_code", False)),
+                                   local(config.get("adapter_path")))
+    if kind == "daemon":
+        return DaemonBackend(config.get("socket"), project_root)
+    if kind == "sentence_transformers":
+        model = str(config.get("model") or (project_root / "default_embedding_model"))
+        model_path = Path(model).expanduser()
+        if not model_path.is_absolute():
+            project_model_path = project_root / model_path
+            if project_model_path.exists():
+                model = str(project_model_path)
+        return SentenceTransformerEmbedder(model, str(config.get("device") or "cpu"))
+    if kind == "rama":
+        return RamaEngineBackend(str(config.get("engine") or "llama_cpp"),
+                                 local(config.get("path")) or str(config.get("model")), config)
+    raise BackendError(f"Unknown backend '{kind}'. Choose one of: {', '.join(BACKEND_TYPES)}.")
+
+
+def resolve_project_path(path: str | None, project_root: Path) -> str | None:
+    """Resolve a local model path relative to the project when not absolute."""
+    if not path:
+        return None
+    expanded = Path(path).expanduser()
+    return str(expanded if expanded.is_absolute() else project_root / expanded)

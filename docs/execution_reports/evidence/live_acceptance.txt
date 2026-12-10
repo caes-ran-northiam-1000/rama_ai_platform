@@ -1,0 +1,21 @@
+Command: python3 scripts/rama_live_acceptance.py
+Result (2026-12-10):
+PASS frontend reachable
+PASS dev login and session
+PASS retrieval (5 results)
+PASS chat streaming and citations (6 cited)
+
+Command: python3 scripts/rama_stack_health.py
+Result (2026-12-10):
+daemon READY ready
+model READY ready
+backend READY ready
+frontend READY http://127.0.0.1:5173
+  liveness ok
+  model ok
+  knowledge_store ok
+  platform_db ok
+  sydney ok
+  storage_migrations ok
+
+Browser screenshot was captured in the audit chat but could not be saved by the available browser automation surface. No modality upload was completed.

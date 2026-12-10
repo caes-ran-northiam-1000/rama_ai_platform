@@ -1,0 +1,4 @@
+# RMS is a GUI client only — the backend lives in rama-platform
+# (rama_server). Install the desktop + test requirements:
+-r requirements-desktop.txt
+-r requirements-dev.txt

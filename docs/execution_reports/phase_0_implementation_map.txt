@@ -1,0 +1,217 @@
+RAMA V5 — PHASE 0 IMPLEMENTATION MAP
+=====================================
+Baseline verified: main @ c70f99f (tag v4-stable-adelaide @ 92ce20a)
+Date: 2026-11-26 · Author: Devin · Status: Phase 0 discovery deliverable
+
+This map grounds the V5 master plan (rama_v5.md v10) in the ACTUAL repository.
+Every disposition below was verified against code, not inferred from docs.
+
+--------------------------------------------------------------------
+0. VERIFIED BASELINE STATE
+--------------------------------------------------------------------
+Git:      main = c70f99f, clean tree, pushed to rama002 (GitHub)
+Tag:      v4-stable-adelaide = 92ce20a (V4 stable baseline, CI green)
+Branch:   cathey_500 == main (in sync)
+Backend:  rama-platform/backend/rama_server — FastAPI :8798, launchd
+          com.rama.backend (live), com.rama.daemon, com.rama.v4ticks,
+          com.rama.backup, com.rama.corpuswatch
+Frontend: rama-platform/frontend — React 19 + Vite PWA (webapp_1)
+Clients:  web_workbench_v2/frontend (webapp_2, :5173 scaffold state),
+          rama_coffee_shop (RCS, PySide6)
+Runtime:  runtime/rama-runtime.sock — ONE daemon, clients never spawn models
+Tests:    ~605 backend tests green in CI; frontend vitest+build green;
+          e2e-v4 Playwright gate green (anonymous layer; auth layer
+          self-skips without E2E_USER/E2E_PASS secrets)
+Data:     per-service sqlite under data/ — platform.sqlite3,
+          knowledge.sqlite3, sydney_jobs.sqlite3, v4_*.sqlite3 (14 files),
+          web_sources.sqlite3, embeddings/<collection>.sqlite3 shards,
+          feedback/feedback.tsv (migrated, 12 rows / 9 trusted)
+Flags:    config.json "v4"+"owis"+"sydney"+"features" sections;
+          main_configs/admin/config.json deep-merges OVER root (admin wins)
+CI:       .github/workflows/ci.yml — backend tests + route-inventory diff
+          gate + frontend build + e2e-v4 job (all green on c70f99f-era)
+
+--------------------------------------------------------------------
+1. CAPABILITY INVENTORY — V5 REQUIREMENT → VERIFIED DISPOSITION
+--------------------------------------------------------------------
+Legend: [DONE] exists+tested · [PART] exists, incomplete · [MISS] absent ·
+        [DECIDE] needs ADR · [LEGACY] exists in old stack only
+
+A. IDENTITY / ACCOUNTS / SESSIONS
+  [DONE]   Session auth: cookie rama_session (httponly, samesite strict/lax),
+           CSRF X-CSRF-Token, login/logout/me/verification/recovery/reset/
+           sessions/export/delete — routers/auth.py + legacy/accounts.py
+           (sqlite users/accounts.sqlite3, scrypt passwords, login_attempts,
+           session cache, idle+absolute expiry)
+  [PART]   Google/Apple OAuth — NOT present. Email/phone verification codes
+           exist (delivery stubbed). require_email_verification flag exists.
+           guest_chat flag exists (default off).
+  [DECIDE] Whether V5 federated identity is in scope for Phase 1 or deferred.
+  [NOTE]   "Rama identity vs website identity" separation already holds —
+           accounts are platform-local, no external IdP coupling today.
+
+B. WORKSPACE / PROJECTS / COLLABORATION
+  [DONE]   Sydney workspace: projects/documents/summaries/canvas/intel/
+           export/speech — sydney/workspace/* + routers/workspace.py
+  [DONE]   V4 collab module + orgs service (visibility/org_id, member-read/
+           admin-write matrix) — sydney/orgs + v4/collab
+  [PART]   Real-time multi-user co-editing — NOT present (async only)
+  [MISS]   Shared cursors/presence — absent
+
+C. RETRIEVAL / KNOWLEDGE / EVIDENCE
+  [DONE]   Hybrid retrieval: rag/index.py BM25+vector, per-collection
+           embedding shards, SQL-level tenant isolation
+  [DONE]   Sydney core_rag: RRF fusion, query expansion, deterministic
+           reranker, quality rerank v1, citation validation, conflict
+           review (advisory), eval harness
+  [DONE]   Ingestion: sandboxed parsers (PDF/DOCX/EPUB/XLSX), chunk→embed→
+           index pipeline, durable jobs via sydney_jobs runtime
+  [DONE]   Knowledge connectors framework (local_folder, http_url,
+           webhook_out placeholder) — /api/v3/knowledge/connectors*
+  [PART]   Knowledge graph: v4/graph module exists (rebuild job kind);
+           population was an authorized ops action — verify current state
+  [PART]   Embed backfill: was running (13k→18k vectors); coverage vs
+           corpus needs re-measurement before V5 retrieval claims
+  [MISS]   Browser engine / live-web capture — OWIS does remote search
+           orchestration but NOT a full browser engine (Phase 2+ scope)
+
+D. GENERATION / MODELS / PROVIDERS
+  [DONE]   LLM manager + backends (llm/manager.py, backends.py), runtime
+           daemon owns model processes (clients never spawn)
+  [DONE]   V4 providers module + secrets vault (secret_ref→env/settings,
+           never plaintext) — v4/providers + v4/secrets.py
+  [PART]   Multi-provider gateway contract — providers module exists;
+           unified gateway semantics need V5 contract definition
+  [PART]   Model panel/config profiles exist in frontend; engine/device/
+           precision/revision under advanced sections
+
+E. RESEARCH / MISSIONS / AGENTS / AUTOMATION
+  [DONE]   V4 missions + approvals + agents + automation modules;
+           job kinds registered (v4.workflow_tick/run, v4.report_generate,
+           v4.research_run, v4.portability_export/import, v4.graph_rebuild,
+           v4.retention_sweep, v4.web_monitor_tick)
+  [DONE]   OWIS deep research (feature-flagged owis_v1), web monitors
+  [PART]   Agent isolation is in-process (audit residual — NOT OS-level);
+           documented in AUDIT_REMEDIATION.md
+  [PART]   Cross-process SQLite stress testing pending (audit residual)
+
+F. EVIDENCE / PROVENANCE / TRUST
+  [DONE]   v4/evidence module, citation validation (sydney_citations —
+           [id] must be in supplied set), conflict review (advisory),
+           eval harness (sydney_eval), observability (structured JSON
+           logs, RequestMetricsMiddleware, token ledger)
+  [DONE]   Audit remediation wave: cross-user exposure, caller-controlled
+           approvals, provider-key leakage, DLP, evidence status forging,
+           sensitive-query persistence — all fixed + tested (605 green)
+
+G. PORTABILITY / MIGRATION / OPERATIONS
+  [DONE]   v4/portability (workspace export/import jobs), backup/restore
+           scripts + launchd agents, perf smoke runbook
+  [PART]   No full transactional migration runner (audit residual)
+  [PART]   Retention sweep job exists; data-deletion UX paths need V5 spec
+
+H. FRONTEND / UX
+  [DONE]   webapp_1 React PWA: all pages, chat SSE streaming, knowledge,
+           missions, V4 surfaces (flag-gated via /api/v4/health), PWA
+           manifest+SW, command palette, i18n, themes
+  [DONE]   MAPPINGS.md + openapi.json (342 paths) + webapp1_template_app
+           delivered for external frontend development
+  [PART]   webapp_2 experimental — currently committed scaffold; all
+           candidate testing was mock-mode, none backend-wired
+  [MISS]   V5 universal product shell (adaptive right workspace, unified
+           composer, shared resource identity) — NOT built; this is the
+           core Phase 1 deliverable
+  [MISS]   Shelf Notes personal-knowledge surface — spec exists (Part VI-C),
+           no implementation found
+  [MISS]   Browser surface, structured presentation renderer v2 — absent
+
+I. DATA / CONSISTENCY
+  [DONE]   Migrations additive/idempotent (PRAGMA-guarded CREATE TABLE IF
+           NOT EXISTS); per-service sqlite (no shared platform_db for v4)
+  [PART]   No transactional migration runner; cross-process SQLite stress
+           test pending (audit residuals — carry into Phase 0 exit)
+
+--------------------------------------------------------------------
+2. HIGH-IMPACT ARCHITECTURE DECISIONS (ADR REGISTER — Phase 0 output)
+--------------------------------------------------------------------
+ADR-01 Identity: keep cookie-session model + add federated IdP? Or
+       extend accounts.py? Affects Phase 1 Workstream A.
+ADR-02 Browser engine: build vs embed (Playwright/CDP vs custom)?
+       Determines Phase 2 feasibility + dependency weight.
+ADR-03 Provider gateway: unify llm/manager + v4/providers + sydney
+       connectors behind one contract? Affects Phase 1 trust boundaries.
+ADR-04 Resource identity: canonical resource URN scheme shared across
+       chat/sources/notes/artifacts/tasks (V5 "one connected system").
+ADR-05 Storage consistency: per-service sqlite is the V4 pattern — does
+       V5 need a single transactional store or keep shards + outbox?
+ADR-06 Task durability: sydney_jobs JobStore is sqlite+RLock — sufficient
+       for V5 mission/agent workloads or need durable queue (e.g. sqlite
+       WAL already used)?
+ADR-07 Rollout: feature-flag strategy for V5 surfaces — reuse v4 flag
+       registry pattern (config.json sections + DEFAULT_FLAGS)?
+
+--------------------------------------------------------------------
+3. RISKY LEGACY BOUNDARIES / DEAD CODE (inventory, NOT removal)
+--------------------------------------------------------------------
+- web_workbench_v2/backend/ — dead scaffold, documented, do not run
+- rama_api/ — folder kept (README+__init__ only); api_rama/ deleted
+- rama_slm/ — legacy model/training stack; still referenced by
+  tests/conftest.py shims and feedback_store discovery paths
+- webapp/ legacy static frontend — DELETED already; rama_server.legacy/*
+  modules still serve planner/contract/retrieval helpers (LIVE dependency)
+- data/owis/*.sqlite3-shm/-wal — live DB sidecars (untracked, normal)
+- sydney/blueprint/data/README.md — runtime-generated, untracked
+
+--------------------------------------------------------------------
+4. PHASE 0 EXIT-GATE EVIDENCE (what's needed to close Phase 0)
+--------------------------------------------------------------------
+[x] Git state verified (main c70f99f, tag v4-stable-adelaide, clean)
+[x] CI gates identified + green on baseline
+[x] Service/route/db inventory (this document §1)
+[x] Real execution paths traced (pipeline.py, core_rag, routers)
+[x] V4 baselines: 605 tests, retrieval eval harness exists
+    (eval/run_golden.py + sydney_eval.py), embed coverage needs re-run
+[ ] Threat model doc — PARTIAL (audit remediation doc covers most;
+    needs V5-specific pass on browser/provider surfaces)
+[ ] Data/migration map — PARTIAL (per-service sqlite inventory done;
+    needs ownership/deletion/retention matrix per store)
+[ ] V5 backlog with dependency links — THIS DOCUMENT §5 seeds it
+[ ] V5 worktree/branch strategy — recommend: work on cathey_500 or
+    new v5/* branches off v4-stable-adelaide; V4 stays deployable
+
+--------------------------------------------------------------------
+5. V5 IMPLEMENTATION BACKLOG — DEPENDENCY-ORDERED SEED
+--------------------------------------------------------------------
+P0-1  Re-run retrieval eval (eval/run_golden.py) post-embed-backfill;
+      record baseline metrics → gates all V5 retrieval claims
+P0-2  Data ownership/deletion/retention matrix across all sqlite stores
+P0-3  ADR-01..07 decisions (identity, browser, gateway, resource URN,
+      storage consistency, task durability, flag strategy)
+P0-4  Threat-model pass scoped to V5 additions (browser engine, provider
+      gateway, federated identity) — extend AUDIT_REMEDIATION.md
+P0-5  V5 branch/worktree setup + feature-flag scaffolding (reuse v4
+      DEFAULT_FLAGS pattern)
+--- Phase 1 unblocked after P0-1..P0-5 ---
+P1-A  Identity completion (per ADR-01)
+P1-B  Provider gateway contract (per ADR-03)
+P1-C  Universal product shell: adaptive right workspace + unified
+      composer + shared resource identity (per ADR-04) — the big build
+P1-D  Structured presentation renderer v2 (Part VI spec)
+--- Phase 2+ per master plan Part III ---
+
+--------------------------------------------------------------------
+6. OPEN QUESTIONS FOR USER / AUDITOR
+--------------------------------------------------------------------
+1. Is federated identity (Google/Apple) committed for V5, or deferred?
+   (ADR-01 — biggest Phase 1 scope swing)
+2. Browser engine: strategic must-have for V5 research, or can OWIS
+   remote-search carry Phase 2-3? (ADR-02 — cost driver)
+3. webapp_2's role in V5: does the universal shell target webapp_1
+   (production PWA) or does webapp_2 become the V5 surface? Affects
+   whether Phase 1 builds on rama-platform/frontend or a new app.
+4. V5 graduation: same repo/branch strategy, or new repo? (affects
+   migration/rollback machinery)
+
+====================================================================
+END PHASE 0 MAP — next action: resolve ADR-01/02/03 + Q3 with user,
+then begin Phase 1 Workstream A (identity/runtime trust).

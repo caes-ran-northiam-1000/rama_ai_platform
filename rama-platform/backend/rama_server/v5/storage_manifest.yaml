@@ -1,0 +1,385 @@
+# Rama V5 storage manifest — canonical registry of every SQLite database.
+# Completeness is enforced by tests/test_v5_wp02.py::test_manifest_covers_all_dbs
+# ADR-05: service-owned sqlite stays; this manifest is the ownership contract.
+version: 1
+roots:
+  data_root: "data"            # settings.data_root
+  users_root: "users"          # settings.users_root
+  embeddings_dir: "data/embeddings"
+
+databases:
+  - name: platform
+    path: "{data_root}/platform.sqlite3"
+    owner: "rama_server/platform_db.py::PlatformDB"
+    consumers: ["api_keys", "request_metrics", "activity_log", "eval_runs",
+                "model_profiles", "OWIS search history", "web monitors"]
+    schema_mechanism: "CREATE TABLE IF NOT EXISTS (_SCHEMA+_V4_SCHEMA) + PRAGMA-guarded ALTER"
+    migration_location: "platform_db.py::_SCHEMA/_V4_SCHEMA"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered (data root)"
+    notes: "contains legacy parallel v4_* tables NOT used by v4 services"
+
+  - name: knowledge
+    path: "{data_root}/knowledge.sqlite3"
+    owner: "rama_server/rag/index.py::KnowledgeIndex"
+    consumers: ["knowledge routers", "ingest pipeline", "sydney workspace",
+                "connector sync", "graph rebuild", "v4 analysis"]
+    schema_mechanism: "_SCHEMA + FTS5 chunks_fts + triggers"
+    migration_location: "rag/index.py::_SCHEMA"
+    wal: true
+    busy_timeout_ms: 15000
+    foreign_keys: true
+    schema_version_stamp: false
+    backup: "covered (data root)"
+    notes: "in-process _write_lock serializes writes"
+
+  - name: embeddings_shards
+    path: "{data_root}/embeddings/{collection_id}.sqlite3"
+    owner: "rama_server/rag/embeddings.py::EmbeddingStore"
+    consumers: ["KnowledgeIndex embed/search", "embed/reindex jobs"]
+    schema_mechanism: "vecs + vecs_doc_idx per connect"
+    migration_location: "rag/embeddings.py::connect"
+    wal: true
+    busy_timeout_ms: null       # sqlite default; gap to close
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered (data root walk)"
+    notes: "per-collection shard; rebuilt independently"
+
+  - name: accounts
+    path: "{users_root}/accounts.sqlite3"
+    owner: "rama_server/legacy/accounts.py::AccountStore"
+    consumers: ["auth", "account", "admin", "sessions", "recovery",
+                "notifications prefs", "export job"]
+    schema_mechanism: "CREATE IF NOT EXISTS + PRAGMA-guarded ALTERs"
+    migration_location: "legacy/accounts.py::_initialize"
+    wal: false                   # journal_mode=DELETE (deliberate)
+    busy_timeout_ms: 10000
+    foreign_keys: true
+    schema_version_stamp: false
+    backup: "covered (users root)"
+    notes: "DELETE journal — highest contention sensitivity; do not switch to WAL casually"
+
+  - name: sydney_jobs
+    path: "{data_root}/sydney_jobs.sqlite3"
+    owner: "rama_server/sydney/platform_hardening/sydney_jobs.py::JobStore"
+    consumers: ["job enqueue/status/cancel", "worker pool", "ALL sydney+v4 job kinds",
+                "health probes", "CLI enqueue scripts (external writers)"]
+    schema_mechanism: "_SCHEMA + _migrate() PRAGMA-guarded ALTER"
+    migration_location: "sydney_jobs.py::_SCHEMA/_migrate"
+    wal: false                   # GAP: no WAL/busy_timeout — top risk
+    busy_timeout_ms: null
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered"
+    notes: "TOP cross-process risk: shared conn + RLock is per-process only; CLI scripts write too"
+
+  - name: sydney_rate_limits
+    path: "{data_root}/sydney_rate_limits.sqlite3"
+    owner: "rama_server/sydney/ops/sydney_rate_limit.py::SQLiteRateLimiter"
+    consumers: ["sydney request rate limiting"]
+    schema_mechanism: "CREATE TABLE IF NOT EXISTS"
+    migration_location: "sydney_rate_limit.py"
+    wal: false
+    busy_timeout_ms: null
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered"
+    notes: "lazy-created when sydney_rate_limit_v1 on"
+
+  - name: sydney_projects
+    path: "{data_root}/sydney_projects.sqlite3"
+    owner: "rama_server/sydney/workspace/services/projects_service.py::ProjectService"
+    consumers: ["workspace routers", "canvas", "intel", "export artifacts",
+                "org/admin visibility", "governance retention"]
+    schema_mechanism: "_SCHEMA + _migrate() PRAGMA-guarded ALTERs"
+    migration_location: "projects_service.py::_SCHEMA/_migrate"
+    wal: false                   # GAP: multiple connection owners, no WAL
+    busy_timeout_ms: null
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered"
+    notes: "ProjectService + per-request CanvasService + ExportArtifactService share file"
+
+  - name: sydney_orgs
+    path: "{data_root}/sydney_orgs.sqlite3"
+    owner: "rama_server/sydney/orgs/service.py::OrgService"
+    consumers: ["/api/sydney/orgs*", "admin orgs", "project visibility",
+                "v4 tenancy checks", "studio jobs"]
+    schema_mechanism: "_SCHEMA"
+    migration_location: "orgs/service.py::_SCHEMA"
+    wal: false
+    busy_timeout_ms: null
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered"
+
+  - name: sydney_notifications
+    path: "{data_root}/sydney_notifications.sqlite3"
+    owner: "rama_server/sydney/notifications/service.py::NotificationService"
+    consumers: ["notification emit/list/read", "canvas comments"]
+    schema_mechanism: "_SCHEMA"
+    migration_location: "notifications/service.py::_SCHEMA"
+    wal: false
+    busy_timeout_ms: null
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered"
+
+  - name: v4
+    path: "{data_root}/v4.sqlite3"
+    owner: "v4 services: missions, approvals, events, agents, studio"
+    consumers: ["/api/v4/missions*", "/approvals*", "/events", "/agents*", "studio"]
+    schema_mechanism: "per-service DDL + dbutil.stamp_schema_version"
+    migration_location: "v4/missions/_common.py, v4/events/store.py, v4/agents/*, v4/studio/_common.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true    # v4_schema_migrations + user_version
+    backup: "covered"
+
+  - name: v4_memory
+    path: "{data_root}/v4_memory.sqlite3"
+    owner: "v4/memory/service.py + v4/memory/decisions.py"
+    consumers: ["/api/v4/memory*", "portability", "governance audit"]
+    schema_mechanism: "_SCHEMA + dbutil stamp"
+    migration_location: "v4/memory/*"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_research
+    path: "{data_root}/v4_research.sqlite3"
+    owner: "v4/research/store.py::ResearchRunStore"
+    consumers: ["/api/v4/research/runs*", "v4.research_run job"]
+    schema_mechanism: "dbutil.open_store schema_version=1"
+    migration_location: "v4/research/store.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_temporal
+    path: "{data_root}/v4_temporal.sqlite3"
+    owner: "v4/temporal/service.py::TemporalStore"
+    consumers: ["/api/v4/temporal/*"]
+    schema_mechanism: "_SCHEMA + dbutil stamp"
+    migration_location: "v4/temporal/service.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_graph
+    path: "{data_root}/v4_graph.sqlite3"
+    owner: "v4/graph/schema.py::GraphStore"
+    consumers: ["/api/v4/graph/*", "v4.graph_rebuild job", "graph bridge"]
+    schema_mechanism: "_SCHEMA + dbutil.open_store"
+    migration_location: "v4/graph/schema.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_collab
+    path: "{data_root}/v4_collab.sqlite3"
+    owner: "v4/collab/_common.py + services (workspace/shares/comments/activity)"
+    consumers: ["/api/v4/collab/*", "mission scoping", "evidence visibility", "portability"]
+    schema_mechanism: "DDL + ensure_schema + dbutil stamp"
+    migration_location: "v4/collab/_common.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_evidence
+    path: "{data_root}/v4_evidence.sqlite3"
+    owner: "v4/evidence/{ledger,versions}.py"
+    consumers: ["/api/v4/evidence/*", "provenance", "graph bridge", "portability"]
+    schema_mechanism: "_SCHEMA + _migrate() ALTERs + dbutil stamp"
+    migration_location: "v4/evidence/*"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_analysis
+    path: "{data_root}/v4_analysis.sqlite3"
+    owner: "v4/analysis/queries.py::SavedAnalysisStore"
+    consumers: ["/api/v4/analysis/*", "/analytics/*"]
+    schema_mechanism: "_STORE_SCHEMA + dbutil.open_store"
+    migration_location: "v4/analysis/queries.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_repro
+    path: "{data_root}/v4_repro.sqlite3"
+    owner: "v4/repro/record.py::ReproStore"
+    consumers: ["/api/v4/repro/records*"]
+    schema_mechanism: "_SCHEMA + dbutil stamp"
+    migration_location: "v4/repro/record.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_automation
+    path: "{data_root}/v4_automation.sqlite3"
+    owner: "v4/automation/service.py::WorkflowService + engine.py"
+    consumers: ["/api/v4/automation/*", "v4.workflow_tick/run jobs"]
+    schema_mechanism: "DDL + _ensure_schema + dbutil stamp"
+    migration_location: "v4/automation/service.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_learning
+    path: "{data_root}/v4_learning.sqlite3"
+    owner: "v4/learning/_common.py::LearningService (+curriculum/domainpacks/study)"
+    consumers: ["/api/v4/learning/*"]
+    schema_mechanism: "per-service DDL + dbutil stamp"
+    migration_location: "v4/learning/*"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_plugins
+    path: "{data_root}/v4_plugins.sqlite3"
+    owner: "v4/plugins/registry.py::PluginRegistry"
+    consumers: ["/api/v4/plugins/*", "plugin bridge/grants"]
+    schema_mechanism: "_SCHEMA + dbutil stamp"
+    migration_location: "v4/plugins/registry.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v4_gov
+    path: "{data_root}/v4_gov.sqlite3"
+    owner: "v4/governance/* (_GovDB + audit/dlp/policy/retention)"
+    consumers: ["/api/v4/governance/*", "OWIS policy/DLP", "v4.retention_sweep"]
+    schema_mechanism: "per-service DDL via _GovDB + dbutil stamp"
+    migration_location: "v4/governance/*"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: owis_web_sources
+    path: "{data_root}/owis/web_sources.sqlite3"
+    owner: "v4/owis/registry.py::WebSourceRegistry"
+    consumers: ["/api/v4/web/*", "search orchestrator", "graph bridge", "portability"]
+    schema_mechanism: "_SCHEMA + dbutil stamp"
+    migration_location: "v4/owis/registry.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: owis_evidence
+    path: "{data_root}/owis/evidence.sqlite3"
+    owner: "v4/owis/evidence.py::EvidenceService"
+    consumers: ["/api/v4/web/claims", "/web/validate", "research", "graph bridge"]
+    schema_mechanism: "_SCHEMA + _migrate() + dbutil.open_store"
+    migration_location: "v4/owis/evidence.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v5_evidence
+    path: "{data_root}/v5_evidence.sqlite3"
+    owner: "v5/evidence/claims.py::ClaimLedgerService"
+    consumers: ["/api/v5/claims*", "/api/v5/evidence-links*", "research integrity"]
+    schema_mechanism: "_SCHEMA executescript + dbutil.open_store stamp"
+    migration_location: "v5/evidence/claims.py::_SCHEMA"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+    notes: "domain column isolates research vs personal claim rows; one service instance per domain"
+
+  - name: owis_remote_approvals
+    path: "{data_root}/owis/remote_data_approvals.sqlite3"
+    owner: "v4/owis/approvals.py::SqliteRemoteDataApprovalStore"
+    consumers: ["OWIS remote-data approval flow", "sensitive provider calls"]
+    schema_mechanism: "_SCHEMA + dbutil.open_store"
+    migration_location: "v4/owis/approvals.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"
+
+  - name: v5_parse
+    path: "{data_root}/v5_parse.sqlite3"
+    owner: "rama_server/v5/parse/store.py::ProvenanceStore"
+    consumers: ["V5 document normalization (WP-14)", "Phase 3 evidence provenance"]
+    schema_mechanism: "CREATE TABLE IF NOT EXISTS + indexes"
+    migration_location: "v5/parse/store.py::_SCHEMA"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: false
+    backup: "covered (data root)"
+    notes: "sidecar provenance for normalized documents; keyed by document_id; P2-02 adds sections_hash (parser-output fingerprint, distinct from content_hash raw-byte domain) + snapshot_version columns"
+  - name: v5_eng
+    path: "{data_root}/v5_eng.sqlite3"
+    owner: "v5/eng/patches.py::PatchStore"
+    consumers: ["/api/v5/eng/repos*", "/api/v5/eng/patches*", "eng.patch.apply approvals"]
+    schema_mechanism: "eng_repos + eng_patches DDL + dbutil.stamp_schema_version"
+    migration_location: "v5/eng/patches.py::DDL"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true    # store 'v5.eng' = 3
+    backup: "covered"
+    notes: "patch proposals are stored + review-gated; apply requires a v4 approval record; v5.eng_isolated_exec applies inside detached worktrees under {data_root}/v5_eng_isolation/ with promotion via a second eng.patch.promote approval"
+
+  - name: observability_legacy
+    path: ".rama/observability.sqlite3"
+    owner: "external/legacy runtime (not rama_server)"
+    consumers: ["unknown — flagged for verification"]
+    schema_mechanism: "unknown"
+    migration_location: "unknown"
+    wal: null
+    busy_timeout_ms: null
+    foreign_keys: null
+    schema_version_stamp: false
+    backup: "covered (.rama root scanned)"
+    notes: "referenced in runbook only; no rama_server module owns it — VERIFY before relying"
+
+  - name: v5_context
+    path: "{data_root}/v5_context.sqlite3"
+    owner: "v5/context/service.py::ContextService"
+    consumers: ["/api/v5/context*", "chat pipeline context_memory_lines (flag v5.context_memory)"]
+    schema_mechanism: "_SCHEMA + dbutil.stamp_schema_version"
+    migration_location: "v5/context/service.py"
+    wal: true
+    busy_timeout_ms: 10000
+    foreign_keys: false
+    schema_version_stamp: true
+    backup: "covered"

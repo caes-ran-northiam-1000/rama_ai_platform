@@ -1,0 +1,510 @@
+INFO:     Started server process [3546]
+INFO:     Waiting for application startup.
+2026-12-10 11:21:50,175 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 503 Service Unavailable"
+2026-12-10 11:21:51,184 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 200 OK"
+2026-12-10 11:21:51,193 INFO rama.models: model backend echo ready
+ggml_metal_device_init: tensor API disabled for pre-M5 and pre-A19 devices
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: compiled 'fa_aux' library in 0.070 sec
+ggml_metal_library_compile_all: compiled 'fa_f16' library in 0.069 sec
+ggml_metal_library_compile_all: compiled 'fa_f32' library in 0.095 sec
+ggml_metal_library_compile_all: compiled 'fa_q4_0' library in 0.033 sec
+ggml_metal_library_compile_all: compiled 'fa_q4_1' library in 0.062 sec
+ggml_metal_library_compile_all: compiled 'fa_q5_0' library in 0.064 sec
+ggml_metal_library_compile_all: compiled 'fa_q5_1' library in 0.035 sec
+ggml_metal_library_compile_all: compiled 'fa_q8_0' library in 0.030 sec
+ggml_metal_library_compile_all: compiled 'fa_tensor' library in 0.010 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_f16' library in 0.081 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_f32' library in 0.144 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q4_0' library in 0.141 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q4_1' library in 0.027 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q5_0' library in 0.123 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q5_1' library in 0.053 sec
+ggml_metal_library_compile_all: compiled 'fa_vec_q8_0' library in 0.091 sec
+ggml_metal_library_compile_all: compiled 'mul_mv' library in 0.043 sec
+ggml_metal_library_compile_all: compiled 'mul_mv_mma' library in 0.110 sec
+ggml_metal_library_compile_all: compiled 'mul_mm' library in 0.132 sec
+ggml_metal_library_compile_all: compiled 'quantize' library in 0.058 sec
+ggml_metal_library_compile_all: compiled 'softmax' library in 0.013 sec
+ggml_metal_library_compile_all: compiled 'norm' library in 0.146 sec
+ggml_metal_library_compile_all: compiled 'unary' library in 0.142 sec
+ggml_metal_library_compile_all: compiled 'binbcast' library in 0.016 sec
+ggml_metal_library_compile_all: compiled 'reduce' library in 0.111 sec
+ggml_metal_library_compile_all: compiled 'tri' library in 0.011 sec
+ggml_metal_library_compile_all: compiled 'ssm' library in 0.148 sec
+ggml_metal_library_compile_all: compiled 'wkv' library in 0.142 sec
+ggml_metal_library_compile_all: compiled 'gated_delta_net' library in 0.147 sec
+ggml_metal_library_compile_all: compiled 'solve_tri' library in 0.013 sec
+ggml_metal_library_compile_all: compiled 'rope' library in 0.017 sec
+ggml_metal_library_compile_all: compiled 'conv' library in 0.147 sec
+ggml_metal_library_compile_all: compiled 'upscale' library in 0.147 sec
+ggml_metal_library_compile_all: compiled 'argsort' library in 0.015 sec
+ggml_metal_library_compile_all: compiled 'pool' library in 0.013 sec
+ggml_metal_library_compile_all: compiled 'misc' library in 0.015 sec
+ggml_metal_library_compile_all: loaded 36 libraries from embedded data in 0.148 sec (max single = 0.148 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M2)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple8  (1008)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = false
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  =  5726.63 MB
+2026-12-10 11:21:51,969 INFO rama: embedder active: llamacpp_embedding
+2026-12-10 11:21:52,066 INFO rama_server.sydney.jobs_runtime: sydney job workers started (2)
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8799 (Press CTRL+C to quit)
+INFO:     127.0.0.1:54647 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54652 - "GET /api/health HTTP/1.1" 200 OK
+2026-12-10 11:21:53,635 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:54656 - "GET /api/ready HTTP/1.1" 503 Service Unavailable
+2026-12-10 11:21:53,642 WARNING rama.observability: {"ts": 1796881013.643, "level": "warning", "event": "http.error", "request_id": "2e4372a28c3e45c5871f6bbc0f772a56", "method": "GET", "path": "/api/ready", "status": 503, "duration_ms": 11.17}
+INFO:     127.0.0.1:54658 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54662 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54666 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54671 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54676 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54678 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54683 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54687 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54691 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54696 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54701 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54705 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54709 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54713 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54718 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54722 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54726 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54730 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54735 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54741 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54746 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54750 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54754 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54758 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54763 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54769 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54771 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54775 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54779 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54783 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54788 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54793 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54796 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54800 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54804 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54809 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54813 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54817 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54821 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54825 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54830 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54834 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54838 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54842 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54847 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54851 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54855 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54859 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54863 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54869 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54871 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54876 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54880 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54884 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54889 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54893 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54896 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54901 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54905 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54909 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54917 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54918 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54923 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54927 - "GET /api/health HTTP/1.1" 200 OK
+2026-12-10 11:22:58,583 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:54932 - "GET /api/ready HTTP/1.1" 503 Service Unavailable
+2026-12-10 11:22:58,593 WARNING rama.observability: {"ts": 1796881078.593, "level": "warning", "event": "http.error", "request_id": "fb9cbf4d4c514265b307b435f12a0cc3", "method": "GET", "path": "/api/ready", "status": 503, "duration_ms": 16.63}
+INFO:     127.0.0.1:54937 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54942 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54945 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54950 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54955 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54960 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54964 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54967 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54973 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54976 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54982 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54986 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54990 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54994 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54998 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55003 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55007 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55012 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55016 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55019 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55024 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55028 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55032 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55036 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55040 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55045 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55049 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55052 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55059 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55063 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55068 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55072 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55076 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55081 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55087 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55093 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55100 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55103 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55107 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55112 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55123 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55126 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55127 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55130 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55134 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55138 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55144 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55149 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55152 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55157 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55163 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55168 - "POST /api/auth/dev-login HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:55170 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55176 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55180 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55183 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55188 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55192 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55198 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55202 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55205 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55211 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55213 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55219 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55222 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55229 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55233 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55248 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55271 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55279 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55301 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55305 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55309 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55313 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55318 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55322 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55327 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55332 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55337 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55340 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55345 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55349 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55353 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55372 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55376 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55382 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55384 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55389 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55394 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55398 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55401 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55406 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55410 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55415 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55419 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55429 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55433 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55437 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55444 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55448 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55452 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55456 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55460 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55466 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55471 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55483 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55488 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55522 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55526 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55543 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55548 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55553 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55558 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55563 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55568 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55573 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55579 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55583 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55587 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55591 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55595 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55600 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55604 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55609 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55613 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55617 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55621 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55625 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55632 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55636 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55640 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55645 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55648 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55653 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55656 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55661 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55665 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55673 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55679 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55683 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55687 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55691 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55695 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55701 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55704 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55708 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55712 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55716 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55721 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55725 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55729 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55733 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55737 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55749 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55753 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55758 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55764 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55768 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55775 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55792 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55797 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55803 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55807 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55814 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55819 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55823 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55827 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55834 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55839 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55843 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55847 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55851 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55855 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55862 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55868 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55872 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55875 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55880 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55885 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55890 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55894 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55901 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55905 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55908 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55914 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55917 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55921 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55925 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55931 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55936 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55940 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55944 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55948 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55953 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55957 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55961 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55964 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55971 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55977 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55982 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55987 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55993 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55997 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56003 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56009 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56013 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56017 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56023 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56028 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56032 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56036 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56042 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56047 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56053 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56057 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56061 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56065 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56071 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56078 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56083 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56087 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56094 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56099 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56113 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56117 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56120 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56126 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56130 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56135 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56140 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56144 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56148 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56154 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56163 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56168 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56173 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56177 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56182 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56187 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56191 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56195 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56199 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56204 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56208 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56212 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56217 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56224 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56228 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56234 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56239 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56243 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56252 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56256 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56261 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56264 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56269 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56272 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56279 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56285 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56290 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56294 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56299 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56303 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56309 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56313 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56317 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56321 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56331 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56336 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56340 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56344 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56348 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56351 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56356 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56361 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56365 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56371 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56374 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56380 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56385 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56389 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56392 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56406 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56413 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56417 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56435 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56439 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56450 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56455 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56459 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56463 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56468 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56473 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56486 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56489 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56494 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56499 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56504 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56510 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56515 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56519 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56523 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56527 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56532 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56536 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56540 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56544 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56549 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56554 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56558 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56562 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56566 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56575 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56579 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56583 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56587 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56591 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56596 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56601 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56605 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56619 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56623 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56627 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56632 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56636 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56640 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56644 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56649 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56653 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56658 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56662 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56666 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56671 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56675 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56678 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56683 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56689 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56694 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56698 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56702 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56707 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56710 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56714 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56721 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56733 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56738 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56742 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56747 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56752 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56756 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56761 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56765 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56770 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56776 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56780 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56785 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56790 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56794 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56800 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56804 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56808 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56812 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56818 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56823 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56828 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56834 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56836 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56842 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56845 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56850 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56854 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56858 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56866 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [3546]

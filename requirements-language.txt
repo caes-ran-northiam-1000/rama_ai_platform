@@ -1,0 +1,3 @@
+# Optional but strongly recommended for detecting non-English text written
+# with the Latin alphabet (e.g. French, Spanish, German, Italian).
+langid>=1.1.6
