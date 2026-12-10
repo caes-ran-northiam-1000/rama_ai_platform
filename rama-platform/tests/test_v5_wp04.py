@@ -37,6 +37,24 @@ class FakeAdapter:
         return [[0.1]] * len(texts) if self.embed_ok else None
 
 
+class TypedUnavailableAdapter(FakeAdapter):
+    async def complete(self, messages, params=None):
+        raise ProviderUnavailable("primary model is offline")
+
+    async def embed(self, texts):
+        raise ProviderUnavailable("primary embedder is offline")
+
+    async def stream(self, messages, params=None, cancel=None):
+        if False:  # keep this a genuine async generator
+            yield ""
+        raise ProviderUnavailable("primary stream is offline")
+
+
+class StreamingFallbackAdapter(FakeAdapter):
+    async def stream(self, messages, params=None, cancel=None):
+        yield f"reply:{self.name}"
+
+
 def _gw(**meta_over):
     adapters = {"local-a": FakeAdapter("local-a"),
                 "remote-b": FakeAdapter("remote-b")}
@@ -147,6 +165,61 @@ async def _test_permitted_fallback():
                                        messages=[{"role": "u", "content": "x"}],
                                        policy=pol))
     assert r.provider == "local-b" and r.fell_back
+
+
+def test_typed_provider_unavailable_falls_back_for_chat_embed_and_stream():
+    return asyncio.run(_test_typed_provider_unavailable_falls_back())
+
+
+async def _test_typed_provider_unavailable_falls_back():
+    adapters = {
+        "primary": TypedUnavailableAdapter("primary"),
+        "fallback": StreamingFallbackAdapter("fallback"),
+    }
+    gw = ProviderGateway(
+        adapters,
+        provider_meta={name: {"class": "local"} for name in adapters},
+        local_registry=set(adapters),
+    )
+    policy = _pol(allowed_providers=["primary", "fallback"])
+
+    chat = await gw.invoke(GatewayRequest(
+        ProviderCapability.CHAT, messages=[{"role": "user", "content": "hi"}],
+        policy=policy))
+    assert chat.provider == "fallback" and chat.fell_back
+
+    embed = await gw.invoke(GatewayRequest(
+        ProviderCapability.EMBED, texts=["hello"], policy=policy))
+    assert embed.provider == "fallback" and embed.fell_back
+
+    streamed = [chunk async for chunk in gw.stream(
+        [{"role": "user", "content": "hi"}], policy=policy)]
+    assert streamed == ["reply:fallback"]
+
+
+def test_nonretryable_gateway_error_does_not_fall_back():
+    return asyncio.run(_test_nonretryable_gateway_error_does_not_fall_back())
+
+
+async def _test_nonretryable_gateway_error_does_not_fall_back():
+    class DeniedAdapter(FakeAdapter):
+        async def complete(self, messages, params=None):
+            raise PolicyDenied("policy must remain terminal")
+
+    adapters = {"primary": DeniedAdapter("primary"),
+                "fallback": FakeAdapter("fallback")}
+    gw = ProviderGateway(
+        adapters,
+        provider_meta={name: {"class": "local"} for name in adapters},
+        local_registry=set(adapters),
+    )
+    with pytest.raises(GatewayError) as exc:
+        await gw.invoke(GatewayRequest(
+            ProviderCapability.CHAT,
+            messages=[{"role": "user", "content": "hi"}],
+            policy=_pol(allowed_providers=["primary", "fallback"])))
+    assert exc.value.category == "policy_denied"
+    assert not adapters["fallback"].calls
 
 
 def test_fallback_outside_allowlist_rejected():

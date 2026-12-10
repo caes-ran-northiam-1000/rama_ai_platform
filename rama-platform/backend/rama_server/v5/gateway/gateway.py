@@ -17,6 +17,14 @@ from .errors import (GatewayError, PolicyDenied, ProviderUnavailable,
                      UnsupportedCapability)
 
 SUPPORTED = {ProviderCapability.CHAT, ProviderCapability.EMBED}
+_RETRYABLE_GATEWAY_CATEGORIES = {
+    "provider_unavailable", "timeout", "rate_limited",
+}
+
+
+def _retryable_provider_failure(exc: GatewayError) -> bool:
+    """Only transient provider failures may advance the fallback chain."""
+    return exc.category in _RETRYABLE_GATEWAY_CATEGORIES
 
 
 @dataclass
@@ -110,10 +118,9 @@ class ProviderGateway:
 
     def _ordered_providers(self, req: GatewayRequest) -> list[str]:
         pol = req.policy or self.default_policy
-        if pol and pol.allowed_providers:
-            allowed = list(pol.allowed_providers)
-        else:
-            allowed = list(self.adapters)
+        allowed = (list(pol.allowed_providers)
+                   if pol and pol.allowed_providers
+                   else list(self.adapters))
         # local-only / RESTRICTED: canonical-local providers only
         if pol and (getattr(pol, "local_only", False)
                     or pol.data_class is DataClass.RESTRICTED):
@@ -129,14 +136,15 @@ class ProviderGateway:
     def _permits(self, name: str, pol: PolicyEnvelope | None) -> bool:
         if pol is None:
             return True
-        if pol.allowed_providers and name not in pol.allowed_providers \
-                and name not in (pol.fallback_chain or []):
-            return False
-        if (getattr(pol, "local_only", False)
-                or pol.data_class is DataClass.RESTRICTED) \
-                and self._provider_class(name) != "local":
-            return False
-        return True
+        in_allowlist = (not pol.allowed_providers
+                        or name in pol.allowed_providers
+                        or name in (pol.fallback_chain or []))
+        locality_allowed = (
+            not (getattr(pol, "local_only", False)
+                 or pol.data_class is DataClass.RESTRICTED)
+            or self._provider_class(name) == "local"
+        )
+        return in_allowlist and locality_allowed
 
     async def invoke(self, req: GatewayRequest,
                      cancel: Any = None) -> GatewayResult:
@@ -164,9 +172,17 @@ class ProviderGateway:
                                      elapsed_ms=(time.time()-t0)*1000,
                                      fell_back=i > 0)
             except GatewayError as exc:
-                # sanitize: keep category + trace, strip adapter detail
-                raise GatewayError(f"provider error ({exc.category})",
-                                   category=exc.category) from None
+                if not _retryable_provider_failure(exc):
+                    # Policy and contract errors are terminal. Keep their
+                    # category while stripping adapter detail.
+                    raise GatewayError(f"provider error ({exc.category})",
+                                       category=exc.category) from None
+                last_err = exc
+                if cancel is not None and getattr(cancel, "is_set",
+                                                  lambda: False)():
+                    raise GatewayError("cancelled",
+                                       category="cancelled") from None
+                continue
             except Exception as exc:
                 last_err = exc
                 if cancel is not None and getattr(cancel, "is_set",
@@ -235,8 +251,15 @@ class ProviderGateway:
                             pass
                 return
             except GatewayError as exc:
-                raise GatewayError(f"provider error ({exc.category})",
-                                   category=exc.category) from None
+                if not _retryable_provider_failure(exc):
+                    raise GatewayError(f"provider error ({exc.category})",
+                                       category=exc.category) from None
+                last_err = exc
+                if cancel is not None and getattr(cancel, "is_set",
+                                                  lambda: False)():
+                    raise GatewayError("cancelled",
+                                       category="cancelled") from None
+                continue
             except Exception as exc:
                 last_err = exc
                 if cancel is not None and getattr(cancel, "is_set",
@@ -264,8 +287,11 @@ class ProviderGateway:
             try:
                 return await adapter.embed(texts)
             except GatewayError as exc:
-                raise GatewayError(f"provider error ({exc.category})",
-                                   category=exc.category) from None
+                if not _retryable_provider_failure(exc):
+                    raise GatewayError(f"provider error ({exc.category})",
+                                       category=exc.category) from None
+                last_err = exc
+                continue
             except Exception as exc:
                 last_err = exc
                 continue
