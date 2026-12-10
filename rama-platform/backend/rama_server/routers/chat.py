@@ -713,12 +713,13 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
             v5_seq += 1
             return _sse({"type": "v5", "event": ev.to_dict()})
 
+        active_profile_id = body.model_profile_id
         producer_events: list = []
         if producer is not None:
             producer._emit = producer_events.append
 
         async def routed_events():
-            async with request.app.state.models.route_profile(body.model_profile_id):
+            async with request.app.state.models.route_profile(active_profile_id):
                 async for routed_event in pipeline.run(areq, cancel):
                     yield routed_event
 
@@ -738,16 +739,16 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                             profile_id, provider, profile_config)
                     except BackendError as exc:
                         log.warning("selected model failed to warm (%s): %s", provider, exc)
+                        active_profile_id = None
                         yield _sse({"type": "model_progress", "id": "selected-model",
-                                    "label": f"{model_name} could not start",
-                                    "status": "error",
-                                    "details": "Choose Rama · Default to use the configured fallback, or retry warming this model in AI Settings."})
-                        message = ("The selected model could not start. Choose Rama · Default "
-                                   "to use the configured fallback, or retry the model in AI Settings.")
-                        yield _sse({"type": "done", "error": message})
-                        return
-                    yield _sse({"type": "model_progress", "id": "selected-model",
-                                "label": f"{model_name} is ready", "status": "complete"})
+                                    "label": f"{model_name} unavailable; using Rama · Default",
+                                    "status": "complete",
+                                    "details": "The selected model could not start, so Rama · Default is handling this response. Review the model in AI Settings."})
+                        # The configured Rama backend remains available as the
+                        # request fallback; the failed profile is never routed.
+                    else:
+                        yield _sse({"type": "model_progress", "id": "selected-model",
+                                    "label": f"{model_name} is ready", "status": "complete"})
             if rich:
                 yield _sse({"type": "v5", "event": {
                     "type": "stream.start", "seq": v5_seq,
