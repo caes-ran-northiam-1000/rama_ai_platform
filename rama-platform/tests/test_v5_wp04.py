@@ -403,6 +403,20 @@ async def _test_gateway_rejects_policy_for_different_capability():
             policy=_pol(ProviderCapability.CHAT)))
 
 
+def test_gateway_default_policy_is_reused_across_capabilities():
+    return asyncio.run(_test_gateway_default_policy_is_reused_across_capabilities())
+
+
+async def _test_gateway_default_policy_is_reused_across_capabilities():
+    adapters = {"local-a": FakeAdapter("local-a")}
+    default = _pol(ProviderCapability.CHAT, require_local=True)
+    gw = ProviderGateway(adapters, default_policy=default,
+                         local_registry={"local-a"})
+    vectors = await gw.embed(["hello"])
+    assert vectors == [[0.1]]
+    assert default.capability is ProviderCapability.CHAT
+
+
 def test_exhausted_chain_provider_unavailable():
     return asyncio.run(_test_exhausted_chain_provider_unavailable())
 

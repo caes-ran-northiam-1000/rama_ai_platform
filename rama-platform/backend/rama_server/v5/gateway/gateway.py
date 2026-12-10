@@ -165,15 +165,30 @@ class ProviderGateway:
                 callable(getattr(adapter, "stream", None))
         return callable(getattr(adapter, capability.value, None))
 
+    def _policy_for(self, capability: ProviderCapability,
+                    policy: PolicyEnvelope | None) -> PolicyEnvelope | None:
+        """Apply gateway defaults to an operation without changing policy.
+
+        An explicitly supplied policy is a request contract and must match.
+        The gateway-level policy is a shared set of constraints, so its
+        capability label is adapted to the operation being dispatched.
+        """
+        if policy is not None:
+            if policy.capability is not capability:
+                raise PolicyDenied("policy capability does not match request")
+            return policy
+        default = self.default_policy
+        if default is not None and default.capability is not capability:
+            return default.model_copy(update={"capability": capability})
+        return default
+
     async def invoke(self, req: GatewayRequest,
                      cancel: Any = None) -> GatewayResult:
         import asyncio
 
         if req.capability not in SUPPORTED:
             raise UnsupportedCapability(req.capability.value)
-        pol = req.policy or self.default_policy
-        if pol is not None and pol.capability is not req.capability:
-            raise PolicyDenied("policy capability does not match request")
+        pol = self._policy_for(req.capability, req.policy)
         ordered = [p for p in self._ordered_providers(req)
                    if self._permits(p, pol)]
         if not ordered:
@@ -277,9 +292,7 @@ class ProviderGateway:
         chunks forwarded incrementally; cancellation + timeout honored."""
         import asyncio
         cap = ProviderCapability.CHAT
-        pol = policy or self.default_policy
-        if pol is not None and pol.capability is not ProviderCapability.CHAT:
-            raise PolicyDenied("stream policy capability must be chat")
+        pol = self._policy_for(ProviderCapability.CHAT, policy)
         ordered = [p for p in self._ordered_providers(
             GatewayRequest(cap, policy=pol)) if self._permits(p, pol)]
         if not ordered:
