@@ -223,6 +223,7 @@ class ProviderGateway:
             adapter = self.adapters[name]
             if not hasattr(adapter, "stream"):
                 continue
+            emitted = False
             try:
                 ait = adapter.stream(messages, params, cancel)
                 bound = timeout_s or self._timeout
@@ -232,6 +233,7 @@ class ProviderGateway:
                 except StopAsyncIteration:
                     return
                 yield first
+                emitted = True
                 # timeout applies to EVERY chunk, not just the first;
                 # aclose() releases the manager's semaphore on any exit
                 try:
@@ -251,6 +253,14 @@ class ProviderGateway:
                             pass
                 return
             except GatewayError as exc:
+                if cancel is not None and getattr(cancel, "is_set",
+                                                  lambda: False)():
+                    raise GatewayError("cancelled",
+                                       category="cancelled") from None
+                if emitted:
+                    raise GatewayError(
+                        "provider stream interrupted after output began",
+                        category=exc.category) from None
                 if not _retryable_provider_failure(exc):
                     raise GatewayError(f"provider error ({exc.category})",
                                        category=exc.category) from None
@@ -261,6 +271,14 @@ class ProviderGateway:
                                        category="cancelled") from None
                 continue
             except Exception as exc:
+                if cancel is not None and getattr(cancel, "is_set",
+                                                  lambda: False)():
+                    raise GatewayError("cancelled",
+                                       category="cancelled") from None
+                if emitted:
+                    raise GatewayError(
+                        "provider stream interrupted after output began",
+                        category="provider_unavailable") from None
                 last_err = exc
                 if cancel is not None and getattr(cancel, "is_set",
                                                   lambda: False)():

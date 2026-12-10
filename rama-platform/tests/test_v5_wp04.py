@@ -52,7 +52,14 @@ class TypedUnavailableAdapter(FakeAdapter):
 
 class StreamingFallbackAdapter(FakeAdapter):
     async def stream(self, messages, params=None, cancel=None):
+        self.calls.append(("stream", messages))
         yield f"reply:{self.name}"
+
+
+class InterruptedStreamAdapter(FakeAdapter):
+    async def stream(self, messages, params=None, cancel=None):
+        yield "partial answer"
+        raise ProviderUnavailable("primary failed after output")
 
 
 def _gw(**meta_over):
@@ -219,6 +226,29 @@ async def _test_nonretryable_gateway_error_does_not_fall_back():
             messages=[{"role": "user", "content": "hi"}],
             policy=_pol(allowed_providers=["primary", "fallback"])))
     assert exc.value.category == "policy_denied"
+    assert not adapters["fallback"].calls
+
+
+def test_stream_does_not_append_fallback_after_partial_output():
+    return asyncio.run(_test_stream_does_not_append_fallback_after_partial())
+
+
+async def _test_stream_does_not_append_fallback_after_partial():
+    adapters = {"primary": InterruptedStreamAdapter("primary"),
+                "fallback": StreamingFallbackAdapter("fallback")}
+    gw = ProviderGateway(
+        adapters,
+        provider_meta={name: {"class": "local"} for name in adapters},
+        local_registry=set(adapters),
+    )
+    received = []
+    with pytest.raises(GatewayError) as exc:
+        async for chunk in gw.stream(
+                [{"role": "user", "content": "hi"}],
+                policy=_pol(allowed_providers=["primary", "fallback"])):
+            received.append(chunk)
+    assert received == ["partial answer"]
+    assert exc.value.category == "provider_unavailable"
     assert not adapters["fallback"].calls
 
 
