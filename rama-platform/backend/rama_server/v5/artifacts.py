@@ -356,6 +356,27 @@ def synthesize_chart_spec(question: str) -> dict[str, Any] | None:
             xs.append(horizon)
         return xs, step
 
+    # -- explicit label/value comparisons need no model-generated JSON --
+    # values and labels copied directly from the user's request are safe to
+    # chart deterministically, and rescue the common "Ada 98, Grace 91" ask.
+    if re.search(r"\b(chart|graph|plot|compare|comparison)\b", ql):
+        pairs = re.findall(
+            r"(?<![\w])([A-Z][A-Za-z0-9_-]{1,24})\s+"
+            r"(?:(?:scored|has|is|=)\s+)?"
+            r"(-?\d[\d,]*(?:\.\d+)?)\b", q)
+        # Drop sentence-initial command words if a number happens to follow.
+        pairs = [(label, float(value.replace(",", "")))
+                 for label, value in pairs
+                 if label.lower() not in {"create", "make", "draw", "show", "plot", "chart"}]
+        if len(pairs) >= 2:
+            labels, values = zip(*pairs[:12])
+            title_match = re.search(r"\b(?:scores?|values?|results?)\s+(?:for\s+)?", q, re.I)
+            title = "Comparison" if not title_match else f"{title_match.group(0).strip().capitalize()} comparison"
+            return {"type": "bar", "title": title[:120], "x": "x",
+                    "data": [{"x": label, "y": value}
+                             for label, value in zip(labels, values)],
+                    "series": [{"key": "y", "name": "Score" if "score" in ql else "Value"}]}
+
     # -- bar comparisons that are computable (checked first: "simple vs
     # compound" and "annual vs monthly compounding" would otherwise be
     # swallowed by the single-series interest branches) --

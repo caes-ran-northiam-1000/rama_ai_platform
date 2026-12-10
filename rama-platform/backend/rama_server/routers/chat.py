@@ -1200,8 +1200,53 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                                     cap = str((mb.get("provenance") or {})
                                               .get("capability") or "")
                                     # already resolved mid-stream —
-                                    # do not duplicate the block
+                                    # do not duplicate the block, but close
+                                    # any model marker slot that was waiting
+                                    # for this same artifact. Without this,
+                                    # successful prefetch + marker dedupe can
+                                    # leave a false "Artifact unavailable".
                                     if (cap, mb["type"]) in mm_emitted:
+                                        _marker_kind = (
+                                            "plot" if mb["type"] in
+                                            ("chart", "image", "markdown")
+                                            and (mb["type"] != "markdown"
+                                                 or "plot" in cap)
+                                            else None)
+                                        if _marker_kind:
+                                            _match = next((
+                                                (key, pending_id)
+                                                for key, pending_id
+                                                in mm_pending.items()
+                                                if key.startswith(
+                                                    f"marker:{_marker_kind}:")
+                                            ), None)
+                                            if _match:
+                                                _key, _pending_id = _match
+                                                mm_pending.pop(_key, None)
+                                                _notice = (
+                                                    "Chart already rendered above."
+                                                    if mb["type"] == "chart"
+                                                    else "Image already rendered above.")
+                                                yield _sse({"type": "v5",
+                                                    "event": {
+                                                        "type": "block.complete",
+                                                        "block_id": _pending_id,
+                                                        "seq": v5_seq,
+                                                        "data": {
+                                                            "type": "callout",
+                                                            "data": {
+                                                                "kind": "info",
+                                                                "task_state": "completed",
+                                                                "text": _notice}}}})
+                                                v5_seq += 1
+                                                producer_blocks.append(
+                                                    ContentBlock(
+                                                        block_id=_pending_id,
+                                                        type="callout",
+                                                        state="complete",
+                                                        text="",
+                                                        data={"kind": "info",
+                                                              "text": _notice}))
                                         continue
                                     _mtxt = str(mb.get("text") or "")
                                     if mb["type"] == "chart" and _mtxt \

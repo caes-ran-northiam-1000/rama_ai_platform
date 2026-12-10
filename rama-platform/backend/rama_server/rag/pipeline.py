@@ -552,6 +552,19 @@ def build_messages(system_prompt: str, contract: str, records: list[dict],
     visual_request = bool(_VISUAL_INTENT_RE.search(req.question))
     if visual_request:
         parts.append(_ARTIFACT_PROMPT + _live_capabilities())
+        if re.search(r"\b(plot|graph|draw)\b", req.question, re.I) and re.search(
+                r"\b(function|equation|quadratic|polynomial|parabola|sine|cosine)\b|"
+                r"\b[fy]\s*\(\s*x\s*\)|\by\s*=", req.question, re.I):
+            parts.append(
+                "MATHEMATICAL PLOT CONTRACT: For a requested function plot, emit exactly "
+                "one ```artifact fence whose body is a valid JSON envelope with type "
+                '"mathplot" and spec containing a safe expression in fn plus numeric '
+                "xrange and yrange pairs when stated. For example: "
+                '{"type":"mathplot","id":"a1","version":"1.0",'
+                '"title":"Quadratic","summary":"y = x squared",'
+                '"spec":{"fn":"x^2","xrange":[-2,2],"yrange":[0,4]}}. '
+                "Do not wrap this object in another JSON object or use Plotly. "
+                "Use only arithmetic, x, and supported math functions.")
     if req.project_instructions.strip():
         # mirrors WorkspaceRuntime.ask: project instructions precede the grounding
         # contract but yield to it on conflict

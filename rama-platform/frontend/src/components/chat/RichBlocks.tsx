@@ -12,6 +12,7 @@ import Markdown, { type SourceLookup } from './Markdown'
 import { fenceRegistry } from './Markdown'
 import './fences'
 import type { FenceProps } from './RichBlock'
+import { rescueAll } from '../../artifacts/rescue'
 import InteractiveTable from './InteractiveTable'
 import ChemBlock from './blocks/ChemBlock'
 import SandboxedPreview from './SandboxedPreview'
@@ -31,6 +32,15 @@ function useMdLookup(): SourceLookup {
 function Md({ text, complete = true }: { text: string; complete?: boolean }) {
   const lookup = useMdLookup()
   return <Markdown source={text} lookup={lookup} complete={complete} />
+}
+
+function RichCode({ block }: { block: RichBlock }) {
+  const language = str(block.data, 'lang').toLowerCase()
+  const fenced = `\`\`\`${language}\n${block.text}\n\`\`\``
+  const rescued = useMemo(() => language === 'json' ? rescueAll(fenced) : fenced,
+    [fenced, language])
+  if (language === 'json' && rescued !== fenced) return <Md text={rescued} />
+  return <CodeBlock block={block} />
 }
 
 // Markdown-family block types render through the existing streaming-
@@ -336,7 +346,7 @@ const REGISTRY: Record<string, (b: RichBlock) => ReactNode> = {
   details: b => <Md text={b.text} />,
   table: b => <TableBlock data={b.data ?? {}} />,
   property_card: b => <PropertyCard data={b.data ?? {}} />,
-  code: b => <CodeBlock block={b} />,
+  code: b => <RichCode block={b} />,
   chart: b => <FenceRender b={b} lang="chart" />,
   mermaid: b => <FenceRender b={b} lang="mermaid" />,
   math: b => <FenceRender b={b} lang="math" />,

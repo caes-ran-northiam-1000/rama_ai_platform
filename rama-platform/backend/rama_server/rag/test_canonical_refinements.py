@@ -130,3 +130,45 @@ def test_base_schema_parent_is_optional_and_prompts_are_canonical():
 def test_required_runtime_backend_does_not_silently_use_echo():
     from rama_server.llm.manager import ModelManager
     assert "echo backend" not in __import__("inspect").getsource(ModelManager.activate_from_config)
+
+
+def test_function_plot_prompt_selects_mathplot_contract():
+    from rama_server.rag.pipeline import AnswerRequest, build_messages
+    req = AnswerRequest(question="Plot y = x^2 as a function", ui_capabilities=[])
+    messages = build_messages("system", "", [], req)
+    system = messages[0].content
+    user = messages[-1].content
+    assert "MATHEMATICAL PLOT CONTRACT" in system
+    assert '"mathplot"' in system
+    assert "Do not wrap this object in another JSON object" in system
+    assert "exactly one ```artifact JSON fence with type mathplot" in user
+
+
+def test_chart_synthesis_uses_explicit_label_value_pairs():
+    from rama_server.v5.artifacts import synthesize_chart_spec
+    spec = synthesize_chart_spec(
+        "Create a bar chart comparing scores Ada 98 and Grace 91.")
+    assert spec is not None
+    assert spec["type"] == "bar"
+    assert spec["data"] == [{"x": "Ada", "y": 98.0},
+                            {"x": "Grace", "y": 91.0}]
+
+
+def test_plot_orchestrator_accepts_explicit_comparison_and_function_intents():
+    from rama_server.v5.mm_orchestrate import _PLOT_RE
+    assert _PLOT_RE.search("Create a bar chart comparing scores Ada 98 and Grace 91")
+    assert _PLOT_RE.search("Plot the function y = x^2")
+
+
+def test_explicit_math_function_becomes_a_typed_mathplot_artifact():
+    import json
+    from rama_server.v5.mm_orchestrate import _mathplot_block
+    block = _mathplot_block(
+        "Plot y = x^2 for x from -2 to 2, xrange=[-2,2], yrange=[0,4]")
+    assert block is not None
+    assert block["type"] == "markdown"
+    envelope = json.loads(block["text"].split("\n", 1)[1].rsplit("\n```", 1)[0])
+    assert envelope["type"] == "mathplot"
+    assert envelope["spec"] == {"fn": "x^2", "xrange": [-2.0, 2.0],
+                                  "yrange": [0.0, 4.0]}
+    assert _mathplot_block("Plot y = __import__('os')") is None

@@ -43,6 +43,20 @@ describe('rescueAll kinds', () => {
     expect(out).toContain('"type":"mathplot"')
     expect(out).toContain('"fn":"x^2"')
   })
+  it('recovers prose wrapped around a nested mathplot spec and normalizes equation and ranges', () => {
+    const src = '```failed json\nHere is the plot: {"artifact":"mathplot","fence":{"type":"mathplot","spec":{"equation":"y = x^2","xRange":{"min":-2,"max":2},"yRange":{"min":0,"max":4}}}}\n```'
+    const out = rescueAll(src)
+    expect(out).toContain('```artifact')
+    expect(out).toContain('"type":"mathplot"')
+    expect(out).toContain('"fn":"x^2"')
+    expect(out).toContain('"xrange":[-2,2]')
+    expect(out).toContain('"yrange":[0,4]')
+    expect(out).not.toContain('failed json')
+  })
+  it('does not rewrite malformed unrelated json as an artifact', () => {
+    const src = '```failed json\n{"artifact":"other","spec":{"bad":true},}\n```'
+    expect(rescueAll(src)).toBe(src)
+  })
   it('object-row table -> normalized table artifact', () => {
     const src = '[artifact:table {"columns":["City","Score"],"rows":[{"City":"A","Score":8}]}]'
     const out = rescueAll(src)

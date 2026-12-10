@@ -177,26 +177,38 @@ export function rescueJsonCharts(source: string): string {
   if (!/```(?:[a-z_-]+\s+)?json\b/i.test(source)) return source
   const re = /```(?:[a-z_-]+\s+)?json\s*\n([\s\S]*?)```/gi
   return source.replace(re, (whole, body: string) => {
-    let spec: Record<string, unknown>
-    try { spec = JSON.parse(body) } catch { return whole }
-    const wrapped = spec.fence
-    if (wrapped && typeof wrapped === 'object' && !Array.isArray(wrapped)) {
-      const artifact = wrapped as Record<string, unknown>
-      const nested = artifact.spec
-      if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-        const kind = typeof artifact.type === 'string' ? artifact.type : ''
-        const payload = {
-          ...(nested as Record<string, unknown>),
-          title: artifact.title ?? (nested as Record<string, unknown>).title,
-          summary: artifact.summary ?? (nested as Record<string, unknown>).summary,
-        }
-        const recovered = toEnvelope(kind, payload)
-        if (recovered) return recovered
-      }
+    // Models frequently add prose, a second fence, or a stale "artifact"
+    // discriminator around otherwise valid JSON. Extract balanced objects
+    // and choose a typed artifact payload before falling back to raw JSON.
+    const candidates = extractJsonObjects(body)
+    const parsed = candidates.flatMap(candidate => {
+      try {
+        const value: unknown = JSON.parse(candidate)
+        return value && typeof value === 'object' && !Array.isArray(value)
+          ? [value as Record<string, unknown>] : []
+      } catch { return [] }
+    })
+    if (!parsed.length) return whole
+    const spec = parsed.find(item => hasRecognizedArtifact(item)) ?? parsed[0]
+    const wrapped = [spec.fence, spec.artifact, spec.output, spec.result]
+      .find(value => value && typeof value === 'object' && !Array.isArray(value)) as Record<string, unknown> | undefined
+    const wrappedSpec = wrapped?.spec && typeof wrapped.spec === 'object' && !Array.isArray(wrapped.spec)
+      ? wrapped.spec as Record<string, unknown> : null
+    const wrappedKind = String(wrapped?.type ?? wrapped?.kind ?? spec.type ?? spec.kind ?? spec.artifact ?? '').toLowerCase()
+    if (wrappedSpec && wrappedKind) {
+      const payload = { ...wrappedSpec, title: wrapped?.title ?? spec.title ?? wrappedSpec.title, summary: wrapped?.summary ?? spec.summary ?? wrappedSpec.summary }
+      const recovered = toEnvelope(wrappedKind, wrappedKind === 'mathplot' ? normalizeMathPlot(payload) : payload)
+      if (recovered) return recovered
     }
-    const kind = String(spec.type ?? spec.kind ?? '').toLowerCase()
+    const nestedSpec = spec.spec && typeof spec.spec === 'object' && !Array.isArray(spec.spec)
+      ? spec.spec as Record<string, unknown> : null
+    const kind = String(spec.type ?? spec.kind ?? spec.artifact ?? nestedSpec?.type ?? nestedSpec?.kind ?? '').toLowerCase()
+    if (nestedSpec && kind === 'mathplot') {
+      const payload = { ...nestedSpec, title: spec.title ?? nestedSpec.title, summary: spec.summary ?? nestedSpec.summary }
+      return toEnvelope('mathplot', normalizeMathPlot(payload)) ?? whole
+    }
     if (kind === 'mathplot' && (typeof spec.fn === 'string' || Array.isArray(spec.points))) {
-      return toEnvelope('mathplot', spec) ?? whole
+      return toEnvelope('mathplot', normalizeMathPlot(spec)) ?? whole
     }
     if (Array.isArray(spec.data) && (spec.data as Record<string, unknown>[]).some(
       trace => Array.isArray(trace.x) && Array.isArray(trace.y),
@@ -222,6 +234,45 @@ export function rescueJsonCharts(source: string): string {
     }
     return '```artifact\n' + JSON.stringify(env) + '\n```'
   })
+}
+
+function extractJsonObjects(text: string): string[] {
+  const objects: string[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue
+    const end = braceMatch(text, i)
+    if (end < 0) continue
+    objects.push(text.slice(i, end + 1))
+    i = end
+  }
+  return objects
+}
+
+function hasRecognizedArtifact(spec: Record<string, unknown>): boolean {
+  const allowed = new Set(['chart', 'plot', 'plotly', 'mathplot', 'table', 'timeline', 'sankey', 'mindmap', 'map', 'mermaid', 'cytoscape', 'graph', 'mol3d', 'pivot'])
+  const nested = spec.spec && typeof spec.spec === 'object' && !Array.isArray(spec.spec)
+    ? spec.spec as Record<string, unknown> : null
+  return [spec.type, spec.kind, spec.artifact, nested?.type, nested?.kind]
+    .some(value => typeof value === 'string' && allowed.has(value.toLowerCase()))
+}
+
+function normalizeMathPlot(spec: Record<string, unknown>): Record<string, unknown> {
+  const normalized = { ...spec }
+  const fn = normalized.fn ?? normalized.function ?? normalized.equation
+  if (typeof fn === 'string') normalized.fn = fn.replace(/^\s*y\s*=\s*/i, '').trim()
+  const normalizeRange = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value
+    if (value && typeof value === 'object') {
+      const range = value as Record<string, unknown>
+      const min = range.min ?? range.start
+      const max = range.max ?? range.end
+      if (typeof min === 'number' && typeof max === 'number') return [min, max]
+    }
+    return value
+  }
+  normalized.xrange = normalizeRange(normalized.xrange ?? normalized.xRange ?? normalized.x_range)
+  normalized.yrange = normalizeRange(normalized.yrange ?? normalized.yRange ?? normalized.y_range)
+  return normalized
 }
 
 /** Second pass: `[[artifact:kind]]` (backend marker syntax, incl. invalid

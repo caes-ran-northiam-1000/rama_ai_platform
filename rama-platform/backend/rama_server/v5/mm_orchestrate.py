@@ -17,6 +17,7 @@ land (Workstream C).
 from __future__ import annotations
 
 import re
+import uuid
 
 _EXPORT_RE = re.compile(
     r"\b(export|download|save|give me|create|generate|produce|make)\b"
@@ -85,7 +86,59 @@ def _sources_table(sources: list[dict]) -> str:
 _PLOT_RE = re.compile(
     r"\b(plot|chart|graph|visualize|visualise|draw|show)\b"
     r".{0,50}\b(data|series|trajectory|measurements?|results?|"
-    r"values?|dataset|graph)\b", re.I | re.S)
+    r"values?|score|scores|function|equation|dataset|graph)\b", re.I | re.S)
+
+_MATH_PLOT_RE = re.compile(
+    r"\b(plot|graph|draw)\b.{0,60}(?:\by\s*=|\bfunction\b|"
+    r"\bequation\b|\bquadratic\b|\bparabola\b)", re.I | re.S)
+
+
+def _mathplot_block(question: str) -> dict | None:
+    """Build a safe mathplot artifact from an explicit function request."""
+    if not _MATH_PLOT_RE.search(question or ""):
+        return None
+    q = question or ""
+    equation = re.search(
+        r"\by\s*=\s*(.+?)(?=\s+for\s+x\b|\s+x\s+from\b|[,;]|$)",
+        q, re.I)
+    function = (equation.group(1).strip() if equation else "")
+    if not function and re.search(r"\bquadratic\b|\bparabola\b", q, re.I):
+        function = "x^2"
+    if not function or len(function) > 200 or not re.fullmatch(
+            r"[0-9xX+*/^().,\sA-Za-z-]+", function):
+        return None
+
+    def _range(axis: str, default: tuple[float, float]) -> list[float]:
+        num = r"(-?\d+(?:\.\d+)?)"
+        explicit = re.search(
+            rf"\b{axis}range\s*[:=]\s*\[\s*{num}\s*,\s*{num}\s*\]",
+            q, re.I)
+        natural = re.search(
+            rf"\b{axis}\s+from\s*{num}\s+(?:to|through)\s*{num}", q, re.I)
+        match = explicit or natural
+        if not match:
+            return [default[0], default[1]]
+        low, high = float(match.group(1)), float(match.group(2))
+        return [low, high] if low < high else [default[0], default[1]]
+
+    title_match = re.search(r"\b(?:plot|graph)\s+(?:of\s+)?(.{1,50}?)"
+                            r"(?:\s+for\s+x\b|\s+x\s+from\b|,|$)", q, re.I)
+    title = (title_match.group(1).strip(" .") if title_match else "Function plot")
+    title = (title or "Function plot")[:120]
+    payload = {
+        "type": "mathplot", "id": f"mathplot-{uuid.uuid4().hex[:12]}",
+        "version": "1.0",
+        "title": title, "summary": f"y = {function}",
+        "spec": {"fn": function, "xrange": _range("x", (-10.0, 10.0)),
+                 "yrange": _range("y", (-5.0, 5.0))},
+    }
+    import json
+    return {"type": "markdown",
+            "text": "```artifact\n" + json.dumps(payload) + "\n```",
+            "data": {"title": title},
+            "provenance": {"engine": "mm_orchestrator",
+                           "capability": "artifact.mathplot",
+                           "synthesized": True}}
 
 
 def prefetch_plot(question: str, sources: list[dict], ctx: dict,
@@ -120,6 +173,9 @@ def _plot_block(question: str, sources: list[dict], ctx: dict,
     """
     if not force and not _PLOT_RE.search(question or ""):
         return None
+    mathplot = _mathplot_block(question)
+    if mathplot:
+        return mathplot
     from . import artifacts as _arts
     from . import capability_engines as ce
     if prefetched is not None:
