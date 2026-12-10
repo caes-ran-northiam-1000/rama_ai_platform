@@ -1107,6 +1107,20 @@ def _exec_transcribe(ctx, args):
             "note": "transcription is ephemeral — not persisted"}
 
 
+def _whisper_available(_ctx) -> tuple[bool, str]:
+    """Use the same end-to-end readiness contract as media upload routing."""
+    try:
+        from . import media
+        status = media._engine_status()
+    except Exception as exc:  # noqa: BLE001 - discovery must stay available
+        return False, f"local transcription readiness check failed: {type(exc).__name__}"
+    if status.get("stt"):
+        return True, "whisper.cpp + ffmpeg + configured model"
+    if not status.get("stt_engine"):
+        return False, "whisper.cpp and ffmpeg are required"
+    return False, "a local whisper.cpp model is required"
+
+
 def _exec_pptx(ctx, args):
     """Markdown-ish text -> .pptx via python-pptx (## headings = slides)."""
     text = str(args.get("content") or args.get("text") or "")
@@ -1328,10 +1342,7 @@ _reg("audio.transcribe", category="audio", modality="text",
      risk="read",
      params={"audio_b64": {"type": "str", "required": True},
              "filename": {"type": "str", "required": False}},
-     availability=lambda c: (True, "whisper.cpp")
-     if (__import__("shutil").which("whisper-cli")
-         or Path("/opt/homebrew/bin/whisper-cli").exists())
-     else (False, "whisper.cpp not installed"),
+     availability=_whisper_available,
      execute=_exec_transcribe)
 
 _reg("artifact.pptx", category="document", modality="file",

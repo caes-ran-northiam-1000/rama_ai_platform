@@ -373,6 +373,17 @@ def test_unavailable_capability_code():
     assert r["ok"] is False and r["code"] == "unavailable"
 
 
+def test_audio_transcribe_executor_requires_configured_local_model(monkeypatch):
+    import rama_server.v5.media as media
+    monkeypatch.setattr(media, "_engine_status", lambda: {
+        "stt": False, "stt_engine": True,
+    })
+    entry = next(cap for cap in ce.capability_listing(_ECTX)
+                 if cap["id"] == "audio.transcribe")
+    assert entry["available"] is False
+    assert "whisper.cpp model" in entry["reason"]
+
+
 def test_prompt_catalog_shape():
     cat = ce.prompt_catalog(_ECTX)
     assert cat, "prompt catalog empty"
