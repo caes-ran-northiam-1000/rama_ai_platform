@@ -8,10 +8,11 @@ import ResourceCapabilityOverview from './ResourceCapabilityOverview'
 // driven by status.backend_types; daemon connect/disconnect included.
 
 type Status = {
-  backend?: string; model?: string; loaded?: boolean
+  backend?: string; model?: string; loaded?: boolean; readiness?: string; last_error?: string | null
   queue?: number | { active?: number; waiting?: number; concurrency?: number }
   profile?: { backend?: string; config?: Record<string, unknown> }
-  embeddings?: unknown; backend_types?: string[]; allowed_hosts?: string[]
+  embeddings?: unknown; embedding_backend?: string; embedding_model?: string
+  backend_types?: string[]; allowed_hosts?: string[]
   embedder?: unknown; daemon?: unknown
 }
 type Profile = { profile_id: string; name: string; backend: string;
@@ -68,6 +69,7 @@ export default function ModelsPage() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [capabilities, setCapabilities] = useState<Awaited<ReturnType<typeof api.models.capabilities>> | null>(null)
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(false)
+  const [healthCheckedAt, setHealthCheckedAt] = useState<Date | null>(null)
   const [savedCredentials, setSavedCredentials] = useState<SavedCredential[]>([])
   const [tab, setTab] = useState('ollama')
   const [cfg, setCfg] = useState<Record<string, string>>({ ...DEFAULT_CONFIG.ollama })
@@ -96,6 +98,7 @@ export default function ModelsPage() {
         api.models.capabilities().catch(() => null),
       ])
       setSt(s as Status); setProfiles(p as unknown as Profile[])
+      setHealthCheckedAt(new Date())
       setSavedCredentials(credentials as SavedCredential[])
       setCapabilities(capabilitySnapshot)
       const status = s as Status
@@ -128,6 +131,15 @@ export default function ModelsPage() {
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      void api.models.status().then(status => {
+        setSt(status as Status)
+        setHealthCheckedAt(new Date())
+      }).catch(() => { /* keep the last known health snapshot */ })
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
     try {
       const stored = localStorage.getItem('ramaModelPreferences')
       if (stored) setModelPreferences({ ...DEFAULT_MODEL_PREFERENCES, ...JSON.parse(stored) })
@@ -154,6 +166,9 @@ export default function ModelsPage() {
       })()
   const embeddingOnly = tab === 'llamacpp_embedding'
   const active = st?.backend === 'daemon' ? 'daemon' : (st?.backend ?? '')
+  const queue = typeof st?.queue === 'object' && st.queue ? st.queue : {}
+  const runtimeHealth = !st ? 'Checking' : st.last_error ? 'Degraded' : st.loaded ? 'Ready' : 'Unavailable'
+  const runtimeHealthClass = runtimeHealth === 'Ready' ? 'ready' : runtimeHealth === 'Degraded' ? 'degraded' : ''
 
   const config = () => Object.fromEntries(Object.entries(cfg).filter(([, v]) => v !== ''))
   const logActivity = (message: string) => setActivityLog(current => [
@@ -302,6 +317,22 @@ export default function ModelsPage() {
       <p className="md-mu">Connect a provider, select a model, and configure how Rama uses it.</p></div>
       <div className={`md-connection ${st?.loaded ? 'is-on' : ''}`}><span className="md-connection-dot" />{providerStatus}</div></header>
     {err && <div className="notice error md-error" role="alert">{err}</div>}
+
+    <section className="card md-runtime-health" aria-label="Runtime resource health">
+      <div className="md-row between"><div><h2 className="card-title">Runtime health</h2>
+        <p className="md-mu md-sm">Live generation, queue, and embedding status from this Rama server.</p></div>
+        <div className="md-row"><span className={`md-live-badge ${runtimeHealthClass}`}>{runtimeHealth}</span>
+          <button className="btn sm" type="button" onClick={() => void load()}>Refresh</button></div></div>
+      <div className="md-runtime-grid">
+        <div><span>Rama fallback</span><strong>{st?.backend ? `${LABELS[st.backend] ?? st.backend}${st.model ? ` · ${st.model}` : ''}` : 'Checking…'}</strong>
+          <small>{runtimeHealth === 'Degraded' ? 'Last runtime error reported' : runtimeHealth === 'Ready' ? 'Available when selected models are unavailable' : 'Waiting for backend status'}</small></div>
+        <div><span>Generation queue</span><strong>{Number(queue.active ?? 0)} active · {Number(queue.waiting ?? 0)} waiting</strong>
+          <small>{queue.concurrency ? `${queue.concurrency} concurrent requests` : 'Queue capacity reported by server'}</small></div>
+        <div><span>Embeddings</span><strong>{st?.embeddings ? `${str(st.embedding_backend) || 'Configured'}${st.embedding_model ? ` · ${st.embedding_model}` : ''}` : 'Not configured'}</strong>
+          <small>Used for shared retrieval and source search</small></div>
+      </div>
+      {healthCheckedAt && <p className="md-xs md-mu md-health-time">Updated {healthCheckedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · refreshes every 15 seconds</p>}
+    </section>
 
     <nav className="md-flow-tabs md-settings-tabs" aria-label="AI settings sections"><button className={flowTab === 'providers' ? 'on' : ''} onClick={() => setFlowTab('providers')}>Providers</button><button className={flowTab === 'generation' ? 'on' : ''} onClick={() => setFlowTab('generation')}>Generation &amp; editor</button><button className={flowTab === 'test' ? 'on' : ''} onClick={() => setFlowTab('test')}>Test</button></nav>
 

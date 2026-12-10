@@ -388,9 +388,9 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                 "quota": {"used": quota["used"], "budget": quota["budget"],
                           "reset_at": quota["reset_at"]}})
 
-    # Resolve and warm a saved model before starting SSE. The selected model
-    # handles generation only; the shared pipeline still owns retrieval,
-    # collection ACLs, source records, and research context.
+    # Resolve saved model metadata before SSE, but warm it inside the stream so
+    # the client can show truthful model startup progress.
+    profile_to_warm: tuple[str, str, dict[str, Any]] | None = None
     if body.model_profile_id:
         if p is None:
             raise HTTPException(401, "Sign in to use a saved model.")
@@ -415,11 +415,7 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                 model_config.setdefault("base_url", credential["base_url"])
             elif provider in {"anthropic", "gemini"} and not model_config.get("api_key"):
                 raise HTTPException(400, f"Save a {provider.title()} credential before using this model.")
-        try:
-            await request.app.state.models.warm_profile(
-                body.model_profile_id, provider, model_config)
-        except BackendError as exc:
-            raise HTTPException(503, f"Selected model could not be loaded: {exc}") from None
+        profile_to_warm = (body.model_profile_id, provider, model_config)
 
     if body.image_attachments:
         helper_health = await vision.health() if vision is not None else {"ok": False}
@@ -722,6 +718,30 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
 
         try:
             yield _sse({"type": "start", "request_id": request_id, "conversation_id": conv_id})
+            if profile_to_warm is not None:
+                profile_id, provider, profile_config = profile_to_warm
+                model_name = str(profile_config.get("model") or provider)
+                already_loaded = request.app.state.models.profile_loaded(profile_id)
+                yield _sse({"type": "model_progress", "id": "selected-model",
+                            "label": (f"Using {model_name}" if already_loaded
+                                      else f"Loading {model_name}"),
+                            "status": "complete" if already_loaded else "running"})
+                if not already_loaded:
+                    try:
+                        await request.app.state.models.warm_profile(
+                            profile_id, provider, profile_config)
+                    except BackendError as exc:
+                        log.warning("selected model failed to warm (%s): %s", provider, exc)
+                        yield _sse({"type": "model_progress", "id": "selected-model",
+                                    "label": f"{model_name} could not start",
+                                    "status": "error",
+                                    "details": "Choose Rama · Default to use the configured fallback, or retry warming this model in AI Settings."})
+                        message = ("The selected model could not start. Choose Rama · Default "
+                                   "to use the configured fallback, or retry the model in AI Settings.")
+                        yield _sse({"type": "done", "error": message})
+                        return
+                    yield _sse({"type": "model_progress", "id": "selected-model",
+                                "label": f"{model_name} is ready", "status": "complete"})
             if rich:
                 yield _sse({"type": "v5", "event": {
                     "type": "stream.start", "seq": v5_seq,

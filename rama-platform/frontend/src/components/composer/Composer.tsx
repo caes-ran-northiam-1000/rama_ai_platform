@@ -79,7 +79,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const [language, setLanguage] = useState<string>(TRANSLATION_LANGUAGES[0])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [projectId, setProjectId] = useState('')
-  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; supports_images?: boolean }>>([])
+  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; health?: string; locality?: string; supports_images?: boolean }>>([])
   const [selectedModelProfile, setSelectedModelProfile] = useState(() => {
     try { return window.localStorage.getItem('ramaChatModelProfile') ?? '__rama_default__' }
     catch { return '__rama_default__' }
@@ -753,12 +753,12 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
                     <DropdownMenu.RadioGroup value={selectedModelProfile} onValueChange={handleModelChange}>
                       <DropdownMenu.RadioItem className="composer-model-option" value="__rama_default__">
                         <span className="composer-model-check"><DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator></span>
-                        <span className="composer-model-option-copy"><strong>Rama</strong><small>Default · shared retrieval</small></span>
+                        <span className="composer-model-option-copy"><strong>Rama · Default</strong><small>Configured fallback · shared retrieval</small></span>
                       </DropdownMenu.RadioItem>
                       {modelProfiles.map(profile => (
                         <DropdownMenu.RadioItem className="composer-model-option" key={profile.profile_id} value={profile.profile_id}>
                           <span className="composer-model-check"><DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator></span>
-                          <span className="composer-model-option-copy"><strong>{profile.name}</strong><small>{profile.model}{profile.loaded ? '' : ' · Loads on use'}</small></span>
+                          <span className="composer-model-option-copy"><strong>{profile.name}</strong><small>{profile.model} · {profile.health === 'degraded' ? 'Last start failed · retry on use' : profile.loaded ? 'Ready' : 'Loads on use'} · {profile.locality === 'local' ? 'Local' : profile.locality === 'remote' ? 'Remote' : 'Locality unknown'}{profile.supports_images ? ' · Images' : ''}</small></span>
                         </DropdownMenu.RadioItem>
                       ))}
                       {modelProfiles.length === 0 && <div className="composer-model-empty">No saved models yet</div>}

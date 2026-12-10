@@ -80,6 +80,12 @@ export function activityEventFromStream(raw: unknown): ActivityEvent | null {
   const type = eventText(event.type)
 
   if (type === 'start' || type === 'agent.run.started') return { type: 'start' }
+  if (type === 'model_progress') {
+    const rawStatus = eventText(event.status)
+    const status = rawStatus === 'running' || rawStatus === 'error' ? rawStatus : 'complete'
+    return itemEvent('status', eventText(event.id) || 'model',
+      eventText(event.label) || 'Preparing selected model', status, event.details)
+  }
   // Deliberately discard event.plan; the UI only receives a safe summary.
   if (type === 'plan') return { type: 'planning' }
   if (type === 'sources') {

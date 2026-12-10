@@ -189,6 +189,8 @@ def model_options(request: Request, p: Principal = Depends(require_verified)) ->
         "backend": str(profile["backend"]),
         "model": str((profile.get("config") or {}).get("model") or profile["backend"]),
         "loaded": manager.profile_loaded(str(profile["profile_id"])),
+        "health": manager.profile_health(str(profile["profile_id"])),
+        "locality": manager.profile_locality(str(profile["profile_id"])),
         "supports_images": bool((profile.get("config") or {}).get("supports_images", False)),
         "max_images_per_request": (profile.get("config") or {}).get("max_images_per_request"),
     } for profile in profiles]

@@ -44,6 +44,7 @@ class ModelManager:
         self._profile_backends: dict[str, ModelBackend] = {}
         self._profile_signatures: dict[str, str] = {}
         self._profile_meta: dict[str, dict[str, Any]] = {}
+        self._profile_errors: dict[str, str] = {}
         self._profile_lock = asyncio.Lock()
         self._request_profile: ContextVar[str | None] = ContextVar(
             f"rama_model_profile_{id(self)}", default=None)
@@ -71,6 +72,19 @@ class ModelManager:
     async def warm_profile(self, profile_id: str, kind: str,
                            config: dict[str, Any]) -> dict[str, Any]:
         """Keep a saved model backend ready without changing Rama's default."""
+        try:
+            result = await self._warm_profile(profile_id, kind, config)
+        except BackendError as exc:
+            self._profile_errors[profile_id] = str(exc)
+            raise
+        except Exception as exc:  # noqa: BLE001 - profile health remains observable
+            self._profile_errors[profile_id] = f"{type(exc).__name__}: {exc}"
+            raise BackendError(f"Could not warm {kind} model: {type(exc).__name__}: {exc}") from exc
+        self._profile_errors.pop(profile_id, None)
+        return result
+
+    async def _warm_profile(self, profile_id: str, kind: str,
+                            config: dict[str, Any]) -> dict[str, Any]:
         safe_config = dict(config)
         signature = hashlib.sha256(json.dumps(
             [kind, safe_config], sort_keys=True, default=str).encode()).hexdigest()
@@ -122,6 +136,22 @@ class ModelManager:
 
     def profile_loaded(self, profile_id: str) -> bool:
         return profile_id in self._profile_backends
+
+    def profile_health(self, profile_id: str) -> str:
+        """Cached readiness for UI status; never probes a provider on read."""
+        if profile_id in self._profile_errors:
+            return "degraded"
+        return "ready" if profile_id in self._profile_backends else "not-loaded"
+
+    def profile_locality(self, profile_id: str) -> str:
+        """Report locality only when the warmed backend declares it."""
+        backend = self._profile_backends.get(profile_id)
+        if backend is None:
+            return "unknown"
+        locality = getattr(backend, "is_local", None)
+        if isinstance(locality, bool):
+            return "local" if locality else "remote"
+        return "unknown"
 
     async def remove_profile(self, profile_id: str) -> None:
         async with self._profile_lock:

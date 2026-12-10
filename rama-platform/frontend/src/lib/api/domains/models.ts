@@ -28,7 +28,7 @@ export const modelApi = {
   async modelProfiles(): Promise<Record<string, unknown>[]> {
     return rama('/api/models/profiles')
   },
-  async modelOptions(): Promise<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean }>> {
+  async modelOptions(): Promise<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; health: string; locality: string; supports_images: boolean; max_images_per_request?: number | null }>> {
     return rama('/api/models/options')
   },
   async providerCredentials(): Promise<Record<string, unknown>[]> {
