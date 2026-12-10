@@ -486,12 +486,15 @@ def test_saved_model_runtime_failure_falls_back_only_before_output(tmp_path):
 
     manager = ModelManager(tmp_path, [], 1)
     default = _ReplyBackend("rama-default", ["default reply"])
-    broken = _ReplyBackend("selected", [BackendError("unavailable")])
+    broken = _ReplyBackend("selected", [TimeoutError("provider timed out")])
     partial = _ReplyBackend("selected-partial", [
         "partial output", BackendError("disconnected")])
+    rejected = _ReplyBackend("selected-rejected", [
+        BackendError("Upstream HTTP 400: policy refusal")])
     manager.backend = default
     manager._fallback_backend = default
-    manager._profile_backends.update({"broken": broken, "partial": partial})
+    manager._profile_backends.update({"broken": broken, "partial": partial,
+                                      "rejected": rejected})
 
     async def collect(profile_id):
         async with manager.route_profile(profile_id):
@@ -511,6 +514,15 @@ def test_saved_model_runtime_failure_falls_back_only_before_output(tmp_path):
             return chunks
 
     assert asyncio.run(partial_failure()) == ["partial output"]
+    assert default.stream_calls == 1
+
+    async def terminal_rejection():
+        async with manager.route_profile("rejected"):
+            with pytest.raises(BackendError, match="policy refusal"):
+                _ = [chunk async for chunk in manager.stream(
+                    [], GenParams(), threading.Event())]
+
+    asyncio.run(terminal_rejection())
     assert default.stream_calls == 1
 
 

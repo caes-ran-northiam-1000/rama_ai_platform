@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -17,6 +18,21 @@ from .backends import BackendError, DaemonBackend, EchoBackend, build_backend
 from .base import ChatMessage, GenParams, ModelBackend
 
 log = logging.getLogger("rama.models")
+_RETRYABLE_HTTP_STATUS = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b")
+
+
+def _retryable_profile_failure(exc: Exception) -> bool:
+    """Retry only transport loss, timeouts, throttling, and upstream 5xx."""
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    cause = exc.__cause__
+    while cause is not None:
+        if type(cause).__module__.startswith("httpx") and any(
+                name in type(cause).__name__
+                for name in ("Timeout", "Connect", "Network", "Transport")):
+            return True
+        cause = cause.__cause__
+    return bool(_RETRYABLE_HTTP_STATUS.search(str(exc)))
 
 
 class ModelManager:
@@ -337,7 +353,8 @@ class ModelManager:
                     emitted = emitted or bool(chunk)
                     yield chunk
             except Exception as exc:
-                if fallback is None or emitted or cancel.is_set():
+                if (fallback is None or emitted or cancel.is_set()
+                        or not _retryable_profile_failure(exc)):
                     raise
                 log.warning(
                     "saved model failed before output; trying Rama default (%s): %s",

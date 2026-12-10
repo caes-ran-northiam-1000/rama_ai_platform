@@ -204,8 +204,6 @@ def test_chat_falls_back_to_rama_default_when_saved_model_cannot_start(
 
 
 def test_chat_retries_saved_model_failure_before_first_token(client, monkeypatch):
-    from rama_server.llm.backends import BackendError
-
     class _RamaFallback:
         name = "rama-fallback-test"
         is_local = True
@@ -221,7 +219,7 @@ def test_chat_retries_saved_model_failure_before_first_token(client, monkeypatch
 
     class _UnavailableSelected:
         async def stream(self, messages, params, cancel):
-            raise BackendError("simulated runtime failure")
+            raise TimeoutError("simulated provider timeout")
             yield "unreachable"
 
         async def close(self):
