@@ -26,8 +26,9 @@ Honesty rules:
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 from collections.abc import Iterable
 
@@ -35,9 +36,10 @@ from ..contracts import DataClass, ProviderCapability
 from ..flags import flag_enabled
 
 SCHEMA_VERSION = "v5.capabilities/1"
+log = logging.getLogger("rama.v5.capabilities")
 
 
-class CapabilityKind(str, Enum):
+class CapabilityKind(StrEnum):
     CHAT = "chat"
     EMBED = "embed"
     IMAGE = "image"
@@ -50,7 +52,7 @@ class CapabilityKind(str, Enum):
     SESSION = "session"
 
 
-class CapabilityStatus(str, Enum):
+class CapabilityStatus(StrEnum):
     AVAILABLE = "available"          # implemented + reachable in-process
     DECLARED_ONLY = "declared-only"  # specified, no runtime behind it
 
@@ -424,6 +426,8 @@ def aggregate_v4_providers(reg: CapabilityRegistry, provider_registry: Any,
         try:
             prov = provider_registry.get(name)
         except Exception:
+            log.exception("Skipping unavailable V4 provider registration: %s",
+                          name)
             continue
         category = getattr(prov, "category", "") or "fetch"
         kind = _V4_CATEGORY_KINDS.get(category, CapabilityKind.FETCH)

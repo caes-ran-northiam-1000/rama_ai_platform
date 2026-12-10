@@ -10,6 +10,7 @@ off), and auth.
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -310,8 +311,8 @@ from rama_server.v5 import mm_orchestrate as mm  # noqa: E402
 
 
 class _S:
-    project_root = Path("/tmp")
-    data_root = Path("/tmp")
+    project_root = Path(tempfile.gettempdir())
+    data_root = Path(tempfile.gettempdir())
 
 
 _ECTX = {"settings": _S(), "user_id": "u1"}
@@ -320,6 +321,13 @@ _ECTX = {"settings": _S(), "user_id": "u1"}
 def test_unknown_capability_code():
     r = ce.execute_capability("nope.missing", _ECTX, {})
     assert r["ok"] is False and r["code"] == "unknown"
+
+
+def test_python_execution_uses_current_interpreter():
+    result = ce.execute_capability(
+        "compute.python", _ECTX, {"code": "print('Rama compute ready')"})
+    assert result["ok"] is True, result
+    assert result["stdout"].strip() == "Rama compute ready"
 
 
 def test_unavailable_capability_code():

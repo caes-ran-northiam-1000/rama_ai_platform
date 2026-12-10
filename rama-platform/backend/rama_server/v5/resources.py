@@ -213,7 +213,6 @@ def resolve(request: Any, urn: str, principal: Any,
     if state in (ResourceState.DELETED, ResourceState.PURGED):
         raise ResolutionError()
 
-    uid = getattr(principal, "user_id", "anonymous")
     # Truthful version semantics: only surface a version the adapter
     # actually resolved; otherwise report None (current identity).
     resolved_version = version if (version is not None and adapter.supports_version) else None

@@ -585,7 +585,6 @@ def _exec_python(ctx, args):
         # dir + temp + matplotlib cache. Falls back to plain subprocess
         # where sandbox-exec is unavailable.
         import shutil
-        import sys
         if sys.platform == "darwin" and shutil.which("sandbox-exec"):
             mpl = str(Path.home() / ".cache" / "matplotlib")
             profile = (
@@ -1118,14 +1117,14 @@ def _exec_pptx(ctx, args):
     try:
         import io
         from pptx import Presentation
-        from pptx.util import Inches
         prs = Presentation()
         blank = prs.slide_layouts[1]
         slides = [s for s in text.split("\n## ") if s.strip()]
         if not slides:
             slides = [text.strip()]
         for i, chunk in enumerate(slides[:50]):
-            lines = [l.strip() for l in chunk.splitlines() if l.strip()]
+            lines = [line.strip() for line in chunk.splitlines()
+                     if line.strip()]
             slide = prs.slides.add_slide(blank)
             slide.shapes.title.text = (lines[0].lstrip("# ")[:200]
                                        if lines else f"Slide {i + 1}")
