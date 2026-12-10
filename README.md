@@ -6,7 +6,7 @@ Local-first AI research and Rama platform workspace. This repository contains th
 
 - `rama-platform/` — canonical web product. React/Vite frontend, FastAPI `rama_server` backend, backend tests, and platform docs.
 - `rama-engine/` — engine-side Python packages: `rama_slm` runtime/model/corpus stack, `rama_finetuner`, and `rama_coffee_shop` desktop chat.
-- `rama-intelligence/` — RAG/retrieval experiments: `rag_88` desktop client and `rag-master-5` local sidecars.
+- `archive/rama-intelligence/` — retained RAG/retrieval clients and sidecars, outside the active web product.
 - `rama-artifacts/` — boundary for artifact rendering/generation/exporters (not yet extracted).
 - `rama-integrations/` — boundary for external integrations (not yet extracted).
 - `rama-data/` — versioned knowledge corpus (`knowledge_bases/knowledge_store`) and the Schema 0 `rama_data_workbench`.
@@ -15,7 +15,7 @@ Local-first AI research and Rama platform workspace. This repository contains th
 - `tests/` — cross-package pytest suite.
 - `docs/` — architecture notes, help guides, decisions, execution reports, and `v5.md` agent conventions.
 - `config/` — runtime config (`config/config.json`, `config/config_v*.json`) and admin overlays (`config/main_configs/`).
-- `legacy-rama/` — frozen previous applications, experiments, evaluation tools, and platform fix notes.
+- `archive/legacy-rama/` — frozen previous applications, experiments, evaluation tools, and platform fix notes.
 - `data/`, `runtime/`, `rama_data_room/`, model directories — local runtime state and ignored/generated artifacts.
 
 ## Common commands
@@ -75,7 +75,7 @@ four components from one terminal with
 identified separately in Launchpad and are not part of the core stack.
 
 For a standalone start/stop/status window, open [launch_me.app](launch_me.app).
-The vector management desktop tool is in [vector-me](vector-me). The Launchpad
+The vector management desktop tool is in [archive/vector-me](archive/vector-me). The Launchpad
 entry points at the root-level launcher/tool locations.
 The vector tool also supports display-free local commands from its directory:
 `python3 __main__.py --status`, `--stale`, or `--activate STORE_NAME`.
@@ -137,7 +137,7 @@ Config: the active runtime config is `config/config.json`; admin overlays are un
 ## Notes
 
 - Repository ownership, app boundaries, and the Phase A baseline/recovery workflow are documented in [docs/REPOSITORY_WORKFLOW.md](docs/REPOSITORY_WORKFLOW.md).
-- `rama-platform` is the only active web UI/backend. `legacy-rama/` is frozen reference code.
+- `rama-platform` is the only active web UI/backend. `archive/legacy-rama/` is frozen reference code.
 - The rag_88 desktop client is a GUI client for the same `rama_server` backend; it does not ship its own backend.
 - `rama-artifacts/` and `rama-integrations/` are boundary directories for future extraction; active artifact/integration code still lives in `rama-platform`.
 - Runtime/model/data directories are local state. Do not commit secrets, downloaded models, corpora backups, or generated databases.

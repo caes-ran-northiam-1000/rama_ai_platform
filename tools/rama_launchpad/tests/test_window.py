@@ -38,9 +38,9 @@ class RegistryTests(unittest.TestCase):
 
     def test_maya_data_workbench_is_registered(self):
         workbench = next(app for app in APPS if app["key"] == "maya-data-workbench")
-        app_dir = Path(__file__).resolve().parents[3] / "rama-data-workbench" / "maya_data_workbench"
+        app_dir = Path(__file__).resolve().parents[3] / "archive" / "rama-data-workbench" / "maya_data_workbench"
         self.assertEqual(workbench["kind"], "app")
-        self.assertEqual(workbench["cwd"], "rama-data-workbench/maya_data_workbench")
+        self.assertEqual(workbench["cwd"], "archive/rama-data-workbench/maya_data_workbench")
         self.assertEqual(workbench["cmd"][-2:], ["-m", "maya_data_workbench.app"])
         self.assertTrue((app_dir / "src" / "maya_data_workbench" / "app.py").is_file())
         self.assertEqual(workbench["env"]["PYTHONPATH"].split(os.pathsep)[:2], [

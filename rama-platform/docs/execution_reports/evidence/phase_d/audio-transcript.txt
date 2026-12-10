@@ -1,0 +1,2 @@
+--- speech-grounded.wav (transcribed locally via whisper.cpp; not persisted) ---
+Hello Rama. 1, 2, 3. The sky is blue.

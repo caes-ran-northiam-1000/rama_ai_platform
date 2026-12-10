@@ -12,8 +12,8 @@
 - HEAD: see `git log` — all work pushed to `rama002/main`
 - Canonical V5 frontend: `rama-platform/frontend` (sole active UI)
 - Backend: `rama-platform/backend/rama_server` (FastAPI, port 8798)
-- Frozen V4 archive: `legacy-rama/_old_web_app_v4` — do not modify
-- Non-V5 material: `legacy-rama/` (old apps, eval, experiments, archive)
+- Frozen V4 archive: `archive/legacy-rama/_old_web_app_v4` — do not modify
+- Non-V5 material: `archive/legacy-rama/` (old apps, eval, experiments, archive)
 - Execution guidance + remaining work: `v5.md` (repo root)
 - V5 coverage map: `docs/v5/COVERAGE.md`
 - ADRs: removed with `docs/plans/` — recoverable from git `235d064e`

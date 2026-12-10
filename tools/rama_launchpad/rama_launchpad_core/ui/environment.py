@@ -16,7 +16,7 @@ for _p in (
     ROOT,
     ROOT / "rama-engine",
     ROOT / "one_wireframe",
-    ROOT / "rama-intelligence" / "rms",
+    ROOT / "archive" / "rama-intelligence" / "rms",
 ):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))

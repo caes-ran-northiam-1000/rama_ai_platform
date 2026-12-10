@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DATA_ROOT = ROOT / "data"
 GENERATOR = ROOT / "scripts" / "generate_embeddings.py"
 EXPORTER = ROOT / "scripts" / "export_knowledge_store.py"

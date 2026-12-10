@@ -19,8 +19,8 @@ document-import = ["python-docx>=1.1", "pypdf>=4"]
 test = ["pytest>=8.0", "pytest-qt>=4.4"]
 
 [tool.pytest.ini_options]
-testpaths = ["rama-platform/backend/rama_server", "vector-me/tests"]
-pythonpath = ["vector-me", "rama-platform/backend"]
+testpaths = ["rama-platform/backend/rama_server", "archive/vector-me/tests"]
+pythonpath = ["archive/vector-me", "rama-platform/backend"]
 norecursedirs = [
   ".git", ".venv", "venv", "node_modules", "rama_data_room", "data",
   "legacy-rama", "one_wireframe", "rama-data-workbench", "rama-intelligence",

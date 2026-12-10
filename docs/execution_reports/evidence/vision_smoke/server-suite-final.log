@@ -7,3 +7,11 @@
 0.01.552.377 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 2048, kv_unified = 'true'
 0.01.611.589 I srv  server_run_i: model loaded
 0.01.612.787 I srv  server_on_li: listening on http://127.0.0.1:8080
+111.07.466.386 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+111.07.469.048 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+111.09.213.829 I slot print_timing: id  0 | task 0 | prompt eval time =    1691.94 ms /   174 tokens (    9.72 ms per token,   102.84 tokens per second)
+111.09.213.834 I slot print_timing: id  0 | task 0 |        eval time =      51.72 ms /     9 tokens (    6.47 ms per token,   154.67 tokens per second)
+111.09.213.835 I slot print_timing: id  0 | task 0 |       total time =    1743.66 ms /   183 tokens
+111.09.213.835 I slot print_timing: id  0 | task 0 |    graphs reused =          8
+111.09.213.836 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+111.09.217.220 I slot      release: id  0 | task 0 | stop processing: n_tokens = 182, truncated = 0

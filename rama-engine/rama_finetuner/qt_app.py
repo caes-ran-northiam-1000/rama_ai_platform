@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 import sys as _sys
 from pathlib import Path as _Path
 for _cand in (_Path(__file__).resolve().parents[1],           # rama-engine (rama_slm)
-              _Path(__file__).resolve().parents[2] / "legacy-rama",  # rama_ui
+              _Path(__file__).resolve().parents[2] / "archive" / "legacy-rama",  # rama_ui
               _Path(__file__).resolve().parents[2] / "one_wireframe"):
     if _cand.is_dir() and str(_cand) not in _sys.path:
         _sys.path.insert(0, str(_cand))

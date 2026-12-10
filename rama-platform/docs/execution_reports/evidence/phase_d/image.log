@@ -1,0 +1,32 @@
+{
+  "workflow": "authenticated image understanding using local vision helper",
+  "fixture": "real-photo-apple.jpg (Wikimedia public domain)",
+  "expected": "apple",
+  "attachmentState": " important unanswered question about third-party risk could define the next decade of research?\nSUPPLY CHAIN AND LOGISTICS\nIn Supply Chain and Logistics, where is knowledge of warehouse design applied, and what determines whether those applications succeed?\nNEONATAL SCIENCE\nHow does neonatal respiratory adaptation differ between at least two relevant settings in Neonatal Science, and what explains the difference?\nWATER QUALITY AND ENVIRONMENTAL MONITORING\nWithin water quality and environmental monitoring, what ethical, safety, equity, or environmental dilemmas are associated with sensor calibration?\nNEW CHAT\nreal-photo-apple.jpg\nReady — local vision model will analyze this image when sent.\nRemove all\nAll sources\nRama · Default\nResponse complete. 8 words. Press Alt plus Up Arrow to read it.",
+  "api": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/conversations/pending:c9038824:New%20chat"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/v5/artifacts"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/chat/stream"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    }
+  ],
+  "text": "Skip to main content\nRama by Ran.\nNew chat\nHome\nWORK\nChats\nProjects\nShelf\nArtifacts\nKNOWLEDGE\nRama library\nSearch\nAUTOMATION\nResearch\nMissions\nStudio\nSYSTEM\nEvaluation\nModels\nOperations\nEngineering\nCompute\nConversations\n358\nSettings\nN\nNorthiam\nnorthiamran@gmail.com\nChats\nUntitled conversation\n4\n2 messages  Private to this workspaceStarted 10 Dec, 13:29 · Active 10 Dec, 13:29\nCanvas\nFind\nTODAY\nWhat fruit is shown in the attached public-domain photograph? Answer with one word.\n\n[Attached context: real-photo-apple.jpg]\nCopy\nEdit\n13:29\nActivity · Complete\n3 steps\nBased on local vision helper (local-vision)\n\nApple\n\nLibrary grounding unavailableNo Library sources matched this question; the response may use the model’s general knowledge.\nContext & process\nScope: all · 0 history turns\nCopy\nRegenerate\nRead aloud\nFeedback\n13:29\nUNTITLED CONVERSATION\nAll sources\nRama · Default\nResponse complete. 1 words. Press Alt plus Up Arrow to read it.",
+  "errors": [
+    "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+  ]
+}

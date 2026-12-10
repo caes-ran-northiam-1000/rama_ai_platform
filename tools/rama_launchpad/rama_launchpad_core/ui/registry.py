@@ -102,7 +102,7 @@ def get_apps(
             "kind": "web", "section": "Core Runtime",
             "cmd": [str(root / "rama-platform" / ".venv" / "bin" / "uvicorn"),
                     "backend.main:app", "--app-dir",
-                    str(root / "rama-intelligence" / "aib"), "--host", "127.0.0.1",
+                    str(root / "archive" / "rama-intelligence" / "aib"), "--host", "127.0.0.1",
                     "--port", "8799"],
             "env": {**runtime_env(), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
             "url": "http://127.0.0.1:8799/",
@@ -122,7 +122,7 @@ def get_apps(
             "desc": "Platform console — live model/queue state, sessions, API "
                     "keys, requests, activity feed, kick/revoke, daemon control.",
             "kind": "app", "section": "Monitoring",
-            "cmd": [py, "legacy-rama/rama_backend_monitor/rama_backend_monitor.py"],
+            "cmd": [py, "archive/legacy-rama/rama_backend_monitor/rama_backend_monitor.py"],
         },
         {
             "key": "masterlog", "name": "Master Log", "glyph": "≣",
@@ -231,8 +231,8 @@ def get_apps(
                     "with confidence, calibration and feature contributions.",
             "kind": "app", "section": "Applications",
             "cmd": [gui_py, "rama_sentiment_classifier.py", "--gui"],
-            "cwd": "legacy-rama/sentiment_classifier",
-            "env": {"PYTHONPATH": os.pathsep.join((str(root / "legacy-rama"), str(root / "one_wireframe")))},
+            "cwd": "archive/legacy-rama/sentiment_classifier",
+            "env": {"PYTHONPATH": os.pathsep.join((str(root / "archive" / "legacy-rama"), str(root / "one_wireframe")))},
         },
         # -- tools ----------------------------------------------------------------
         {
@@ -240,18 +240,18 @@ def get_apps(
             "desc": "RAG Management System (PySide6) — sign in to the shared "
                     "backend on :8798 for collections, ingestion, hybrid search and chat.",
             "kind": "app", "section": "Applications",
-            "cmd": [gui_py, str(root / "rama-intelligence" / "rms" / "main.py")],
-            "cwd": "rama-intelligence/rms",
+            "cmd": [gui_py, str(root / "archive" / "rama-intelligence" / "rms" / "main.py")],
+            "cwd": "archive/rama-intelligence/rms",
             "probe": f"{backend_url}/api/health",
-            "process_pattern": "rama-intelligence/rms/main.py",
+            "process_pattern": "archive/rama-intelligence/rms/main.py",
         },
         {
             "key": "vector-gui", "name": "Vector Store Manager", "glyph": "⟁",
             "desc": "Manage embedding models and vector stores — sync indexed chunks, "
                     "generate vectors and activate a model for Rama.",
             "kind": "app", "section": "Tools",
-            "cmd": [gui_py, str(root / "vector-me" / "__main__.py")],
-            "process_pattern": "vector-me/__main__.py",
+            "cmd": [gui_py, str(root / "archive" / "vector-me" / "__main__.py")],
+            "process_pattern": "archive/vector-me/__main__.py",
         },
         {
             "key": "data-room", "name": "Rama Data Room", "glyph": "▦",
@@ -273,11 +273,11 @@ def get_apps(
                     "editor or double-click it to view and amend its full contents.",
             "kind": "app", "section": "Tools",
             "cmd": [
-                first_existing(root / "rama-data-workbench" / "maya_data_workbench" /
+                first_existing(root / "archive" / "rama-data-workbench" / "maya_data_workbench" /
                                ".venv" / "bin" / "python"),
                 "-m", "maya_data_workbench.app",
             ],
-            "cwd": "rama-data-workbench/maya_data_workbench",
+            "cwd": "archive/rama-data-workbench/maya_data_workbench",
             "env": {"PYTHONPATH": os.pathsep.join((
                 "src",
                 "../rashell/src",
@@ -290,15 +290,15 @@ def get_apps(
                     "training runs and evaluation.",
             "kind": "app", "section": "Tools",
             "cmd": [py, "-m", "rama_finetuner"],
-            "env": {"PYTHONPATH": os.pathsep.join((str(root / "rama-engine"), str(root / "one_wireframe"), str(root / "legacy-rama")))},
+            "env": {"PYTHONPATH": os.pathsep.join((str(root / "rama-engine"), str(root / "one_wireframe"), str(root / "archive" / "legacy-rama")))},
         },
         {
             "key": "textedit", "name": "Text Editor", "glyph": "✎",
             "desc": "Legacy Rama text editor (PySide6) on Rashell.",
             "kind": "app", "section": "Applications",
             "cmd": [py, "-m", "text_editor"],
-            "cwd": "legacy-rama",
-            "env": {"PYTHONPATH": os.pathsep.join((str(root / "one_wireframe"), str(root / "legacy-rama")))},
+            "cwd": "archive/legacy-rama",
+            "env": {"PYTHONPATH": os.pathsep.join((str(root / "one_wireframe"), str(root / "archive" / "legacy-rama")))},
         },
         {
             "key": "slm", "name": "Rama SLM", "glyph": "◍",

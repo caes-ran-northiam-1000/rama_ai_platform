@@ -3,8 +3,8 @@
 ## Active product boundary
 
 - `rama-platform/` is the canonical web product: its React/Vite frontend, FastAPI `rama_server` backend, platform tests, and platform-specific documentation belong together.
-- Root `rama-engine/`, `rama-intelligence/`, `rama-data/`, `infrastructure/`, `scripts/`, and `tests/` are shared runtime, research, data, desktop/infrastructure, utility, and cross-package areas. Changes there should name the active consumer and include a focused validation path.
-- `legacy-rama/` and explicitly named legacy applications are reference-only. Do not add new active product behavior there unless a task explicitly targets a legacy app.
+- Root `rama-engine/`, `rama-data/`, `infrastructure/`, `scripts/`, and `tests/` are shared runtime, data, desktop/infrastructure, utility, and cross-package areas. `archive/rama-intelligence/` retains RAG clients and sidecars outside the active web product. Changes there should name the active consumer and include a focused validation path.
+- `archive/legacy-rama/` and explicitly named legacy applications are reference-only. Do not add new active product behavior there unless a task explicitly targets a legacy app.
 - Artifact rendering and provider integrations currently live in `rama-platform`; the root `rama-artifacts/` and `rama-integrations/` directories are future extraction boundaries, not active packages. Avoid duplicate implementations until an extraction is planned and validated.
 - Runtime configuration and local data are rooted in `config/`, `data/`, and ignored model/runtime directories. Never add credentials, downloaded model weights, private corpora, runtime databases, or generated state to source control.
 

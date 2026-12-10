@@ -1,0 +1,51 @@
+{
+  "workflow": "authenticated CSV attachment and grounded extraction",
+  "fixture": "tests/fixtures/multimodal/rows.csv",
+  "expected": "Ada, 98, note comma/quotes preserved; Grace, 91, multiline note preserved.",
+  "api": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/chat/stream"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/account/preferences"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/knowledge/collections"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/models/options"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/v5/artifacts"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/knowledge/collections"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/models/options"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/v5/artifacts"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    }
+  ],
+  "errors": [
+    "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+  ],
+  "text": "Skip to main content\nRama by Ran.\nNew chat\nHome\nWORK\nChats\nProjects\nShelf\nArtifacts\nKNOWLEDGE\nRama library\nSearch\nAUTOMATION\nResearch\nMissions\nStudio\nSYSTEM\nEvaluation\nModels\nOperations\nEngineering\nCompute\nConversations\n355\nSettings\nN\nNorthiam\nnorthiamran@gmail.com\nChats\nRead the attached CSV exactly. Report every name, score, and note verbatim, preserving the quoted comma, quotes, and multiline cell. Do not infer anything. [Attached context: rows.csv]\n1\n2 messages  Private to this workspaceStarted 10 Dec, 13:21 · Active 10 Dec, 13:22\nCanvas\nFind\nTODAY\nRead the attached CSV exactly. Report every name, score, and note verbatim, preserving the quoted comma, quotes, and multiline cell. Do not infer anything.\n\n[Attached context: rows.csv]\nCopy\nEdit\n13:21\nActivity · Complete\n3 steps\n\nHere is the verbatim quote from the attached CSV:\n\n\"great\"\n\nNote: The quote is quoted as a single line in a multi-cell row, and the full CSV content is included for reference.\n\nLibrary grounding unavailableNo Library sources matched this question; the response may use the model’s general knowledge.\nContext & process\nScope: all · 0 history turns · 1 attachment\nCopy\nRegenerate\nRead aloud\nFeedback\n13:22\nREAD THE ATTACHED CSV EXACTLY. REPORT EVERY NAME, SCORE, AND NOTE VERBATIM, PRESERVING THE QUOTED COMMA, QUOTES, AND MULTILINE CELL. DO NOT INFER ANYTHING. [ATTACHED CONTEXT: ROWS.CSV]\nAll sources\nRama · Default\nResponse complete. 32 words. Press Alt plus Up Arrow to read it."
+}

@@ -19,7 +19,7 @@ Python distribution (`rama-platform`, versioned in this directory's
 | `tests/` | Platform tests | Tests only |
 | `legacy-fixes/` | Historical patch set for an older `webapp/` tree | Reference only; not applied to the canonical frontend |
 
-`legacy-rama/_old_web_app_v4/` contains the retained V4 design. It
+`../archive/legacy-rama/_old_web_app_v4/` contains the retained V4 design. It
 is not the primary UI; Rama Launchpad exposes it under **Old Frontends** as an
 open-only link at `http://127.0.0.1:8798/` when the backend is configured to
 serve that build. `docs/v4/` is a historical design/evidence archive, while

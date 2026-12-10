@@ -78,10 +78,10 @@ libraries/
 data/assets/
 data/v5_events/
 data/rag_master/
-rama-intelligence/rag-master-5/bin/
-rama-intelligence/rag-master-5/qdrant_run/
-rama-intelligence/rag-master-5/logs/
-rama-intelligence/rms/sidecars/qdrant_run/
+archive/rama-intelligence/rag-master-5/bin/
+archive/rama-intelligence/rag-master-5/qdrant_run/
+archive/rama-intelligence/rag-master-5/logs/
+archive/rama-intelligence/rms/sidecars/qdrant_run/
 
 # Additional local model, migration backup, and environment files
 venv/
@@ -91,4 +91,4 @@ venv/
 .env.*
 !.env.example
 !.env.sample
-rama-intelligence/rms/sidecars/bin/qdrant
+archive/rama-intelligence/rms/sidecars/bin/qdrant

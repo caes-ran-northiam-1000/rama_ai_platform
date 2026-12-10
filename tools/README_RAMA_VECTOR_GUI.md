@@ -5,7 +5,7 @@ Standalone PySide6 desktop GUI for managing Rama's file-backed vector stores.
 ## Run
 
 ```bash
-python3 vector-me
+python3 archive/vector-me
 ```
 
 From Launchpad, open **Vector Store Manager** in the Tools section. The source is

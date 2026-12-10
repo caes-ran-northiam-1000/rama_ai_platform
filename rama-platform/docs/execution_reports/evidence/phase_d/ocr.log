@@ -1,0 +1,17 @@
+{
+  "workflow": "authenticated oversized-for-vision image local OCR fallback and export",
+  "fixture": "ocr-fallback.png",
+  "expected": "RAMA OCR TEST 2042",
+  "initialState": "ocr-fallback.png\nImage exceeds the 4 MiB vision limit. Use local OCR or resize the image.\nExtract text (local OCR)",
+  "resultState": "ocr-fallback.png\nextracted via local OCR (tesseract); not persisted\nSave extraction",
+  "exported": "--- ocr-fallback.png (extracted via local OCR; not persisted) ---\nRAMA OCR TEST 2042",
+  "api": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/media/ocr"
+    }
+  ],
+  "errors": [
+    "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+  ]
+}

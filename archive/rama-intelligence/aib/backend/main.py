@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 AIB_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = AIB_ROOT.parents[1]
+REPO_ROOT = AIB_ROOT.parents[2]
 PLATFORM_BACKEND = REPO_ROOT / "rama-platform" / "backend"
 sys.path.insert(0, str(PLATFORM_BACKEND))
 

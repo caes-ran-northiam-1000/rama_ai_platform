@@ -18,7 +18,7 @@ Install Rama Platform dependencies in the Python environment used to run Rama,
 then build the AIB frontend:
 
 ```bash
-cd rama-intelligence/aib/frontend
+cd archive/rama-intelligence/aib/frontend
 npm install
 npm run build
 ```
@@ -26,7 +26,7 @@ npm run build
 Start the platform with AIB as its served frontend (from the repository root):
 
 ```bash
-PYTHONPATH=rama-platform/backend python -m uvicorn backend.main:app --app-dir rama-intelligence/aib --host 127.0.0.1 --port 8799
+PYTHONPATH=rama-platform/backend python -m uvicorn backend.main:app --app-dir archive/rama-intelligence/aib --host 127.0.0.1 --port 8799
 ```
 
 Open `http://127.0.0.1:8799` and sign in using a Rama administrator account.

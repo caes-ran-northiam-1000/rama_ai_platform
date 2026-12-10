@@ -10,7 +10,7 @@ The retained V4 design is a legacy frontend, available separately at
 `http://127.0.0.1:8798/` when the local backend is configured to serve it. It
 is listed under **Old Frontends** in Rama Launchpad as an open-only link; it
 does not start or restart the backend. See
-[`legacy-rama/_old_web_app_v4/`](../../legacy-rama/_old_web_app_v4/README.md). The V5 UI runs at
+[`archive/legacy-rama/_old_web_app_v4/`](../../archive/legacy-rama/_old_web_app_v4/README.md). The V5 UI runs at
 `http://localhost:5173/` and is the primary product. Its Vite development
 server forwards `/api` requests to the V5 backend at
 `http://127.0.0.1:8798` using `VITE_API_PROXY_TARGET`. In the local Launchpad

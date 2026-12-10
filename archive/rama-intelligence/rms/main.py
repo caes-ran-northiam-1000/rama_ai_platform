@@ -6016,8 +6016,8 @@ class AppContext(QObject):
 
 # ───────────────────────────── Systems ─────────────────────────────
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SIDECAR_DIR = REPO_ROOT / "rama-intelligence" / "rms" / "sidecars"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SIDECAR_DIR = REPO_ROOT / "archive" / "rama-intelligence" / "rms" / "sidecars"
 
 
 def _pid_alive(pid: int) -> bool:

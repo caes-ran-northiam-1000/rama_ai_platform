@@ -1,0 +1,24 @@
+{
+  "workflow": "authenticated audio attachment and local transcription",
+  "fixture": "speech-grounded.wav",
+  "expected": "Hello Rama. 1, 2, 3. The sky is blue.",
+  "attachmentState": "NGINEERING\nIn Biomedical Engineering, which interacting processes govern implant mechanics, and which process is likely to be rate-limiting?\nCLINICAL TRIALS METHODOLOGY\nWhich historical turning points most changed professional understanding of data monitoring committees in Clinical Trials Methodology?\nNEW CHAT\nspeech-grounded.wav\ntranscribed locally via whisper.cpp; not persisted\nSave extraction\nRemove all\nAll sources\nRama · Default\nResponse complete. 1 words. Press Alt plus Up Arrow to read it.",
+  "transcript": "--- speech-grounded.wav (transcribed locally via whisper.cpp; not persisted) ---\nHello Rama. 1, 2, 3. The sky is blue.",
+  "api": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/media/transcribe"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    }
+  ],
+  "errors": [
+    "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+  ]
+}

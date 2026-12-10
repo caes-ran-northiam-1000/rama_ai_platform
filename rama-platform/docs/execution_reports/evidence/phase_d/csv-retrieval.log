@@ -1,0 +1,31 @@
+{
+  "workflow": "authenticated source retrieval over indexed CSV",
+  "source": "rows.csv in Phase D grounded fixtures collection",
+  "expected": "Ada 98; Grace 91",
+  "api": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/conversations/pending:9dfca007:New%20chat"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/chat/stream"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/v5/artifacts"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5174/api/sydney/notifications?limit=50"
+    }
+  ],
+  "text": "Skip to main content\nRama by Ran.\nNew chat\nHome\nWORK\nChats\nProjects\nShelf\nArtifacts\nKNOWLEDGE\nRama library\nSearch\nAUTOMATION\nResearch\nMissions\nStudio\nSYSTEM\nEvaluation\nModels\nOperations\nEngineering\nCompute\nConversations\n357\nSettings\nN\nNorthiam\nnorthiamran@gmail.com\nChats\nUntitled conversation\n3\n2 messages  Private to this workspaceStarted 10 Dec, 13:27 · Active 10 Dec, 13:27\nCanvas\nFind\nTODAY\nFrom rows.csv, list each name with its exact score. Use only the source and answer with two name-score pairs.\nCopy\nEdit\n13:27\nActivity · Complete\n3 steps\nFAILED\njson\nCopy\n1\n2\n3\n4\n5\n{\n  \"artifact\": \"T\",\n  \"fence\": \"T\"\n}\n\nLibrary grounding unavailableNo Library sources matched this question; the response may use the model’s general knowledge.\nContext & process\nScope: all · 0 history turns\nCopy\nRegenerate\nRead aloud\nFeedback\n13:27\nUNTITLED CONVERSATION\nAll sources\nRama · Default\nResponse complete. 8 words. Press Alt plus Up Arrow to read it.",
+  "errors": [
+    "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+  ]
+}

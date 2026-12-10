@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-RAG88_MAIN = Path(__file__).resolve().parents[2] / "rama-intelligence" / "rag_88" / "main.py"
+RAG88_MAIN = Path(__file__).resolve().parents[2] / "archive" / "rama-intelligence" / "rag_88" / "main.py"
 
 _PARAM = re.compile(r"\{[^}/]+\}")
 _LITERAL = re.compile(r"""[furb]*["'](/api/[^"'\s]+)["']""")
