@@ -1886,14 +1886,14 @@ async def media_video_frames(request: Request,
     upload = form.get("file")
     if upload is None or not hasattr(upload, "read"):
         raise HTTPException(422, "Multipart field 'file' is required.")
-    data = await upload.read(26 * 1024 * 1024 + 1)
-    filename = getattr(upload, "filename", "") or "video.mp4"
-    if len(data) > 25 * 1024 * 1024:
-        return {"status": "error", "error": "File exceeds 25 MB limit."}
     try:
         frame_count = max(1, min(int(form.get("frame_count", 4)), 4))
     except (TypeError, ValueError):
         raise HTTPException(422, "Frame count must be an integer from 1 to 4.") from None
+    data = await upload.read(26 * 1024 * 1024 + 1)
+    filename = getattr(upload, "filename", "") or "video.mp4"
+    if len(data) > 25 * 1024 * 1024:
+        return {"status": "error", "error": "File exceeds 25 MB limit."}
     result = extract_video_frames(data, filename, frame_count)
     if result.get("status") != "ok":
         return result

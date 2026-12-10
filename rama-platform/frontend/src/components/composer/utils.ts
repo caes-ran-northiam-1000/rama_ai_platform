@@ -64,6 +64,35 @@ export function isVideoFile(file: File): boolean {
     /\.(mp4|mov|m4v|mkv|avi|webm)$/i.test(file.name)
 }
 
+/** Turn local media failures into a concrete next step for the user. */
+export function mediaRecoveryHint(message: string, modality: 'audio' | 'video'): string {
+  const error = message.toLowerCase()
+  if (/25\s*mb|25\s*mi?b|upload limit/.test(error)) {
+    return `This ${modality} is over Rama's 25 MB limit. Trim or compress it, then attach it again.`
+  }
+  if (/duration exceeds 10 minutes/.test(error)) {
+    return `This ${modality} is longer than 10 minutes. Split it into shorter clips, then retry.`
+  }
+  if (/unsupported (audio|video) type/.test(error)) {
+    return modality === 'audio'
+      ? 'This audio format is not supported locally. Convert it to WAV, MP3, M4A, AAC, OGG, OPUS, or FLAC, then retry.'
+      : 'This video format is not supported locally. Convert it to MP4, MOV, M4V, MKV, AVI, or WebM, then retry.'
+  }
+  if (/no local stt|stt requires|whisper\.cpp and ffmpeg|whisper\.cpp, ffmpeg/.test(error)) {
+    return 'Local transcription needs whisper.cpp, ffmpeg, ffprobe, and a configured Whisper model. Set those up on the Rama server, or try again when speech resources are ready.'
+  }
+  if (/no whisper\.cpp model/.test(error)) {
+    return 'No local Whisper model is configured. Set RAMA_WHISPER_MODEL on the server, or try again after a model is installed.'
+  }
+  if (/video decoding requires ffmpeg/.test(error)) {
+    return 'Local video analysis needs ffmpeg and ffprobe on the Rama server. Install them, or convert the clip to a supported video format and retry.'
+  }
+  if (/duration metadata|metadata could not be read/.test(error)) {
+    return `Rama could not read this ${modality}'s duration. Re-export it as a standard ${modality === 'audio' ? 'WAV or MP3' : 'MP4 or MOV'} file, then retry.`
+  }
+  return message || `Rama could not process this ${modality}. Check the file and try again.`
+}
+
 /**
  * Format a file size in bytes to a human-readable string.
  */

@@ -44,6 +44,7 @@ import {
   isTextFile,
   isAudioFile,
   isVideoFile,
+  mediaRecoveryHint,
   formatFileSize,
   estimateTokens,
   buildAttachmentContext,
@@ -250,7 +251,10 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           }>; audio_transcript?: string; audio_note?: string; error?: string
         }
         if (res?.status !== 'ok' || !res.frames?.length) {
-          a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'Video analysis is unavailable.' })
+          a.updateAttachment(id, {
+            status: 'unsupported',
+            note: mediaRecoveryHint(res?.error ?? 'Video analysis is unavailable.', 'video'),
+          })
           return
         }
         const frameLabels: string[] = []
@@ -282,7 +286,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           text: `Video duration: ${Number(res.duration_s ?? 0).toFixed(2)} seconds. Sampled frames at ${frameLabels.join(', ')}.${audioText ? `\nAudio transcript: ${audioText}` : ''}`,
         })
       } catch {
-        a.updateAttachment(id, { status: 'failed', note: 'Video frame extraction request failed.' })
+        a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local video processor. Check the backend connection, then retry.' })
       }
     } else if (isAudio) {
       a.updateAttachment(id, { status: 'reading', note: 'Transcribing locally…' })
@@ -298,10 +302,13 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
             text: `--- ${safeName} (${label}) ---\n${res.text}`,
           })
         } else {
-          a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'Transcription unavailable.' })
+          a.updateAttachment(id, {
+            status: 'unsupported',
+            note: mediaRecoveryHint(res?.error ?? 'Transcription unavailable.', 'audio'),
+          })
         }
       } catch {
-        a.updateAttachment(id, { status: 'failed', note: 'Transcription request failed.' })
+        a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local transcription service. Check the backend connection, then retry.' })
       }
     } else if (isImage) {
       if (file.size > 4 * 1024 * 1024) {

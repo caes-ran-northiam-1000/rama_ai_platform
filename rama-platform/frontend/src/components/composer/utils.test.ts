@@ -6,6 +6,7 @@ import {
   isTextFile,
   isAudioFile,
   isVideoFile,
+  mediaRecoveryHint,
   formatFileSize,
   estimateTokens,
   estimateContextTokens,
@@ -133,6 +134,25 @@ describe('isAudioFile', () => {
   it('rejects non-audio files', () => {
     const file = new File(['text'], 'doc.txt', { type: 'text/plain' })
     expect(isAudioFile(file)).toBe(false)
+  })
+})
+
+describe('mediaRecoveryHint', () => {
+  it('suggests compressing an oversized upload', () => {
+    expect(mediaRecoveryHint('File exceeds 25 MB limit.', 'video'))
+      .toContain('Trim or compress it')
+  })
+
+  it('suggests splitting overlong recordings', () => {
+    expect(mediaRecoveryHint('Audio duration exceeds 10 minutes.', 'audio'))
+      .toContain('Split it into shorter clips')
+  })
+
+  it('suggests supported conversions and server setup', () => {
+    expect(mediaRecoveryHint('Unsupported video type: .flv', 'video'))
+      .toContain('Convert it to MP4, MOV')
+    expect(mediaRecoveryHint('No whisper.cpp model found', 'audio'))
+      .toContain('Set RAMA_WHISPER_MODEL')
   })
 })
 
