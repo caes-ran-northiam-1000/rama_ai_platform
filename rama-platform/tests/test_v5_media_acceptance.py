@@ -31,7 +31,8 @@ def test_local_whisper_transcribes_grounded_speech_fixture():
     assert result["text"] == expected
 
 
-def test_authenticated_video_route_returns_timestamped_keyframes(client):
+def test_authenticated_video_route_returns_timestamped_keyframes(
+        client):
     from rama_server.v5.media import _engine_status
     if not _engine_status()["video_frames"]:
         pytest.skip("ffmpeg or ffprobe is unavailable")
@@ -53,10 +54,36 @@ def test_authenticated_video_route_returns_timestamped_keyframes(client):
     times = [frame["timestamp_s"] for frame in frames]
     assert times == sorted(times) and all(0 < t < result["duration_s"] for t in times)
     import base64
+    images = []
     for frame in frames:
         encoded = base64.b64decode(frame["data"], validate=True)
         assert frame["mime_type"] == "image/jpeg"
         assert encoded.startswith(b"\xff\xd8")
+        images.append({key: frame[key] for key in ("name", "mime_type", "data")})
+
+    # Prove sampled frames continue through the normal local vision route.
+    class Vision:
+        calls = 0
+
+        async def health(self):
+            return {"ok": True}
+
+        async def analyze(self, image, mime_type, question):
+            assert image.startswith(b"\xff\xd8")
+            assert mime_type == "image/jpeg"
+            assert question == "Summarize this clip"
+            self.calls += 1
+            return f"Scene description {self.calls}."
+
+    vision = Vision()
+    client.app.state.vision = vision
+    client.app.state.settings.vision_helper_model_id = "smol-local-helper"
+    response = user.req("POST", "/api/chat/stream", json={
+        "question": "Summarize this clip", "save": False,
+        "image_attachments": images,
+    })
+    assert response.status_code == 200, response.text
+    assert vision.calls == len(images)
 
 
 def test_video_route_rejects_invalid_frame_count(client):
