@@ -19,7 +19,9 @@ Engines:
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -29,12 +31,15 @@ from typing import Any
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_AUDIO_SECONDS = 600
+MAX_VIDEO_SECONDS = 600
+VIDEO_FRAME_COUNT = 4
 TESSERACT_TIMEOUT = 60
 WHISPER_TIMEOUT = 300
 
 _EXT_OCR = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".gif"}
 _EXT_AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus",
               ".flac", ".webm", ".mp4", ".mov"}
+_EXT_VIDEO = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 
 
 def _sha256(data: bytes) -> str:
@@ -59,9 +64,12 @@ def _engine_status() -> dict[str, Any]:
     whisper = (_which("whisper-cli") or _which("whisper.cpp")
                or _which("whisper"))
     ffmpeg = _which("ffmpeg")
+    ffprobe = _which("ffprobe")
     tesseract = _which("tesseract")
     return {"ocr": bool(tesseract), "stt": bool(whisper and ffmpeg),
+            "video_frames": bool(ffmpeg and ffprobe),
             "whisper_cli": whisper, "ffmpeg": ffmpeg,
+            "ffprobe": ffprobe,
             "tesseract": tesseract}
 
 
@@ -69,9 +77,99 @@ def engines() -> dict[str, Any]:
     """Public capability probe for the UI (no secrets, just availability)."""
     st = _engine_status()
     return {"ocr_available": st["ocr"], "stt_available": st["stt"],
+            "video_frames_available": st["video_frames"],
             "location": "local", "engines": {
                 "ocr": "tesseract" if st["ocr"] else None,
-                "stt": "whisper.cpp" if st["stt"] else None}}
+                "stt": "whisper.cpp" if st["stt"] else None,
+                "video": "ffmpeg-keyframes" if st["video_frames"] else None}}
+
+
+def extract_video_frames(data: bytes, filename: str,
+                         frame_count: int = VIDEO_FRAME_COUNT
+                         ) -> dict[str, Any]:
+    """Sample timestamped video frames locally for the existing vision route.
+
+    The operation is bounded by upload size, duration, frame count, per-frame
+    size, and subprocess timeouts. Video/audio bytes are only held in a
+    temporary directory; returned frames are small JPEGs for chat's normal
+    native-image or local-helper routing.
+    """
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"status": "error", "error": "Video exceeds 25 MB limit."}
+    ext = Path(filename or "").suffix.lower() or ".mp4"
+    if ext not in _EXT_VIDEO:
+        return {"status": "error", "error": f"Unsupported video type: {ext}"}
+    st = _engine_status()
+    if not st["video_frames"]:
+        return {"status": "unavailable",
+                "error": "Local video decoding requires ffmpeg and ffprobe.",
+                "location": "local"}
+    frame_count = max(1, min(int(frame_count), VIDEO_FRAME_COUNT))
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / f"input{ext}"
+        src.write_bytes(data)
+        try:
+            probe = subprocess.run(
+                [st["ffprobe"], "-v", "error", "-show_entries",
+                 "format=duration:stream=codec_type,width,height", "-of", "json",
+                 str(src)], capture_output=True, timeout=15)
+            if probe.returncode != 0:
+                return {"status": "error", "error": "Video metadata could not be read."}
+            metadata = json.loads(probe.stdout.decode("utf-8", "replace"))
+            duration = float((metadata.get("format") or {}).get("duration") or 0)
+            streams = metadata.get("streams") or []
+            video_stream = next((s for s in streams
+                                 if s.get("codec_type") == "video"), None)
+            if video_stream is None or duration <= 0:
+                return {"status": "error", "error": "The file has no readable video stream."}
+            if duration > MAX_VIDEO_SECONDS:
+                return {"status": "error", "error": "Video duration exceeds 10 minutes."}
+            has_audio = any(s.get("codec_type") == "audio" for s in streams)
+            safe_name = Path((filename or "video.mp4").replace("\\", "/")).name[:180]
+            frames: list[dict[str, Any]] = []
+            # Probe from the beginning first: short clips and sparse keyframes
+            # can make evenly spaced seeks land between decodable frames.
+            probe_times = sorted({
+                duration * index / (frame_count * 2)
+                for index in range(1, frame_count * 2)
+            })
+            seen_timestamps: set[float] = set()
+            for index, timestamp in enumerate(probe_times):
+                output = Path(td) / f"frame-{index:02d}.jpg"
+                rendered = subprocess.run(
+                    [st["ffmpeg"], "-hide_banner", "-loglevel", "error",
+                     "-ss", f"{timestamp:.3f}", "-i", str(src),
+                     "-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1",
+                     "-vf", "scale=w='min(768,iw)':h=-2", "-q:v", "5",
+                     "-threads", "1", str(output)],
+                    capture_output=True, timeout=30)
+                if rendered.returncode != 0 or not output.is_file():
+                    continue
+                frame = output.read_bytes()
+                if not frame or len(frame) > 1_000_000:
+                    continue
+                timestamp_label = round(timestamp, 2)
+                if timestamp_label in seen_timestamps:
+                    continue
+                seen_timestamps.add(timestamp_label)
+                frames.append({
+                    "name": f"{safe_name} · frame {len(frames) + 1} · {timestamp_label:.2f}s",
+                    "timestamp_s": timestamp_label,
+                    "mime_type": "image/jpeg",
+                    "data": base64.b64encode(frame).decode("ascii"),
+                })
+                if len(frames) == frame_count:
+                    break
+            frames.sort(key=lambda frame: frame["timestamp_s"])
+            frames = frames[:frame_count]
+            if not frames:
+                return {"status": "error", "error": "No video frames could be extracted."}
+            return {"status": "ok", "filename": safe_name,
+                    "duration_s": round(duration, 2), "has_audio": has_audio,
+                    "frames": frames, "location": "local",
+                    "persisted": False}
+        except (subprocess.TimeoutExpired, ValueError, TypeError):
+            return {"status": "error", "error": "Video metadata or frame extraction failed."}
 
 
 def _whisper_model() -> str | None:

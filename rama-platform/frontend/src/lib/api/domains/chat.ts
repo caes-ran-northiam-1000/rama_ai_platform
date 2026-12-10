@@ -187,6 +187,15 @@ export const chatApi = {
     if (!res.ok) throw await parseError(res)
     return res.json()
   },
+  async mediaVideoFrames(file: File | Blob, filename = 'video.mp4'):
+      Promise<Record<string, unknown>> {
+    const fd = new FormData()
+    fd.append('file', file, filename)
+    const res = await timedFetch('/api/media/video-frames', { method: 'POST',
+      credentials: 'same-origin', headers: authHeaders(false), body: fd }, LONG_TIMEOUT_MS)
+    if (!res.ok) throw await parseError(res)
+    return res.json()
+  },
   async updateThread(threadId: string, patch: Partial<ChatThread>): Promise<ChatThread> {
     const body: Record<string, unknown> = {}
     if (patch.title !== undefined) body.title = patch.title

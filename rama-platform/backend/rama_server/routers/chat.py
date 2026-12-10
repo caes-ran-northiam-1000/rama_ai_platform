@@ -1866,6 +1866,39 @@ async def media_transcribe(request: Request, p: Principal = Depends(require_veri
     return transcribe_audio(data, getattr(upload, "filename", "") or "audio.wav")
 
 
+@router.post("/api/media/video-frames")
+async def media_video_frames(request: Request,
+                             p: Principal = Depends(require_verified)) -> dict:
+    """Return a few local keyframes and an optional local audio transcript.
+
+    The composer submits those frames through the same native-image/local
+    vision routing used by ordinary image attachments.
+    """
+    from ..v5.media import extract_video_frames, transcribe_audio
+    form = await request.form()
+    upload = form.get("file")
+    if upload is None or not hasattr(upload, "read"):
+        raise HTTPException(422, "Multipart field 'file' is required.")
+    data = await upload.read(26 * 1024 * 1024 + 1)
+    filename = getattr(upload, "filename", "") or "video.mp4"
+    if len(data) > 25 * 1024 * 1024:
+        return {"status": "error", "error": "File exceeds 25 MB limit."}
+    result = extract_video_frames(data, filename)
+    if result.get("status") != "ok":
+        return result
+    if result.get("has_audio"):
+        transcript = transcribe_audio(data, filename)
+        result["audio_status"] = transcript.get("status")
+        result["audio_transcript"] = transcript.get("text") \
+            if transcript.get("status") == "ok" else None
+        if transcript.get("status") != "ok":
+            result["audio_note"] = transcript.get("error") or \
+                "The audio track could not be transcribed locally."
+    else:
+        result["audio_status"] = "not_present"
+    return result
+
+
 _IMG_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
 
 

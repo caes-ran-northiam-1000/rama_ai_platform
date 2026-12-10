@@ -53,8 +53,15 @@ export function isTextFile(file: File): boolean {
  * Check if a file is an audio file (by MIME type or extension).
  */
 export function isAudioFile(file: File): boolean {
-  const audioExts = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm|mp4|mov)$/i
+  if (file.type.startsWith('video/')) return false
+  const audioExts = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm)$/i
   return file.type.startsWith('audio/') || audioExts.test(file.name)
+}
+
+/** Check if a file contains video frames that can be sampled locally. */
+export function isVideoFile(file: File): boolean {
+  return file.type.startsWith('video/') ||
+    /\.(mp4|mov|m4v|mkv|avi)$/i.test(file.name)
 }
 
 /**

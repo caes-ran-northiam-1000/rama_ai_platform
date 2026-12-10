@@ -43,6 +43,7 @@ import {
   validateSafeUrl,
   isTextFile,
   isAudioFile,
+  isVideoFile,
   formatFileSize,
   estimateTokens,
   buildAttachmentContext,
@@ -215,7 +216,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const processFile = useCallback(async (file: File, id: string) => {
     const safeName = sanitizeFileName(file.name)
     const isImage = file.type.startsWith('image/')
-    const isAudio = isAudioFile(file)
+    const isVideo = isVideoFile(file)
+    const isAudio = !isVideo && isAudioFile(file)
     const base: Attachment = {
       id,
       name: safeName,
@@ -229,7 +231,50 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
 
     const textFile = isTextFile(file)
 
-    if (isAudio) {
+    if (isVideo) {
+      a.updateAttachment(id, { status: 'reading', note: 'Sampling video frames locally…' })
+      try {
+        const res = await api.chat.mediaVideoFrames(file, safeName) as {
+          status?: string; duration_s?: number; frames?: Array<{
+            name?: string; timestamp_s?: number; mime_type?: string; data?: string
+          }>; audio_transcript?: string; audio_note?: string; error?: string
+        }
+        if (res?.status !== 'ok' || !res.frames?.length) {
+          a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'Video analysis is unavailable.' })
+          return
+        }
+        const frameLabels: string[] = []
+        for (const [index, frame] of res.frames.entries()) {
+          if (!frame.data) continue
+          const binary = atob(frame.data)
+          const bytes = Uint8Array.from(binary, character => character.charCodeAt(0))
+          const mimeType = frame.mime_type || 'image/jpeg'
+          const frameFile = new File([bytes], `frame-${index + 1}.jpg`, { type: mimeType })
+          const frameId = crypto.randomUUID()
+          const timestamp = Number(frame.timestamp_s ?? 0)
+          const label = `${timestamp.toFixed(2)}s`
+          fileRefs.current.set(frameId, frameFile)
+          a.addAttachment({
+            id: frameId, name: `${safeName} · ${label}`, kind: 'image',
+            size: formatFileSize(frameFile.size), url: URL.createObjectURL(frameFile),
+            status: 'ready', note: `Sampled locally at ${label}.`,
+            text: `Frame at ${label} from ${safeName}.`,
+          })
+          frameLabels.push(label)
+        }
+        const audioText = res.audio_transcript?.trim()
+        const audioNote = audioText
+          ? ` Audio transcribed locally: ${audioText}`
+          : res.audio_note ? ` ${res.audio_note}` : ''
+        a.updateAttachment(id, {
+          status: 'ready',
+          note: `Sampled ${frameLabels.length} keyframes locally; not persisted.${audioNote}`,
+          text: `Video duration: ${Number(res.duration_s ?? 0).toFixed(2)} seconds. Sampled frames at ${frameLabels.join(', ')}.${audioText ? `\nAudio transcript: ${audioText}` : ''}`,
+        })
+      } catch {
+        a.updateAttachment(id, { status: 'failed', note: 'Video frame extraction request failed.' })
+      }
+    } else if (isAudio) {
       a.updateAttachment(id, { status: 'reading', note: 'Transcribing locally…' })
       try {
         const res = await api.chat.mediaTranscribe(file, safeName) as {

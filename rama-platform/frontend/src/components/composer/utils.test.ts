@@ -5,6 +5,7 @@ import {
   validateSafeUrl,
   isTextFile,
   isAudioFile,
+  isVideoFile,
   formatFileSize,
   estimateTokens,
   estimateContextTokens,
@@ -106,9 +107,21 @@ describe('isAudioFile', () => {
     expect(isAudioFile(file)).toBe(true)
   })
 
-  it('detects video extensions as audio', () => {
+  it('keeps video files out of the audio transcription path', () => {
     const file = new File(['video'], 'clip.mp4', { type: 'video/mp4' })
-    expect(isAudioFile(file)).toBe(true)
+    expect(isAudioFile(file)).toBe(false)
+    expect(isVideoFile(file)).toBe(true)
+  })
+
+  it('detects video by extension when browser MIME is missing', () => {
+    const file = new File(['video'], 'clip.mov', { type: 'application/octet-stream' })
+    expect(isVideoFile(file)).toBe(true)
+  })
+
+  it('detects video MIME for WebM', () => {
+    const file = new File(['video'], 'clip.webm', { type: 'video/webm' })
+    expect(isVideoFile(file)).toBe(true)
+    expect(isAudioFile(file)).toBe(false)
   })
 
   it('rejects non-audio files', () => {

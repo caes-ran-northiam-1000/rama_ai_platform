@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from rama_server.v5.media import _engine_status, _whisper_model, transcribe_audio
+from rama_server.v5.media import (_engine_status, _whisper_model,
+                                  transcribe_audio)
+from conftest import register
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "multimodal"
@@ -27,3 +29,30 @@ def test_local_whisper_transcribes_grounded_speech_fixture():
     assert result["location"] == "local"
     assert result["persisted"] is False
     assert result["text"] == expected
+
+
+def test_authenticated_video_route_returns_timestamped_keyframes(client):
+    from rama_server.v5.media import _engine_status
+    if not _engine_status()["video_frames"]:
+        pytest.skip("ffmpeg or ffprobe is unavailable")
+
+    user = register(client, "videoacceptance")
+    video = FIXTURES / "clip.mp4"
+    response = user.req(
+        "POST", "/api/media/video-frames",
+        files={"file": (video.name, video.read_bytes(), "video/mp4")})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["status"] == "ok", result
+    assert result["location"] == "local"
+    assert result["persisted"] is False
+    assert result["has_audio"] is False
+    frames = result["frames"]
+    assert len(frames) == 4
+    times = [frame["timestamp_s"] for frame in frames]
+    assert times == sorted(times) and all(0 < t < result["duration_s"] for t in times)
+    import base64
+    for frame in frames:
+        encoded = base64.b64decode(frame["data"], validate=True)
+        assert frame["mime_type"] == "image/jpeg"
+        assert encoded.startswith(b"\xff\xd8")
