@@ -62,6 +62,23 @@ class InterruptedStreamAdapter(FakeAdapter):
         raise ProviderUnavailable("primary failed after output")
 
 
+class SlowBufferedAdapter(FakeAdapter):
+    def __init__(self, name, *, slow_chat=False, slow_embed=False):
+        super().__init__(name)
+        self.slow_chat = slow_chat
+        self.slow_embed = slow_embed
+
+    async def complete(self, messages, params=None):
+        if self.slow_chat:
+            await asyncio.sleep(0.05)
+        return await super().complete(messages, params)
+
+    async def embed(self, texts):
+        if self.slow_embed:
+            await asyncio.sleep(0.05)
+        return await super().embed(texts)
+
+
 def _gw(**meta_over):
     adapters = {"local-a": FakeAdapter("local-a"),
                 "remote-b": FakeAdapter("remote-b")}
@@ -89,6 +106,40 @@ async def _test_embed_reaches_adapter():
     r = await gw.invoke(GatewayRequest(ProviderCapability.EMBED,
                                        texts=["a", "b"]))
     assert r.embeddings == [[0.1], [0.1]]
+
+
+def test_buffered_chat_timeout_advances_to_permitted_fallback():
+    return asyncio.run(_test_buffered_timeout_advances_to_fallback(
+        ProviderCapability.CHAT))
+
+
+def test_buffered_embed_timeout_advances_to_permitted_fallback():
+    return asyncio.run(_test_buffered_timeout_advances_to_fallback(
+        ProviderCapability.EMBED))
+
+
+async def _test_buffered_timeout_advances_to_fallback(capability):
+    adapters = {
+        "local-a": SlowBufferedAdapter("local-a", slow_chat=capability is ProviderCapability.CHAT,
+                                      slow_embed=capability is ProviderCapability.EMBED),
+        "remote-b": FakeAdapter("remote-b"),
+    }
+    gw = ProviderGateway(adapters, provider_meta={
+        "local-a": {"class": "local"}, "remote-b": {"class": "remote"},
+    })
+    request = GatewayRequest(
+        capability,
+        messages=[{"role": "user", "content": "hello"}],
+        texts=["hello"],
+        policy=_pol(allowed_providers=["local-a", "remote-b"],
+                    fallback_chain=["remote-b"]),
+        timeout_s=0.005,
+    )
+    result = await gw.invoke(request)
+    assert result.provider == "remote-b"
+    assert result.fell_back is True
+    assert adapters["local-a"].calls == []
+    assert len(adapters["remote-b"].calls) == 1
 
 
 def test_local_only_selects_local():

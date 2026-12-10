@@ -148,6 +148,8 @@ class ProviderGateway:
 
     async def invoke(self, req: GatewayRequest,
                      cancel: Any = None) -> GatewayResult:
+        import asyncio
+
         if req.capability not in SUPPORTED:
             raise UnsupportedCapability(req.capability.value)
         pol = req.policy or self.default_policy
@@ -160,17 +162,36 @@ class ProviderGateway:
             adapter = self.adapters[name]
             t0 = time.time()
             try:
+                # Bound buffered calls too: otherwise a stuck completion or
+                # embedder can occupy a worker forever and never reach a
+                # permitted fallback. wait_for cancels the in-flight call.
+                timeout = self._timeout if req.timeout_s is None else req.timeout_s
+                if timeout <= 0:
+                    raise GatewayError("request timeout must be positive",
+                                       category="invalid_request")
                 if req.capability is ProviderCapability.CHAT:
-                    text = await self._chat(adapter, req, cancel)
+                    text = await asyncio.wait_for(
+                        self._chat(adapter, req, cancel), timeout=timeout)
+                    if cancel is not None and getattr(cancel, "is_set", lambda: False)():
+                        raise GatewayError("cancelled", category="cancelled")
                     return GatewayResult(req.capability, name, req.trace_id,
                                          text=text,
                                          elapsed_ms=(time.time()-t0)*1000,
                                          fell_back=i > 0)
-                emb = await self._embed(adapter, req)
+                emb = await asyncio.wait_for(self._embed(adapter, req),
+                                             timeout=timeout)
+                if cancel is not None and getattr(cancel, "is_set", lambda: False)():
+                    raise GatewayError("cancelled", category="cancelled")
                 return GatewayResult(req.capability, name, req.trace_id,
                                      embeddings=emb,
                                      elapsed_ms=(time.time()-t0)*1000,
                                      fell_back=i > 0)
+            except TimeoutError:
+                last_err = GatewayError("provider request timed out",
+                                        category="timeout")
+                if cancel is not None and getattr(cancel, "is_set", lambda: False)():
+                    raise GatewayError("cancelled", category="cancelled") from None
+                continue
             except GatewayError as exc:
                 if not _retryable_provider_failure(exc):
                     # Policy and contract errors are terminal. Keep their
