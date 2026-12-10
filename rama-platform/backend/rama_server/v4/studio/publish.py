@@ -27,7 +27,8 @@ Without it an ``org_id`` is rejected outright.
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ..missions._common import ForbiddenError, Principal
 from . import _common as st
@@ -36,7 +37,7 @@ from . import _common as st
 class PublishService:
     """CRUD + versioning over ``v4_publications`` / ``v4_publication_versions``."""
 
-    def __init__(self, db: "sqlite3.Connection | str") -> None:
+    def __init__(self, db: sqlite3.Connection | str) -> None:
         self._owns_conn = not isinstance(db, sqlite3.Connection)
         self.conn = st.connect(db)
 
@@ -44,7 +45,7 @@ class PublishService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "PublishService":
+    def __enter__(self) -> PublishService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -55,14 +56,14 @@ class PublishService:
     def publish(
         self,
         principal: Principal,
-        report: "Mapping[str, Any] | None" = None,
+        report: Mapping[str, Any] | None = None,
         *,
         report_id: str | None = None,
         visibility: str = "private",
         changelog: str | None = None,
         org_id: str | None = None,
         title: str | None = None,
-        org_check: "Callable[[str], bool] | None" = None,
+        org_check: Callable[[str], bool] | None = None,
     ) -> dict[str, Any]:
         """Publish (or republish) a report as a new version of its permalink.
 

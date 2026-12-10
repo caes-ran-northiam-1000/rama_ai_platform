@@ -25,7 +25,8 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .protocol import (MAX_BLOCKS, ContentBlock, ContentValidationError)
 
@@ -495,7 +496,7 @@ def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
             pdf.ln(1)
             continue
         if t == "heading":
-            lvl = int((data.get("level") or 1))
+            lvl = int(data.get("level") or 1)
             mc(7, text[:200] or " ", style="B",
                size=max(10, 16 - lvl))
             continue
@@ -617,7 +618,7 @@ def _export_rich(doc: Mapping[str, Any],
     raise ValueError(f"unsupported export format: {fmt}")
 
 
-def shared_document_service(app_state: Any) -> "ContentDocumentService":
+def shared_document_service(app_state: Any) -> ContentDocumentService:
     """Lazily build + cache the service on ``app_state`` (data_root)."""
     svc = getattr(app_state, "v5_content_document_service", None)
     if svc is not None:

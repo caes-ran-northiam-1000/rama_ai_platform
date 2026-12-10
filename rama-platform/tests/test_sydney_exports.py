@@ -5,7 +5,7 @@ TTL expiry transition (410-style), file+row cleanup, and audit events.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -119,7 +119,7 @@ def test_expiry_transition_and_410(env):
 def test_expiry_via_clock(env):
     """Artifact registered 'now' expires once the clock passes expires_at."""
     svc, _, exports_root, _ = env
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     clock_state = {"now": base}
     svc._clock = lambda: clock_state["now"]  # noqa: SLF001 - test hook
     path = _write_export(exports_root, "alice", "ttl.md")

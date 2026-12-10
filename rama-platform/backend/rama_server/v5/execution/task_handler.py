@@ -70,13 +70,14 @@ import logging
 import sqlite3
 import threading
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Iterable, Mapping, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable, Iterable, Mapping
 
 from ..agents.catalog import CatalogService
-from ..agents.context import AgentTaskContext, build_task_context
+from ..agents.context import build_task_context
 from ..agents.default_profiles import DEFAULT_PROFILES
 from ..agents.handoff import (
     AgentHandoff,
@@ -143,7 +144,7 @@ class HandoffStore(Protocol):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _handoff_to_dict(handoff: AgentHandoff) -> dict[str, Any]:

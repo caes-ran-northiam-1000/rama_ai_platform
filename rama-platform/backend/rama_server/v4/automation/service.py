@@ -20,7 +20,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -122,7 +122,7 @@ class WorkflowConflictError(WorkflowError):
 
 
 def _utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _new_id(prefix: str) -> str:
@@ -159,7 +159,7 @@ def _row_to_dict(row: sqlite3.Row, json_fields: tuple[str, ...] = ()) -> dict[st
 class WorkflowService:
     """CRUD + run-history store. Accepts a sqlite path or live connection."""
 
-    def __init__(self, db: "str | Path | sqlite3.Connection"):
+    def __init__(self, db: str | Path | sqlite3.Connection):
         self._owns_conn = not isinstance(db, sqlite3.Connection)
         if isinstance(db, sqlite3.Connection):
             self.conn = db
@@ -182,7 +182,7 @@ class WorkflowService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "WorkflowService":
+    def __enter__(self) -> WorkflowService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -213,7 +213,7 @@ class WorkflowService:
         data["enabled"] = bool(data.get("enabled"))
         return data
 
-    def create(self, definition: "WorkflowDefinition | dict[str, Any]",
+    def create(self, definition: WorkflowDefinition | dict[str, Any],
                *, tenant_id: str = "default",
                created_by: str | None = None) -> dict[str, Any]:
         """Create a workflow. New workflows are always stored disabled-safe:
@@ -281,7 +281,7 @@ class WorkflowService:
         return [self._workflow_dict(r) for r in rows]
 
     def update(self, tenant_id: str, workflow_id: str,
-               definition: "WorkflowDefinition | dict[str, Any] | None" = None,
+               definition: WorkflowDefinition | dict[str, Any] | None = None,
                *, name: str | None = None,
                enabled: bool | None = None) -> dict[str, Any]:
         """Replace the stored definition (and/or name/enabled flag).
@@ -354,7 +354,7 @@ class WorkflowService:
     # ------------------------------------------------------------------
 
     def claim_schedule(self, workflow_id: str, *,
-                       next_run_at: "str | None") -> None:
+                       next_run_at: str | None) -> None:
         """Advance the schedule cursor BEFORE running (crash-safe)."""
         with self._lock:
             self.conn.execute(
@@ -479,7 +479,7 @@ class WorkflowService:
             if row is not None:
                 try:
                     start = datetime.fromisoformat(row["started_at"])
-                    duration_ms = (datetime.now(timezone.utc)
+                    duration_ms = (datetime.now(UTC)
                                    - start).total_seconds() * 1000.0
                 except (TypeError, ValueError):
                     duration_ms = None

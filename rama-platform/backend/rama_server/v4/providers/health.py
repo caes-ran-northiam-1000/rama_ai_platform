@@ -44,7 +44,8 @@ import urllib.error
 import urllib.request
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlparse
 
 from .base import (ProviderError, ProviderErrorKind, ProviderHTTPError,

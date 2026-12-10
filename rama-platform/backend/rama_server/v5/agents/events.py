@@ -24,8 +24,9 @@ raise ``ValueError`` — projection never silently drops identity.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 
 from ..contracts import DomainEvent, ResourceScope
 
@@ -44,7 +45,7 @@ _SCOPE_KEYS = ("scope",)
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _first(payload: Mapping[str, Any], keys: tuple[str, ...]) -> Any:

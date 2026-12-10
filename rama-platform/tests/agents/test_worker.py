@@ -119,7 +119,7 @@ def make_catalog() -> CatalogService:
     return catalog
 
 
-def ctx(**kw) -> "object":
+def ctx(**kw) -> object:
     base = dict(task_id="task-1", objective="research X")
     base.update(kw)
     return build_task_context(**base)

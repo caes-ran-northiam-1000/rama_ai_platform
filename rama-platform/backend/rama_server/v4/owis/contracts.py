@@ -10,9 +10,9 @@ this module stays importable standalone.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -173,7 +173,7 @@ __all__ = [
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def enums_from_canonical() -> bool:
@@ -191,20 +191,20 @@ class RamaWebSource(_Model):
     id: str
     workspace_id: str
     canonical_url: str
-    original_url: Optional[str] = None
-    title: Optional[str] = None
-    publisher: Optional[str] = None
-    author: Optional[str] = None
+    original_url: str | None = None
+    title: str | None = None
+    publisher: str | None = None
+    author: str | None = None
     source_type: SourceType = SourceType.OTHER
-    language: Optional[str] = None
-    published_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    captured_at: Optional[datetime] = None
+    language: str | None = None
+    published_at: datetime | None = None
+    updated_at: datetime | None = None
+    captured_at: datetime | None = None
     retrieved_at: datetime
-    content_hash: Optional[str] = None
+    content_hash: str | None = None
     fetch_status: FetchStatus = FetchStatus.METADATA_ONLY
-    rights_metadata: Optional[dict[str, Any]] = None
-    lineage_group_id: Optional[str] = None
+    rights_metadata: dict[str, Any] | None = None
+    lineage_group_id: str | None = None
     provenance: dict[str, Any] = Field(default_factory=dict)
     lifecycle: SourceLifecycle = SourceLifecycle.ACTIVE
 
@@ -214,17 +214,17 @@ class RamaWebSource(_Model):
 # ---------------------------------------------------------------------------
 class SearchResult(_Model):
     provider: str
-    provider_result_id: Optional[str] = None
+    provider_result_id: str | None = None
     title: str
     url: str
-    snippet: Optional[str] = None
-    published_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    snippet: str | None = None
+    published_at: datetime | None = None
+    updated_at: datetime | None = None
     retrieved_at: datetime
-    language: Optional[str] = None
+    language: str | None = None
     content_status: SearchContentStatus = SearchContentStatus.SNIPPET_ONLY
     relevance_reasons: list[str] = Field(default_factory=list)
-    source_id: Optional[str] = None
+    source_id: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -234,12 +234,12 @@ class CitationClaimLink(_Model):
     id: str
     claim_id: str
     source_id: str
-    span_start: Optional[int] = Field(default=None, ge=0)
-    span_end: Optional[int] = Field(default=None, ge=0)
-    quoted_text_hash: Optional[str] = None
+    span_start: int | None = Field(default=None, ge=0)
+    span_end: int | None = Field(default=None, ge=0)
+    quoted_text_hash: str | None = None
     support_type: ClaimSupportType = ClaimSupportType.CONTEXTUAL
     validation_status: ClaimValidationStatus = ClaimValidationStatus.UNVALIDATED
-    validator_version: Optional[str] = None
+    validator_version: str | None = None
     created_at: datetime
 
 
@@ -254,19 +254,19 @@ class SearchRequest(_Model):
     actor_id: str
     # Tenant scope for approval/policy binding. Server-derived at the HTTP
     # boundary (never taken from client filters).
-    tenant_id: Optional[str] = None
-    intent: Optional[SearchIntent] = None
+    tenant_id: str | None = None
+    intent: SearchIntent | None = None
     mode: Literal["quick", "deep", "exact", "historical"] = "quick"
     limit: int = Field(default=10, ge=1, le=50)
-    language: Optional[str] = None
-    region: Optional[str] = None
+    language: str | None = None
+    region: str | None = None
     domains: list[str] = Field(default_factory=list)
     excluded_domains: list[str] = Field(default_factory=list)
-    published_after: Optional[datetime] = None
-    published_before: Optional[datetime] = None
+    published_after: datetime | None = None
+    published_before: datetime | None = None
     safe_search: Literal["off", "moderate", "strict"] = "moderate"
-    cursor: Optional[str] = None
-    mission_id: Optional[str] = None
+    cursor: str | None = None
+    mission_id: str | None = None
     # Remote-data approvals. These flags are SERVER-DERIVED ONLY: they record
     # an approval resolved through the server-side approval service (or an
     # internal policy decision) and must never be populated from client
@@ -279,7 +279,7 @@ class SearchRequest(_Model):
     # WebPolicy against the approval service — bindings (actor, workspace,
     # tenant, providers, payload hash, expiry, revocation, use count) are
     # all checked before it can flip the approval flags above.
-    remote_data_approval_id: Optional[str] = None
+    remote_data_approval_id: str | None = None
     # Set server-side when the DLP preflight redacted outbound query text;
     # the orchestrator then sends the redacted copy to providers.
     dlp_redacted: bool = False
@@ -287,14 +287,14 @@ class SearchRequest(_Model):
 
 class SearchHit(_Model):
     provider: str
-    provider_result_id: Optional[str] = None
+    provider_result_id: str | None = None
     title: str
     url: str
-    snippet: Optional[str] = None
-    published_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    snippet: str | None = None
+    published_at: datetime | None = None
+    updated_at: datetime | None = None
     retrieved_at: datetime
-    language: Optional[str] = None
+    language: str | None = None
     raw_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -303,11 +303,11 @@ class DataPoint(_Model):
     metric: str
     value: str
     unit: str
-    currency: Optional[str] = None
+    currency: str | None = None
     source: str
-    observed_at: Optional[datetime] = None
+    observed_at: datetime | None = None
     retrieved_at: datetime
-    methodology: Optional[str] = None
+    methodology: str | None = None
     stale: bool = False
 
 
@@ -317,12 +317,12 @@ class ProviderError(_Model):
     kind: ProviderErrorKind
     message: str = ""
     retryable: bool = False
-    provider: Optional[str] = None
-    status_code: Optional[int] = None
+    provider: str | None = None
+    status_code: int | None = None
     occurred_at: datetime = Field(default_factory=utcnow)
 
     @classmethod
-    def from_exception(cls, exc: BaseException, provider: str | None = None) -> "ProviderError":
+    def from_exception(cls, exc: BaseException, provider: str | None = None) -> ProviderError:
         text = f"{type(exc).__name__}: {exc}".lower()
         kind = ProviderErrorKind.PROVIDER_UNAVAILABLE
         retryable = True
@@ -358,25 +358,25 @@ class FetchTextSpan(_Model):
     start: int = Field(ge=0)
     end: int = Field(ge=0)
     text: str = ""
-    label: Optional[str] = None  # e.g. "heading", "paragraph", "table_row"
+    label: str | None = None  # e.g. "heading", "paragraph", "table_row"
 
 
 class FetchResult(_Model):
     """Controlled-gateway fetch outcome (never executable content)."""
 
     requested_url: str
-    final_url: Optional[str] = None
+    final_url: str | None = None
     redirect_chain: list[str] = Field(default_factory=list)
-    status_code: Optional[int] = None
-    mime_type: Optional[str] = None
-    byte_count: Optional[int] = None
+    status_code: int | None = None
+    mime_type: str | None = None
+    byte_count: int | None = None
     extraction_status: ExtractionStatus = ExtractionStatus.NOT_ATTEMPTED
-    content_hash: Optional[str] = None
-    title: Optional[str] = None
+    content_hash: str | None = None
+    title: str | None = None
     text_spans: list[FetchTextSpan] = Field(default_factory=list)
     retrieved_at: datetime = Field(default_factory=utcnow)
-    policy_decision_id: Optional[str] = None
-    error: Optional[ProviderError] = None
+    policy_decision_id: str | None = None
+    error: ProviderError | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -390,10 +390,10 @@ class QueryPlan(_Model):
     rewritten_queries: list[str] = Field(default_factory=list)
     domains: list[str] = Field(default_factory=list)
     excluded_domains: list[str] = Field(default_factory=list)
-    language: Optional[str] = None
-    region: Optional[str] = None
-    published_after: Optional[datetime] = None
-    published_before: Optional[datetime] = None
+    language: str | None = None
+    region: str | None = None
+    published_after: datetime | None = None
+    published_before: datetime | None = None
     source_types: list[SourceType] = Field(default_factory=list)
     desired_evidence: list[str] = Field(default_factory=list)
     provider_names: list[str] = Field(default_factory=list)
@@ -401,13 +401,13 @@ class QueryPlan(_Model):
     safe_search: str = "moderate"
     rationale: str = ""
     contains_private_excerpt: bool = False
-    data_classification: Optional[str] = None  # e.g. "restricted"
+    data_classification: str | None = None  # e.g. "restricted"
     # Explicit prior approvals; remote-data rules deny these categories by
     # default when the flags are absent. Server-derived only — see
     # SearchRequest for the client-facing approval channel.
     private_excerpt_approved: bool = False
     restricted_approved: bool = False
-    remote_data_approval_id: Optional[str] = None
+    remote_data_approval_id: str | None = None
     dlp_redacted: bool = False
 
 
@@ -429,7 +429,7 @@ class PolicyDecision(_Model):
     decided_at: datetime = Field(default_factory=utcnow)
     # Server-side remote-data approval that authorized a non-public
     # category, when one was consumed (SEC-002 audit linkage).
-    approval_id: Optional[str] = None
+    approval_id: str | None = None
 
     @property
     def allowed(self) -> bool:

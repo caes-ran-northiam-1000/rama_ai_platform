@@ -8,7 +8,6 @@ the monitor console routes. Not gated by ``sydney_orgs_v1``.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

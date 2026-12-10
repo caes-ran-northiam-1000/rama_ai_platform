@@ -21,7 +21,7 @@ def health(request: Request) -> dict:
 
 
 @router.get("/api/ready")
-def ready(request: Request) -> JSONResponse:
+async def ready(request: Request) -> JSONResponse:
     """Readiness probe: liveness + critical dependency checks.
 
     Distinct from ``/api/health`` (cheap liveness/version) — this endpoint
@@ -37,6 +37,13 @@ def ready(request: Request) -> JSONResponse:
     # liveness: this handler answering is itself the signal
     checks["liveness"] = {"ok": True}
     model = st.models.status()
+    if st.settings.vision_enabled and getattr(st, "vision", None) is not None:
+        vision_health = await st.vision.health()
+        checks["vision"] = {"ok": bool(vision_health.get("ok")), **vision_health}
+    else:
+        checks["vision"] = {"ok": not st.settings.vision_enabled,
+                            "enabled": st.settings.vision_enabled,
+                            "error": "vision provider not initialized" if st.settings.vision_enabled else None}
     checks["model"] = {"ok": model.get("backend") == "daemon"
                         and model.get("readiness") == "ready",
                         "backend": model.get("backend"),

@@ -15,6 +15,8 @@ status note rather than breaking the answer.
 from __future__ import annotations
 
 import json
+import csv
+import io
 import math
 import re
 from pathlib import Path
@@ -23,6 +25,12 @@ from typing import Any
 THRESHOLD = 0.80
 _MAX_CHART_POINTS = 400
 _MAX_TABLE_ROWS = 60
+_MAX_TABLE_COLUMNS = 12
+_MAX_TABLE_FILE_BYTES = 10 * 1024 * 1024
+
+
+class TableParseError(ValueError):
+    """A table could not be rendered without hiding a parse or size problem."""
 _STOP = {"the", "and", "for", "with", "what", "when", "where", "which",
          "this", "that", "from", "into", "using", "use", "are", "was",
          "were", "has", "have", "not", "but", "all", "can", "could",
@@ -530,17 +538,75 @@ def table_data(project_root: Path, art: dict[str, Any]
     if path is None or not path.is_file():
         return None
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    lines = [l for l in text.splitlines() if l.strip()][: _MAX_TABLE_ROWS + 1]
-    if len(lines) < 2:
-        return None
-    delim = "\t" if "\t" in lines[0] else ("," if "," in lines[0] else "|")
-    rows = [[c.strip() for c in l.split(delim)] for l in lines]
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise TableParseError(f"Could not read table file: {exc.strerror or type(exc).__name__}.") from exc
+    if len(raw) > _MAX_TABLE_FILE_BYTES:
+        raise TableParseError("Table file exceeds the 10 MiB rendering limit; split it into smaller files.")
+    try:
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            text = raw.decode("utf-16")
+        else:
+            text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise TableParseError("Table encoding is not valid UTF-8 or BOM-marked UTF-16.") from exc
+    text = text.lstrip("\ufeff\n\r\t ")
+    if not text.strip():
+        raise TableParseError("Table file is empty or contains only whitespace.")
+    if text.startswith(("[", "{")):
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise TableParseError(f"Malformed JSON table at line {exc.lineno}, column {exc.colno}.") from exc
+        records = payload.get("rows", payload.get("data")) if isinstance(payload, dict) else payload
+        if isinstance(records, list) and records and all(isinstance(row, (dict, list, tuple)) for row in records):
+            object_columns = list(dict.fromkeys(key for row in records if isinstance(row, dict) for key in row))
+            array_width = max((len(row) for row in records if isinstance(row, (list, tuple))), default=0)
+            all_columns = object_columns + [f"column_{i + 1}" for i in range(array_width)]
+            if len(all_columns) > _MAX_TABLE_COLUMNS:
+                raise TableParseError(f"JSON table has more than {_MAX_TABLE_COLUMNS} columns; reduce it before rendering.")
+            if len(records) > _MAX_TABLE_ROWS:
+                raise TableParseError(f"JSON table has more than {_MAX_TABLE_ROWS} data rows; filter it before rendering.")
+            columns = all_columns
+            matrix = []
+            for row in records[:_MAX_TABLE_ROWS]:
+                values = ([row.get(key, "") for key in object_columns] + [""] * array_width
+                          if isinstance(row, dict) else [""] * len(object_columns) + list(row))
+                matrix.append([str(value) if value is not None else "" for value in values[:len(columns)]])
+            matrix = [row + [""] * (len(columns) - len(row)) for row in matrix]
+            return {"columns": columns, "rows": matrix,
+                    "source": str(art.get("record_id") or "")}
+        if isinstance(payload, (dict, list)):
+            raise TableParseError("JSON table must contain a non-empty array of object or array rows.")
+    sample = text[:8192]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters="\t,;|")
+        rows_iter = csv.reader(io.StringIO(text), delimiter=dialect.delimiter,
+                               quotechar='"', doublequote=True, strict=True)
+    except csv.Error:
+        first = next((line for line in text.splitlines() if line.strip()), "")
+        delim = max(("\t", ",", ";", "|"), key=first.count)
+        rows_iter = csv.reader(io.StringIO(text), delimiter=delim, quotechar='"',
+                               doublequote=True, strict=True)
+    try:
+        rows = []
+        for row in rows_iter:
+            if any(cell.strip() for cell in row):
+                rows.append([cell.strip() for cell in row])
+                if len(rows) > _MAX_TABLE_ROWS + 1:
+                    raise TableParseError(
+                        f"Table has more than {_MAX_TABLE_ROWS} data rows; filter it before rendering.")
+    except csv.Error as exc:
+        raise TableParseError(f"Malformed delimited table: {exc}.") from exc
+    if not rows:
+        raise TableParseError("Table file has no header row.")
     width = max(len(r) for r in rows)
+    if width > _MAX_TABLE_COLUMNS:
+        raise TableParseError(f"Table has more than {_MAX_TABLE_COLUMNS} columns; reduce it before rendering.")
+    if len(rows) - 1 > _MAX_TABLE_ROWS:
+        raise TableParseError(f"Table has more than {_MAX_TABLE_ROWS} data rows; filter it before rendering.")
     rows = [r + [""] * (width - len(r)) for r in rows]
-    return {"columns": rows[0][:12], "rows": rows[1:][: _MAX_TABLE_ROWS],
+    return {"columns": rows[0], "rows": rows[1:],
             "source": str(art.get("record_id") or "")}
 
 

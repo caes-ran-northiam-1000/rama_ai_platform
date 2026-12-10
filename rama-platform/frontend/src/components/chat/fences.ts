@@ -8,7 +8,8 @@ import ArtifactFence from './ArtifactFence'
 // warm the same lazy chunks the block components import() internally —
 // called by FenceStub as soon as a rich fence starts streaming
 const loadChart = () => import('./blocks/ChartImpl')
-const loadMermaid = () => import('mermaid')
+const loadMermaid = () => import('../../lib/localRendererScript').then(({ loadLocalRenderer }) =>
+  loadLocalRenderer('/vendor/mermaid.min.js', 'mermaid'))
 const loadMath = () => {
   void import('katex')
   void import('katex/dist/katex.min.css')

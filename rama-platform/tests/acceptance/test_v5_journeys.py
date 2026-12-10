@@ -443,7 +443,7 @@ def test_journey_f_multi_agent_orchestrator_handoff(tmp_path):
     registrations, handoffs validate parent-side, report is fully green."""
     from rama_server.v5.agents import (
         AgentWorkerAdapter, CatalogService, DEFAULT_PROFILES,
-        RESEARCHER, ArtifactRef, EvidenceRef)
+        RESEARCHER)
 
     catalog = CatalogService(profile_sources=[DEFAULT_PROFILES])
     catalog.register_agent("researcher-a", RESEARCHER.profile_key)

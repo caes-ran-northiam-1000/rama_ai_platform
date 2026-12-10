@@ -10,7 +10,6 @@ Covers WP-09:
 """
 from __future__ import annotations
 
-import sqlite3
 import time
 
 from rama_server.sydney.platform_hardening.sydney_jobs import JobStore

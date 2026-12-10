@@ -116,7 +116,7 @@ def _deliver_sms(destination: str, code: str, config: Mapping[str, object]) -> N
         "To": destination,
         "Body": f"Your Rama verification code is {code}. It expires in 15 minutes.",
     }).encode("ascii", errors="replace")
-    credentials = base64.b64encode(f"{account_sid}:{auth_token}".encode("utf-8")).decode("ascii")
+    credentials = base64.b64encode(f"{account_sid}:{auth_token}".encode()).decode("ascii")
     request = Request(
         endpoint,
         data=body,

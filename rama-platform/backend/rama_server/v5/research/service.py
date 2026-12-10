@@ -22,16 +22,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ...v4.missions import _common as v4_common
 from ...v4.missions.approvals import ApprovalService, payload_hash
 from ...v4.missions._common import Principal
 from .store import (
-    MISSION_STATUSES,
-    STEP_NAMES,
     TERMINAL_STATUSES,
-    TRANSITIONS,
     ResearchMissionStore,
 )
 
@@ -553,7 +551,7 @@ class ResearchMissionService:
         result["executed_actions"] = actions
         self.store.update_mission(mission_id, result=result,
                                   bump_version=False)
-        self._emit(principal, f"v5.research_action.executed", mission_id,
+        self._emit(principal, "v5.research_action.executed", mission_id,
                    {"action": action, "approval_id": grant.get("id"),
                     "action_payload_hash": grant.get("action_payload_hash")})
         return {"mission_id": mission_id, "action": action,

@@ -34,9 +34,10 @@ import json
 import uuid
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
-from typing import Any, Deque, Mapping, Protocol
+from typing import Any, Protocol
+from collections.abc import Mapping
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -50,7 +51,7 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _new_message_id() -> str:
@@ -269,7 +270,7 @@ class InMemoryMessageBus:
 
     def __init__(self) -> None:
         # mission_id -> agent_id -> queue
-        self._queues: dict[str, dict[str, Deque[AgentMessage]]] = {}
+        self._queues: dict[str, dict[str, deque[AgentMessage]]] = {}
         self._registry: dict[tuple[str, str], None] = {}
         self._receipts: dict[str, DeliveryReceipt] = {}
         self._seen: set[str] = set()

@@ -92,8 +92,8 @@ def test_flag_not_authorization():
 
 def test_v4_flags_unaffected():
     # V5 registry must not leak into v4/sydney flag paths
-    from rama_server.v4.http import DEFAULT_FLAGS as V4, v4_flags
-    from rama_server.sydney.integration import DEFAULT_FLAGS as SYD, sydney_flags
+    from rama_server.v4.http import DEFAULT_FLAGS as V4
+    from rama_server.sydney.integration import DEFAULT_FLAGS as SYD
     s = _Settings({"v5": {"resource_contracts_v1": True}})
     # v4_flags expects real settings; just verify V5 keys aren't in defaults
     assert not any(k.startswith("v5.") for k in V4)

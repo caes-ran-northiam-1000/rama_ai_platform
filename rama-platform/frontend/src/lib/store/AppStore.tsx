@@ -134,7 +134,9 @@ interface AppState {
   updateThreadMeta: (id: string, patch: { title?: string; pinned?: boolean; archived?: boolean }) => Promise<void>
   replayOnboarding: () => void
   createArtifactFromMessage: (m: ChatMessage, kind: Artifact['kind']) => Promise<void>
+  createBlankDocument: () => string
   createBlockArtifact: (input: { kind: Artifact['kind']; title: string; spec: Record<string, unknown>; sourceMessageId?: string }) => Promise<void>
+  createExportArtifact: (artifact: Artifact) => void
   addDecision: (projectId: string, d: Omit<Decision, 'id' | 'createdAt'>) => Promise<boolean>
   addRisk: (projectId: string, r: Omit<Risk, 'id'>) => Promise<boolean>
   addMilestone: (projectId: string, m: Omit<Milestone, 'id' | 'projectId'>) => Promise<boolean>
@@ -142,6 +144,7 @@ interface AppState {
   toggleMilestone: (id: string) => void
   updateProject: (id: string, patch: Partial<Project>) => Promise<boolean>
   saveArtifactVersion: (artifactId: string, content: string, label?: string) => void
+  renameArtifact: (artifactId: string, title: string) => void
   deleteArtifact: (artifactId: string) => void
   branchArtifact: (artifactId: string) => void
   createPlaceholderArtifact: (input: { title: string; kind?: Artifact['kind']; spec?: Record<string, unknown> }) => string

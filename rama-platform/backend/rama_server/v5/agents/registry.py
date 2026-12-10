@@ -33,7 +33,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .catalog import (
     AgentRegistration,

@@ -3,7 +3,6 @@ URN robustness, and real-Settings/FastAPI integration."""
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError

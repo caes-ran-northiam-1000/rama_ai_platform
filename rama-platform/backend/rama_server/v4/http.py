@@ -27,7 +27,8 @@ import logging
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse

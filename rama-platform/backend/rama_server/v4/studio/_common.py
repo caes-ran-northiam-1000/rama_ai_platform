@@ -122,7 +122,7 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def connect(db: "sqlite3.Connection | str") -> sqlite3.Connection:
+def connect(db: sqlite3.Connection | str) -> sqlite3.Connection:
     """Accept a connection or path; returns a Connection with both schemas."""
     if isinstance(db, sqlite3.Connection):
         conn = db

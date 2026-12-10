@@ -23,15 +23,15 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
+from collections.abc import Callable, Iterator
 
 from ... import dbutil
 from .corpus import (
     CorpusAnalytics,
-    DEFAULT_KNOWLEDGE_DB,
     _default_data_file,
 )
-from .citations import CitationAnalytics, DEFAULT_PROJECTS_DB
+from .citations import CitationAnalytics
 
 DEFAULT_ANALYSIS_DB = _default_data_file("v4_analysis.sqlite3")
 

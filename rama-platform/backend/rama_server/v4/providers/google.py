@@ -18,8 +18,9 @@ from __future__ import annotations
 import json
 import logging
 import time
-from datetime import datetime, timezone
-from typing import Any, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 from urllib.parse import urlencode, urlparse
 
 from .base import (ProviderAuthError, ProviderError, SearchHit, SearchRequest,
@@ -40,7 +41,7 @@ def _parse_iso(raw: Any) -> datetime | None:
         dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
 def _resolve_secret(secret_ref: str | None, vault: Any) -> str | None:

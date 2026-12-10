@@ -84,7 +84,7 @@ def _actor(p: Principal) -> dict[str, Any]:
 def _call(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
-    except NoteNotFoundError as exc:
+    except NoteNotFoundError:
         raise HTTPException(404, "Note not found.") from None
     except NoteAccessError as exc:
         raise HTTPException(403, str(exc)) from None

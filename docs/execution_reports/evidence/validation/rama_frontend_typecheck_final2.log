@@ -1,0 +1,4 @@
+
+> atlas-thinking-workspace@9.0.0 typecheck
+> tsc --noEmit
+

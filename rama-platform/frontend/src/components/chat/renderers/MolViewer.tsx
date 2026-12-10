@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useWebglLease } from '../../../artifacts/runtime/useWebglLease'
+import { loadLocalRenderer } from '../../../lib/localRendererScript'
 
 interface MolSpec { pdb?: string; pdbData?: string; style?: string }
 
@@ -9,7 +10,10 @@ const PDB_ID = /^[0-9][a-z0-9]{3}$/i
 // Bundled from the 3dmol package; no runtime <script> from a third-party host.
 let molPromise: Promise<any> | null = null
 function loadMol(): Promise<any> {
-  molPromise ??= import('3dmol').then(m => (m as any).default ?? m)
+  if (!molPromise) {
+    molPromise = loadLocalRenderer<any>('/vendor/3dmol.js', '3Dmol')
+      .catch(error => { molPromise = null; throw error })
+  }
   return molPromise
 }
 

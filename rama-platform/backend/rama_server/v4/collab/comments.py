@@ -77,7 +77,7 @@ class CommentService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "CommentService":
+    def __enter__(self) -> CommentService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -164,7 +164,7 @@ class CommentService:
     ) -> dict[str, Any]:
         """Post a comment (optionally a reply via ``parent_comment_id``)."""
         if not valid_object_type(object_type):
-            raise ConflictError(f"object_type must be one of the known types")
+            raise ConflictError("object_type must be one of the known types")
         body = (body or "").strip()
         if not body:
             raise ConflictError("comment body is required")

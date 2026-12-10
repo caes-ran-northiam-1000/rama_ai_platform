@@ -19,13 +19,14 @@ Half-open intervals everywhere: ``valid_from <= t < valid_to`` and
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 
 # Canonical ISO-8601 UTC form used on the wire and in sqlite TEXT columns.
 # Naive datetimes are treated as UTC; timezone-aware inputs are converted.
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _iso(dt: datetime | str | None) -> str | None:
@@ -43,9 +44,9 @@ def _iso(dt: datetime | str | None) -> str | None:
     if not isinstance(dt, datetime):
         raise TypeError(f"timestamp must be datetime or ISO str, got {type(dt)!r}")
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     else:
-        dt = dt.astimezone(timezone.utc)
+        dt = dt.astimezone(UTC)
     return dt.isoformat()
 
 
@@ -171,7 +172,7 @@ class TemporalRecord:
         return out
 
     @classmethod
-    def from_row(cls, row: Mapping[str, Any]) -> "TemporalRecord":
+    def from_row(cls, row: Mapping[str, Any]) -> TemporalRecord:
         if not isinstance(row, Mapping):
             # sqlite3.Row supports keys()+getitem but isn't a Mapping
             row = {k: row[k] for k in row.keys()}

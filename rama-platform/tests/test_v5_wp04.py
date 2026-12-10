@@ -275,9 +275,8 @@ def test_openai_router_uses_gateway_when_present():
 
 # ------------------------------------------- WP-04R2: real integration tests
 
-import asyncio
 import threading
-from rama_server.llm.base import ChatMessage, GenParams
+from rama_server.llm.base import GenParams
 from rama_server.llm.manager import ModelManager
 
 
@@ -296,7 +295,7 @@ def _pipeline_with_gateway(tmp_path):
     """Real AnswerPipeline + real ModelManager + gateway wrapping it."""
     from rama_server.rag.index import KnowledgeIndex
     from rama_server.rag.pipeline import AnswerPipeline
-    from rama_server.v5.gateway import ProviderGateway, ModelManagerGatewayAdapter
+    from rama_server.v5.gateway import ProviderGateway
     idx = KnowledgeIndex(tmp_path / "k.sqlite3")
     mgr = ModelManager(tmp_path, [], 2)
     mgr.backend = _FakeBackend()
@@ -349,13 +348,13 @@ def test_saved_model_routes_one_request_without_replacing_rama_default(tmp_path)
     async def go():
         async with mgr.route_profile("gemini-profile"):
             assert mgr.status()["backend"] == "gemini"
-            assert "Gemini" == "".join([
+            assert "".join([
                 chunk async for chunk in mgr.stream([], GenParams(), threading.Event())
-            ])
+            ]) == "Gemini"
         assert mgr.current_backend is rama_default
-        assert "Rama" == "".join([
+        assert "".join([
             chunk async for chunk in mgr.stream([], GenParams(), threading.Event())
-        ])
+        ]) == "Rama"
         assert selected.stream_calls == 1
         assert rama_default.stream_calls == 1
 
@@ -430,7 +429,6 @@ def test_remote_backend_under_local_daemon_name_is_remote(tmp_path):
     """Lane-4 defect: a remote-backed manager registered as 'local-daemon'
     must classify remote — locality follows transport, not adapter name."""
     from rama_server.llm.backends import OpenAICompatBackend, OllamaBackend
-    from rama_server.v5.gateway import ModelManagerGatewayAdapter
     for be in (OpenAICompatBackend("http://models.example.com", "m"),
                OllamaBackend("http://ollama.internal:11434", "m")):
         mgr = _manager_with_backend(tmp_path, be)
@@ -445,7 +443,6 @@ def test_restricted_policy_denies_remote_under_local_daemon(tmp_path):
     """RESTRICTED data must never reach a remote transport wearing the
     canonical-local provider name."""
     from rama_server.llm.backends import OllamaBackend
-    from rama_server.v5.gateway import ModelManagerGatewayAdapter
     mgr = _manager_with_backend(
         tmp_path, OllamaBackend("http://ollama.internal:11434", "m"))
     gw = ProviderGateway({"local-daemon": ModelManagerGatewayAdapter(mgr)},
@@ -463,7 +460,6 @@ def test_local_backend_under_local_daemon_name_stays_local(tmp_path):
     """A genuinely local backend keeps local classification + RESTRICTED
     access (no regression on the happy path)."""
     from rama_server.llm.backends import EchoBackend
-    from rama_server.v5.gateway import ModelManagerGatewayAdapter
     mgr = _manager_with_backend(tmp_path, EchoBackend())
     ad = ModelManagerGatewayAdapter(mgr)
     assert ad.locality == "local"
@@ -482,7 +478,6 @@ def test_undeclared_backend_locality_falls_back_to_name_rules(tmp_path):
     """Backends without is_local (custom/legacy) keep prior name-based
     behavior — registry still applies, no silent promotion."""
     from rama_server.llm.manager import ModelManager
-    from rama_server.v5.gateway import ModelManagerGatewayAdapter
     mgr = ModelManager(tmp_path, [], 1)
     mgr.backend = _FakeBackend()          # no is_local attribute
     ad = ModelManagerGatewayAdapter(mgr)

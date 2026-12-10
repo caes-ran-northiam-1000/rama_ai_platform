@@ -89,6 +89,7 @@ export const chatApi = {
       use_knowledge: options.useKnowledge ?? true,
       collection_ids: options.collectionIds ?? null,
       attachments_text: options.attachmentsText ?? '',
+      image_attachments: options.imageAttachments ?? [],
       generation: modelPrefs.generation,
       assistant_instructions: modelPrefs.assistantInstructions,
       project_id: options.projectId,
@@ -166,11 +167,14 @@ export const chatApi = {
       location: string; engines: { ocr: string | null; stt: string | null } }> {
     return rama('/api/media/engines')
   },
+  async mediaVisionHealth(): Promise<{ available: boolean; enabled: boolean }> {
+    return rama('/api/media/vision-health')
+  },
   async mediaOcr(file: File): Promise<Record<string, unknown>> {
     const fd = new FormData()
     fd.append('file', file)
     const res = await timedFetch('/api/media/ocr', { method: 'POST', credentials: 'same-origin',
-      headers: authHeaders(true), body: fd }, LONG_TIMEOUT_MS)
+      headers: authHeaders(false), body: fd }, LONG_TIMEOUT_MS)
     if (!res.ok) throw await parseError(res)
     return res.json()
   },
@@ -179,7 +183,7 @@ export const chatApi = {
     const fd = new FormData()
     fd.append('file', file, filename)
     const res = await timedFetch('/api/media/transcribe', { method: 'POST',
-      credentials: 'same-origin', headers: authHeaders(true), body: fd }, LONG_TIMEOUT_MS)
+      credentials: 'same-origin', headers: authHeaders(false), body: fd }, LONG_TIMEOUT_MS)
     if (!res.ok) throw await parseError(res)
     return res.json()
   },

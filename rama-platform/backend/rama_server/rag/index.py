@@ -21,8 +21,8 @@ from pathlib import Path
 from collections.abc import Iterator, Sequence
 
 from .embeddings import EmbeddingStore
-from .file_store import FileVectorStore, VectorStoreError
-from .ragplus import RAGPLUS_CHUNKING, ensure_schema as ensure_ragplus_schema, migrate_legacy as migrate_ragplus_legacy, upsert_chunk as upsert_ragplus_chunk, upsert_record as upsert_ragplus_record
+from .file_store import FileVectorStore
+from .ragplus import RAGPLUS_CHUNKING, ensure_schema as ensure_ragplus_schema, migrate_legacy as migrate_ragplus_legacy, upsert_record as upsert_ragplus_record
 
 import numpy as np
 

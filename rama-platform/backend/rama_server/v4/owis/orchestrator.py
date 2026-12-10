@@ -21,8 +21,9 @@ import time
 import urllib.parse
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Callable, Iterable, Mapping, Protocol, Sequence
+from datetime import datetime, UTC
+from typing import Any, Protocol
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from .contracts import (
     FetchStatus,
@@ -285,7 +286,7 @@ class _Ranker:
         if ref is None:
             return 0.3
         if ref.tzinfo is None:
-            ref = ref.replace(tzinfo=timezone.utc)
+            ref = ref.replace(tzinfo=UTC)
         age_days = max(0.0, (self.now - ref).total_seconds() / 86400.0)
         if self.intent == SearchIntent.HISTORICAL:
             return 0.6  # historical wants old evidence; freshness is neutral
@@ -584,7 +585,7 @@ class SearchOrchestrator:
             url = canonicalize_url(hit.url)
             retrieved = hit.retrieved_at
             if retrieved.tzinfo is None:
-                retrieved = retrieved.replace(tzinfo=timezone.utc)
+                retrieved = retrieved.replace(tzinfo=UTC)
             meta = dict(hit.raw_metadata or {})
             content_status = meta.get("content_status", "snippet_only")
             try:

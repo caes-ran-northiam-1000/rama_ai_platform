@@ -28,7 +28,6 @@ Contract:
 from __future__ import annotations
 
 from ..data_paths import store_path
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request

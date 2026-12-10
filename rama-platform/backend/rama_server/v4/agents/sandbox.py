@@ -44,7 +44,8 @@ import signal
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 
 from ._contracts import utcnow
 from .isolation import IsolationContext, IsolationViolation

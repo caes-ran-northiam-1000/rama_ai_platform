@@ -18,9 +18,9 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from ... import dbutil
 from ._contracts import utcnow
@@ -124,7 +124,7 @@ class AgentManifest:
 
     # -- construction ---------------------------------------------------------
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "AgentManifest":
+    def from_dict(cls, raw: dict[str, Any]) -> AgentManifest:
         if not isinstance(raw, dict):
             raise ValueError("manifest must be a mapping")
         budgets = _as_dict(raw.get("budgets") or raw.get("limits") or {})
@@ -194,7 +194,7 @@ class AgentManifest:
         return m
 
     @classmethod
-    def from_yaml(cls, text: str) -> "AgentManifest":
+    def from_yaml(cls, text: str) -> AgentManifest:
         try:
             import yaml  # type: ignore
         except ImportError as exc:  # pragma: no cover
@@ -202,7 +202,7 @@ class AgentManifest:
         return cls.from_dict(yaml.safe_load(text) or {})
 
     @classmethod
-    def from_json(cls, text: str) -> "AgentManifest":
+    def from_json(cls, text: str) -> AgentManifest:
         return cls.from_dict(json.loads(text))
 
     def to_dict(self) -> dict[str, Any]:
@@ -251,7 +251,7 @@ class AgentManifest:
                 raise ValueError(f"approval-required tool {t!r} is not in tools")
 
     # -- lifecycle ------------------------------------------------------------
-    def transition(self, target: str) -> "AgentManifest":
+    def transition(self, target: str) -> AgentManifest:
         """Move forward through the lifecycle. ``deprecated`` is terminal."""
         if target not in LIFECYCLE_STATES:
             raise AgentStateError(f"unknown state {target!r}")
@@ -269,7 +269,7 @@ class AgentManifest:
         self.updated_at = _utcnow_iso()
         return self
 
-    def mark(self, state: str) -> "AgentManifest":
+    def mark(self, state: str) -> AgentManifest:
         """Alias for :meth:`transition` matching lifecycle verb naming."""
         return self.transition(state)
 

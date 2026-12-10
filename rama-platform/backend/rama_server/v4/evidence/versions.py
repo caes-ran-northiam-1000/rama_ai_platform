@@ -27,7 +27,8 @@ import sqlite3
 import threading
 import uuid
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ... import dbutil
 from ._common import content_hash, default_db_path, dumps, loads, utcnow_iso

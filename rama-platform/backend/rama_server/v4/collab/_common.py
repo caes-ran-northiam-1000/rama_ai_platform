@@ -18,7 +18,6 @@ from __future__ import annotations
 from ...data_paths import store_path
 import sqlite3
 from pathlib import Path
-from typing import Any
 
 from ... import dbutil
 from ..missions._common import (

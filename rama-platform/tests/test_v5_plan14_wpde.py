@@ -338,7 +338,6 @@ def _obs_ctx():
 
 
 def _obs_req():
-    from rama_server.v5.agents.delegation import DelegationRequest
     return DelegationRequest(
         child_agent_id="agent-b", child_agent_type="researcher",
         capabilities=frozenset({"summarize"}),

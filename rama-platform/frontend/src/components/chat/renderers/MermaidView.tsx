@@ -1,5 +1,18 @@
 import { useEffect, useId, useState } from 'react'
-import mermaid from 'mermaid'
+import { loadLocalRenderer } from '../../../lib/localRendererScript'
+
+type MermaidApi = {
+  initialize: (cfg: Record<string, unknown>) => void
+  render: (id: string, code: string) => Promise<{ svg: string }>
+}
+let mermaidPromise: Promise<MermaidApi> | null = null
+function loadMermaid(): Promise<MermaidApi> {
+  if (!mermaidPromise) {
+    mermaidPromise = loadLocalRenderer<MermaidApi>('/vendor/mermaid.min.js', 'mermaid')
+      .catch(error => { mermaidPromise = null; throw error })
+  }
+  return mermaidPromise
+}
 
 // Render cache: mermaid.render is expensive and the same source re-renders
 // every time a panel is reopened. Keyed by theme + source hash, capped.
@@ -15,7 +28,7 @@ function hashSource(source: string): string {
   return (h >>> 0).toString(36)
 }
 
-function cachedRender(key: string, source: string, dark: boolean, id: string): Promise<string> {
+function cachedRender(mermaid: MermaidApi, key: string, source: string, id: string): Promise<string> {
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)
   return mermaid.render(id, source).then(({ svg }) => {
@@ -38,8 +51,10 @@ export default function MermaidView({ source, dark }: { source: string; dark?: b
     const key = `${theme}:${hashSource(source)}`
     const hit = cache.get(key)
     if (hit) { setSvg(hit); return }
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme })
-    cachedRender(key, source, dark ?? false, `mmd${reactId}`)
+    void loadMermaid().then(mermaid => {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme })
+      return cachedRender(mermaid, key, source, `mmd${reactId}`)
+    })
       .then(rendered => { if (!cancelled) setSvg(rendered) })
       .catch((err: unknown) => {
         if (cancelled) return

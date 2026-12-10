@@ -1,0 +1,90 @@
+Dev login via UI; prompt: Create a bar chart comparing scores Ada 98 and Grace 91. Render it as a chart artifact.
+Rendered UI tail:
+Skip to main content
+Rama by Ran.
+New chat
+Home
+WORK
+Chats
+Projects
+4
+Shelf
+Artifacts
+KNOWLEDGE
+Rama library
+Search
+AUTOMATION
+Research
+Missions
+Studio
+SYSTEM
+Evaluation
+Models
+Operations
+Engineering
+Compute
+Conversations
+345
+Settings
+N
+Northiam
+northiamran@gmail.com
+Chats
+Untitled conversation
+9+
+2 messages  Private to this workspaceStarted 10 Dec, 10:17 · Active 10 Dec, 10:17
+Canvas
+Find
+TODAY
+Create a bar chart comparing scores Ada 98 and Grace 91. Render it as a chart artifact.
+Copy
+Edit
+10:17
+Activity · Complete
+3 steps
+FAILED
+json
+Copy
+1
+2
+3
+4
+{
+  "artifact": "chart"
+}
+
+Library grounding unavailableNo Library sources matched this question; the response may use the model’s general knowledge.
+Context & process
+Scope: all · 0 history turns
+Copy
+Regenerate
+Read aloud
+Feedback
+10:17
+UNTITLED CONVERSATION
+All sources
+Rama · Default
+Canvas
+0 artifacts in this workspace
+WORKSPACE
+0
+Nothing here yet
+
+Save an answer or a generated artifact to work with it here.
+
+Add latest answer
+Pitch deck
+Lesson plan
+Landing page
+Flowchart
+Data table
+Your working canvas
+
+Save a response or generated artifact to preview, edit and compare it here.
+
+Response complete. 6 words. Press Alt plus Up Arrow to read it.
+Network:
+200 PATCH /api/conversations/pending:d1c0745b:New%20chat
+200 POST /api/chat/stream
+200 GET /api/v5/artifacts
+200 GET /api/sydney/notifications

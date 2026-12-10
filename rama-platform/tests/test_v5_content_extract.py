@@ -1,7 +1,6 @@
 """Plan 11 RG-G — extraction → canonical ContentBlock mapping tests."""
 import json
 
-import pytest
 from fastapi.testclient import TestClient
 
 from rama_server.v5.content.extract import (

@@ -173,5 +173,22 @@
   },
   "rag_master": {
     "defer_embeddings": true
+  },
+  "vision": {
+    "enabled": true,
+    "native_enabled": true,
+    "helper_model_id": "local-smolvlm-256m",
+    "helper": {
+      "role": "vision_helper",
+      "supports_images": true,
+      "model": "local-vision",
+      "url": "http://127.0.0.1:8080",
+      "health_url": "http://127.0.0.1:8080/health",
+      "model_path": "default_vision/default.gguf",
+      "projector_path": "default_vision/default.mmproj",
+      "max_images_per_request": 4,
+      "max_image_bytes": 4194304,
+      "image_token_estimate": 768
+    }
   }
 }

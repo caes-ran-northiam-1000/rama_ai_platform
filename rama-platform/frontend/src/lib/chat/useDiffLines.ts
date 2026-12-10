@@ -37,7 +37,7 @@ export function useDiffLines(before: string, after: string): DiffLine[] {
   const small = before.length + after.length <= WORKER_THRESHOLD
   const syncLines = useMemo(
     () => (small ? diffLines(before, after) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [before, after, small],
   )
   const [asyncLines, setAsyncLines] = useState<DiffLine[] | null>(null)

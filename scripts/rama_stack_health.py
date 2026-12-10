@@ -35,6 +35,7 @@ def main() -> int:
 
     backend = os.environ.get("RAMA_BACKEND_URL", "http://127.0.0.1:8798").rstrip("/")
     frontend = os.environ.get("RAMA_FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
+    vision = os.environ.get("RAMA_VISION_URL", "http://127.0.0.1:8080").rstrip("/")
     report: dict[str, dict] = {}
 
     try:
@@ -54,6 +55,14 @@ def main() -> int:
         report["frontend"] = {"ok": False, "url": frontend, "error": str(exc)}
 
     try:
+        code, data = get_json(f"{vision}/health", args.timeout)
+        report["vision"] = {"ok": code == 200 and data.get("status") == "ok",
+                             "url": f"{vision}/health", "status_code": code,
+                             "status": data.get("status")}
+    except Exception as exc:
+        report["vision"] = {"ok": False, "url": f"{vision}/health", "error": str(exc)}
+
+    try:
         from rama_slm import runtime_daemon
         daemon = runtime_daemon.call({"cmd": "status"}, root=ROOT, timeout=args.timeout)
         report["daemon"] = {"ok": daemon.get("status") == "ready", "status": daemon.get("status"),
@@ -69,7 +78,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2, default=str))
     else:
-        for name in ("daemon", "model", "backend", "frontend"):
+        for name in ("daemon", "model", "backend", "frontend", "vision"):
             item = report[name]
             state = "READY" if item.get("ok") else "DOWN"
             detail = item.get("model_state") or item.get("status") or item.get("url") or item.get("error", "")

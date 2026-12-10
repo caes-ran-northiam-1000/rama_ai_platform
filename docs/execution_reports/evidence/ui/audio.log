@@ -1,0 +1,100 @@
+Dev login through UI; speech.wav attached via file input; local whisper transcription ran; Save extraction clicked.
+200 GET /src/lib/api/client.ts
+200 GET /src/lib/api/ramaAdapter.ts
+200 GET /src/lib/api/http.ts
+200 GET /src/lib/api/chatKit.ts
+200 GET /src/lib/api/domains/artifacts.ts
+200 GET /src/lib/api/domains/knowledge.ts
+200 GET /src/lib/api/domains/chat.ts
+200 GET /src/lib/api/domains/projects.ts
+200 GET /src/lib/api/domains/eval.ts
+200 GET /src/lib/api/domains/intake.ts
+200 GET /src/lib/api/domains/objectLibrary.ts
+200 GET /src/lib/api/domains/models.ts
+200 GET /src/lib/api/domains/sources.ts
+200 GET /src/lib/api/domains/notifications.ts
+200 GET /src/lib/api/domains/research.ts
+200 GET /src/lib/api/domains/claims.ts
+200 GET /src/lib/api/domains/missions.ts
+200 GET /src/lib/api/domains/documents.ts
+200 GET /src/lib/api/domains/studio.ts
+200 GET /src/lib/api/domains/system.ts
+200 GET /src/lib/api/result.ts
+200 GET /src/lib/api/sse.ts
+200 GET /api/auth/me
+200 GET /api/auth/me
+200 POST /api/auth/dev-login
+200 GET /api/account/preferences
+200 GET /api/sydney/workspace/projects
+200 GET /api/sydney/notifications
+200 GET /api/conversations
+200 GET /api/v5/artifact-store
+200 GET /api/v4/memory
+200 GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+200 GET /api/sydney/notifications
+200 GET /api/models/options
+200 GET /api/logs
+200 GET /api/models/options
+200 GET /api/logs
+200 GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+200 GET /api/sydney/workspace/projects/dc55d377-0b8c-4953-9415-1e1bd033f221
+200 GET /api/sydney/workspace/projects/c0b9a2c5-c6f3-47e6-b977-725b95564a13
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections/14f18770c3d64b1f8fc97f8eda8e0a66/documents
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections/3b1087852f554db385860767ef464120/documents
+200 GET /api/knowledge/collections/e2b8ec8619f740959c298506dfab82aa/documents
+200 POST /api/media/transcribe {"status":"ok","text":"Ramar audit. The observatory recorded 17-metre events on Tuesday.","engine":"whisper.cpp","location":"local","model":"ggml-base.en.bin","content_hash":"5e2bad474c08d681314868f4dcb881d75d63460efde9a345e5672891732b51aa","persisted":false,"chars":65}
+200 PATCH /api/account/preferences
+documents
+
+PICK UP WHERE YOU LEFT OFF
+Recent conversations
+All conversations
+New chat
+2 messages
+10 Dec
+New chat
+3 messages
+10 Dec
+New chat
+2 messages
+10 Dec
+A LITTLE MOMENTUM
+Next up
+Task board
+Open work
+0
+Nothing waiting on you.
+Your open task list is clear.
+Task completion
+0%
+Tasks are saved in this browser only.
+WORKSPACE TRAIL
+Recent activity
+Live events from the Rama server
+Settings
+GET /api/logs
+/api/logs
+10 Dec
+GET /api/models/options
+/api/models/options
+10 Dec
+GET /api/sydney/notifications
+/api/sydney/notifications
+10 Dec
+GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+/api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+10 Dec
+⌘ K search · Keyboard shortcuts
+?
+Rama  Research workspace
+NEW CHAT
+speech.wav
+transcribed locally via whisper.cpp; not persisted
+Save extraction
+Remove all
+All sources
+Rama · Default
+Extraction saved as a text file.

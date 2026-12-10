@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from rama_server.app import create_app
 from rama_server.settings import load_settings
 
-from conftest import PASSWORD, register
+from conftest import register
 
 
 def make_settings(tmp_path: Path):

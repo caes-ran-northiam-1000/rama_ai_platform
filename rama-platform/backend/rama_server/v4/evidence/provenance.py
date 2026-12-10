@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ._common import canonical_json, sha256_hex, utcnow_iso
 
@@ -110,7 +111,7 @@ class ProvenanceEnvelope:
         timestamps: Mapping[str, Any] | None = None,
         policy_decision_ids: Any = None,
         content_hashes: Mapping[str, Any] | None = None,
-    ) -> "ProvenanceEnvelope":
+    ) -> ProvenanceEnvelope:
         env = cls(
             artifact_type=artifact_type,
             artifact_id=artifact_id,
@@ -138,7 +139,7 @@ class ProvenanceEnvelope:
     def compute_hash(self) -> str:
         return sha256_hex(canonical_json(self.body()))
 
-    def finalize(self) -> "ProvenanceEnvelope":
+    def finalize(self) -> ProvenanceEnvelope:
         """(Re)compute ``envelope_hash`` over the current body."""
         self.envelope_hash = self.compute_hash()
         return self
@@ -191,7 +192,7 @@ class ProvenanceEnvelope:
                           sort_keys=True, default=str)
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "ProvenanceEnvelope":
+    def from_dict(cls, data: Mapping[str, Any]) -> ProvenanceEnvelope:
         if not isinstance(data, Mapping):
             raise TypeError("ProvenanceEnvelope.from_dict expects a mapping")
         known = {f for f in cls.__dataclass_fields__}  # type: ignore[attr-defined]
@@ -207,7 +208,7 @@ class ProvenanceEnvelope:
         return env
 
     @classmethod
-    def from_json(cls, raw: str) -> "ProvenanceEnvelope":
+    def from_json(cls, raw: str) -> ProvenanceEnvelope:
         import json
         return cls.from_dict(json.loads(raw))
 
@@ -221,7 +222,7 @@ class ProvenanceEnvelope:
         return merged
 
     @classmethod
-    def extract(cls, artifact: Mapping[str, Any]) -> "ProvenanceEnvelope | None":
+    def extract(cls, artifact: Mapping[str, Any]) -> ProvenanceEnvelope | None:
         """Pull a ``ProvenanceEnvelope`` back out of an artifact dict."""
         data = artifact.get("provenance")
         if data is None:

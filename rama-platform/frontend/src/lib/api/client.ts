@@ -56,6 +56,7 @@ export const api = {
     decideTool: (pendingId: string, decision: 'approve' | 'deny') =>
       ramaApi.decideChatTool(pendingId, decision),
     mediaEngines: () => ramaApi.mediaEngines(),
+    mediaVisionHealth: () => ramaApi.mediaVisionHealth(),
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
     mediaTranscribe: (file: File | Blob, filename?: string) =>
       ramaApi.mediaTranscribe(file, filename),
@@ -133,7 +134,15 @@ export const api = {
     jobLink: (id: string) => ramaApi.researchMissionJobLink(id),
     setProject: (id: string, projectId: string | null) =>
       ramaApi.setResearchMissionProject(id, projectId),
-    run: (id: string) => ramaApi.runResearchMission(id)
+    run: (id: string) => ramaApi.runResearchMission(id),
+    cancel: (id: string, note?: string) => ramaApi.cancelResearchMission(id, note),
+    approvals: (id: string, status?: string) => ramaApi.listResearchApprovals(id, status),
+    requestApproval: (id: string, body: {
+      action: 'publish' | 'export'; purpose: string; consequence: string;
+      approver_id?: string
+    }) => ramaApi.requestResearchApproval(id, body),
+    decideApproval: (id: string, decision: 'approve' | 'deny', note?: string) =>
+      ramaApi.decideResearchApproval(id, decision, note)
   },
   sydney: {
     notifications: (params?: { unread_only?: boolean; limit?: number }) =>
@@ -152,6 +161,7 @@ export const api = {
     capabilities: () => ramaApi.missionCapabilities(),
     create: (body: Record<string, unknown>) => ramaApi.createMission(body),
     get: (id: string) => ramaApi.getMission(id),
+    getTask: (id: string, taskId: string) => ramaApi.getMissionTask(id, taskId),
     advance: (id: string) => ramaApi.advanceMission(id),
     cancel: (id: string) => ramaApi.cancelMission(id),
     listHandoffs: (id: string) => ramaApi.listMissionHandoffs(id),

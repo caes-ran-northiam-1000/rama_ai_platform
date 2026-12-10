@@ -1,0 +1,20 @@
+{
+  "model": "local-smolvlm-256m",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "What is the dominant color of the square? Answer with one color."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,<fixture bytes>"
+          }
+        }
+      ]
+    }
+  ]
+}

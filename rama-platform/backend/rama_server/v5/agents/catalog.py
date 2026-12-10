@@ -29,8 +29,8 @@ catalog importing supervisor.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Callable, Iterable, Mapping
+from datetime import datetime, UTC
+from collections.abc import Callable, Iterable, Mapping
 
 from .default_profiles import FORBIDDEN_CAPABILITIES
 from .profiles import AgentProfile
@@ -40,7 +40,7 @@ SCHEMA_VERSION = "v5.agents.catalog/1"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # A profile source is either a concrete iterable of AgentProfile or a

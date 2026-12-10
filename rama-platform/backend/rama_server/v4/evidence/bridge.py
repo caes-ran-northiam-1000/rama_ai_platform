@@ -24,7 +24,8 @@ re-run appends new entries (dedup is the caller's concern — pass stable
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .ledger import OBJECT_TYPES, EvidenceLedgerService
 from .versions import SourceVersionTracker

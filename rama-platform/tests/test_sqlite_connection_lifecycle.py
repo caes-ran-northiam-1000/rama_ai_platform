@@ -46,9 +46,8 @@ def test_short_lived_store_connections_close_on_success_and_error(
         state=SimpleNamespace(index=object())))
     principal = SimpleNamespace(user_id="user-1")
     assert not _asset_visible(request, principal, assets, "missing-asset")
-    with pytest.raises(RuntimeError, match="intentional test failure"):
-        with assets._connection():
-            raise RuntimeError("intentional test failure")
+    with pytest.raises(RuntimeError, match="intentional test failure"), assets._connection():
+        raise RuntimeError("intentional test failure")
 
     embeddings = EmbeddingStore(tmp_path / "embeddings")
     embeddings.set("local", [(1, "doc-1", [0.1, 0.2])], "test-model")

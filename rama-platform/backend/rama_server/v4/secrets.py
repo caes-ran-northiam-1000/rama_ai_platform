@@ -32,7 +32,8 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 log = logging.getLogger(__name__)
 
@@ -248,10 +249,10 @@ class SecretRef:
             ref = f"env:{ref}"
         object.__setattr__(self, "ref", ref)
 
-    def resolve(self, vault: "SecretVault | None" = None) -> str:
+    def resolve(self, vault: SecretVault | None = None) -> str:
         return (vault or default_vault()).resolve(self.ref)
 
-    def try_resolve(self, vault: "SecretVault | None" = None) -> str | None:
+    def try_resolve(self, vault: SecretVault | None = None) -> str | None:
         return (vault or default_vault()).try_resolve(self.ref)
 
     def __str__(self) -> str:
@@ -278,7 +279,7 @@ _SECRET_KEY_NAME_RE = _re.compile(
     r"key|token|secret|password|passwd|credential|auth", _re.IGNORECASE)
 
 
-def redact_secrets(text: Any, values: "Iterable[str] | None" = None) -> Any:
+def redact_secrets(text: Any, values: Iterable[str] | None = None) -> Any:
     """Scrub secret-looking material from ``text``.
 
     Two passes: (1) every string in ``values`` is replaced verbatim — pass

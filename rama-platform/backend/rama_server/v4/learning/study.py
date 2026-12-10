@@ -18,8 +18,9 @@ stored as a single lie:
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Sequence
+from datetime import datetime, timedelta, UTC
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from ._common import (LearningService, actor_id, dumps, loads, new_id, utcnow)
 
@@ -324,7 +325,7 @@ class StudySession(LearningService):
             else:
                 interval = min(interval * ease, 365.0)
             reps += 1
-        due = datetime.now(timezone.utc) + timedelta(days=interval)
+        due = datetime.now(UTC) + timedelta(days=interval)
         return ease, interval, reps, due.isoformat(timespec="seconds")
 
     def review(self, actor: Mapping[str, Any], card_id: str, quality: int,

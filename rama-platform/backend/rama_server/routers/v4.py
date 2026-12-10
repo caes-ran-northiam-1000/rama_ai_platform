@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..security import Principal
 from ..v4 import http as v4http
+from datetime import UTC
 
 router = APIRouter(tags=["v4"])
 
@@ -128,7 +129,6 @@ class AgentRunBody(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _collab_db_path(request: Request):
-    from pathlib import Path
     return store_path(request.app.state.settings.data_root, "v4", "v4_collab.sqlite3")
 
 
@@ -658,7 +658,7 @@ def _agent_run_approval_resolver(request: Request, principal: Any,
     the runner re-checks ``payload_hash`` (agents-policy hash) so a verdict
     cannot be replayed against a different run.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from ..v4.agents.policy import payload_hash as agent_payload_hash
     from ..v4.agents.runtime import AgentRunner
@@ -675,8 +675,8 @@ def _agent_run_approval_resolver(request: Request, principal: Any,
         try:
             dt = datetime.fromisoformat(str(expires_at))
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            return datetime.now(timezone.utc) > dt
+                dt = dt.replace(tzinfo=UTC)
+            return datetime.now(UTC) > dt
         except ValueError:
             return True  # unparseable expiry fails closed
 

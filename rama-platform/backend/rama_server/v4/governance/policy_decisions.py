@@ -26,9 +26,10 @@ Design notes
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ._common import (
     GovernanceError,
@@ -83,7 +84,7 @@ _OUTCOME_DENY = "deny"
 def _iso(value: Any) -> str:
     """Normalize datetime/ISO/epoch -> ISO string (decided_at storage)."""
     if isinstance(value, datetime):
-        dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        dt = value if value.tzinfo else value.replace(tzinfo=UTC)
         return dt.isoformat()
     text = str(value or "").strip()
     return text or utcnow_iso()
@@ -348,7 +349,7 @@ class PolicyDecisionLog:
     def close(self) -> None:
         self._db.close()
 
-    def __enter__(self) -> "PolicyDecisionLog":
+    def __enter__(self) -> PolicyDecisionLog:
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -365,7 +366,7 @@ def _as_mapping(value: Any) -> dict[str, Any]:
             return dump(mode="json")
         except TypeError:
             return dump()
-    if hasattr(value, "dict") and callable(getattr(value, "dict")):
+    if hasattr(value, "dict") and callable(value.dict):
         try:
             return value.dict()
         except Exception:  # noqa: BLE001

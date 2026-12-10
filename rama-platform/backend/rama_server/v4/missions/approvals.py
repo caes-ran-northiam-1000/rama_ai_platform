@@ -17,7 +17,7 @@ import json
 import sqlite3
 import threading
 from functools import wraps
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from ._common import (
@@ -60,7 +60,7 @@ def _parse_ts(value: str | None) -> datetime | None:
     try:
         dt = datetime.fromisoformat(value)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         return dt
     except ValueError:
         return None
@@ -93,7 +93,7 @@ class ApprovalService:
             if self._owns_conn:
                 self.conn.close()
 
-    def __enter__(self) -> "ApprovalService":
+    def __enter__(self) -> ApprovalService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -279,7 +279,7 @@ class ApprovalService:
                 f"approval is {row['status']!r}, not pending"
             )
         expires = _parse_ts(row["expires_at"])
-        if expires is not None and datetime.now(timezone.utc) > expires:
+        if expires is not None and datetime.now(UTC) > expires:
             self.conn.execute(
                 "UPDATE v4_approvals SET status = 'expired' WHERE id = ?",
                 (row["id"],),
@@ -421,7 +421,7 @@ class ApprovalService:
                 f"no valid approval for action {action_type!r} payload"
             )
         expires = _parse_ts(row["expires_at"])
-        if expires is not None and datetime.now(timezone.utc) > expires:
+        if expires is not None and datetime.now(UTC) > expires:
             raise ApprovalStateError("approval has expired")
         return self._to_dict(row)
 

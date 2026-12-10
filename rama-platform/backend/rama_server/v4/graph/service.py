@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .schema import (
     CONTRADICTION_RELATIONS,
@@ -75,7 +76,7 @@ class GraphService:
         if self._own_store:
             self.store.close()
 
-    def __enter__(self) -> "GraphService":
+    def __enter__(self) -> GraphService:
         return self
 
     def __exit__(self, *exc: Any) -> None:

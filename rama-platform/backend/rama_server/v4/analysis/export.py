@@ -10,7 +10,8 @@ from __future__ import annotations
 import csv
 import io
 import json
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 
 def export_json(payload: Any, *, indent: int = 2,

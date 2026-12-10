@@ -53,14 +53,14 @@ Known gaps (honest, not faked)
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 
 from .coordinator import (
     DispatchPlan,
     JobRuntimePort,
     MissionContext,
-    TaskSubmission,
 )
 from .events import TaskEvent
 from .graph import GraphPlan

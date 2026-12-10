@@ -16,9 +16,10 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any
+from collections.abc import Awaitable, Callable, Mapping
 
 __all__ = [
     "STAGES",
@@ -75,7 +76,7 @@ class PipelineAbort(Exception):
 
 
 def _utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 @dataclass
@@ -100,7 +101,7 @@ class StageRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "StageRecord":
+    def from_dict(cls, data: Mapping[str, Any]) -> StageRecord:
         return cls(
             name=str(data.get("name") or ""),
             status=StageStatus(str(data.get("status") or "pending")),
@@ -166,7 +167,7 @@ class ResearchState:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "ResearchState":
+    def from_dict(cls, data: Mapping[str, Any]) -> ResearchState:
         state = cls(
             run_id=str(data.get("run_id") or uuid.uuid4().hex),
             mode=str(data.get("mode") or "quick"),

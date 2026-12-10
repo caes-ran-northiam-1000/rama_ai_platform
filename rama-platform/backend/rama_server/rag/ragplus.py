@@ -10,8 +10,7 @@ import hashlib
 import json
 import re
 import sqlite3
-import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from typing import Any
 
 RAGPLUS_CHUNKING = {"target_tokens": 800, "max_tokens": 1024, "overlap_tokens": 100}
@@ -23,7 +22,7 @@ _STATUSES = {"processing", "ready", "failed", "superseded", "archived"}
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _json_default(value: Any) -> str:

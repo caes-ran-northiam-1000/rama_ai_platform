@@ -6,7 +6,8 @@ embedding, export, and reindex services.
 """
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 
 def validate_payload(payload: Mapping[str, Any], required: set[str]) -> None:

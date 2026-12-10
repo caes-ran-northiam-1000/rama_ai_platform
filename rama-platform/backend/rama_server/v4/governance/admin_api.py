@@ -21,7 +21,8 @@ from __future__ import annotations
 from ...data_paths import layout_path
 import sqlite3
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ._common import (
     default_store_paths,
@@ -313,7 +314,7 @@ class GovernanceAdmin:
             if svc is not None and hasattr(svc, "close"):
                 svc.close()
 
-    def __enter__(self) -> "GovernanceAdmin":
+    def __enter__(self) -> GovernanceAdmin:
         return self
 
     def __exit__(self, *exc: Any) -> None:

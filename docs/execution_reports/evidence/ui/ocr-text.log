@@ -1,0 +1,80 @@
+Dev login UI; ocr-text.png uploaded via file input; local OCR clicked; extraction download saved as ocr-extraction.txt.
+200 GET /src/lib/api/client.ts
+200 GET /src/lib/api/ramaAdapter.ts
+200 GET /src/lib/api/http.ts
+200 GET /src/lib/api/chatKit.ts
+200 GET /src/lib/api/domains/knowledge.ts
+200 GET /src/lib/api/domains/artifacts.ts
+200 GET /src/lib/api/domains/projects.ts
+200 GET /src/lib/api/domains/intake.ts
+200 GET /src/lib/api/domains/eval.ts
+200 GET /src/lib/api/domains/chat.ts
+200 GET /src/lib/api/domains/sources.ts
+200 GET /src/lib/api/domains/objectLibrary.ts
+200 GET /src/lib/api/domains/notifications.ts
+200 GET /src/lib/api/domains/claims.ts
+200 GET /src/lib/api/domains/research.ts
+200 GET /src/lib/api/domains/missions.ts
+200 GET /src/lib/api/domains/models.ts
+200 GET /src/lib/api/domains/studio.ts
+200 GET /src/lib/api/result.ts
+200 GET /src/lib/api/domains/system.ts
+200 GET /src/lib/api/domains/documents.ts
+200 GET /src/lib/api/sse.ts
+200 GET /api/auth/me
+200 GET /api/auth/me
+200 POST /api/auth/dev-login
+200 GET /api/account/preferences
+200 GET /api/sydney/notifications
+200 GET /api/conversations
+200 GET /api/v5/artifact-store
+200 GET /api/sydney/workspace/projects
+200 GET /api/v4/memory
+200 GET /api/sydney/notifications
+200 GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+200 GET /api/models/options
+200 GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+200 GET /api/models/options
+200 GET /api/logs
+200 GET /api/sydney/workspace/projects/dc55d377-0b8c-4953-9415-1e1bd033f221
+200 GET /api/logs
+200 GET /api/sydney/workspace/projects/c0b9a2c5-c6f3-47e6-b977-725b95564a13
+200 GET /api/knowledge/collections
+200 GET /api/media/vision-health
+200 PATCH /api/account/preferences
+200 GET /api/knowledge/collections/14f18770c3d64b1f8fc97f8eda8e0a66/documents
+200 GET /api/knowledge/collections/3b1087852f554db385860767ef464120/documents
+200 GET /api/knowledge/collections/e2b8ec8619f740959c298506dfab82aa/documents
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 POST /api/media/ocr {"status":"ok","text":"RAMA OCR TEST 2042","engine":"tesseract","location":"local","confidence":null,"content_hash":"58148fc1e05017df8ae4e92d792bb09200760005eb95a0e5de29a1236d221dda","persisted":false,"chars":18}
+ar.
+Task completion
+0%
+Tasks are saved in this browser only.
+WORKSPACE TRAIL
+Recent activity
+Live events from the Rama server
+Settings
+GET /api/logs
+/api/logs
+10 Dec
+GET /api/models/options
+/api/models/options
+10 Dec
+GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+/api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+10 Dec
+GET /api/models/options
+/api/models/options
+10 Dec
+⌘ K search · Keyboard shortcuts
+?
+Rama  Research workspace
+NEW CHAT
+ocr-text.png
+extracted via local OCR (tesseract); not persisted
+Save extraction
+Remove all
+All sources
+Rama · Default

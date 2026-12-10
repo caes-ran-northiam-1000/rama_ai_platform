@@ -15,9 +15,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 #: Allowed canvas item types.
 ITEM_TYPES = frozenset(
@@ -45,7 +46,7 @@ ON sydney_project_canvas(user_id, updated_at);
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _iso_to_epoch(ts: Any) -> float:

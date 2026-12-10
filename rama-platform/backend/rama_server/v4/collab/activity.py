@@ -20,7 +20,6 @@ from ._common import (
     decode_cursor,
     dumps,
     encode_cursor,
-    loads,
     new_id,
     row_to_dict,
     utcnow,
@@ -76,7 +75,7 @@ class ActivityService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "ActivityService":
+    def __enter__(self) -> ActivityService:
         return self
 
     def __exit__(self, *exc: object) -> None:

@@ -14,7 +14,6 @@ Typical use inside a provider adapter::
 """
 from __future__ import annotations
 
-from typing import Optional
 
 from ..lang import LangContext, LangService
 from ..lang.providers import provider_params, search_request_locale
@@ -30,14 +29,14 @@ def get_service(**kwargs: object) -> LangService:
     return _DEFAULT_SERVICE
 
 
-def analyze(query: str, service: Optional[LangService] = None) -> LangContext:
+def analyze(query: str, service: LangService | None = None) -> LangContext:
     """Detect + normalize + provider params for a raw query string."""
     return (service or _DEFAULT_SERVICE).analyze(query)
 
 
 def prepare_search_request(
     request: SearchRequest,
-    service: Optional[LangService] = None,
+    service: LangService | None = None,
     *,
     override: bool = False,
     use_detected_query: bool = False,
@@ -53,18 +52,18 @@ def prepare_search_request(
 
 
 def locale_params(
-    language: Optional[str],
+    language: str | None,
     provider: str,
     *,
-    region: Optional[str] = None,
+    region: str | None = None,
 ) -> dict:
     """Convenience re-export: provider-specific locale params."""
     return provider_params(language, provider, region=region)
 
 
 def request_locale(
-    language: Optional[str],
-    region: Optional[str] = None,
+    language: str | None,
+    region: str | None = None,
 ) -> dict:
     """``{language, region}`` fields for SearchRequest/QueryPlan."""
     return search_request_locale(language, region)

@@ -35,7 +35,8 @@ import hashlib
 import logging
 import re
 from collections.abc import MutableMapping
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 from ..evidence.claims import (
     DOMAIN_RESEARCH,

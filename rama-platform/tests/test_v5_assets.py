@@ -1,14 +1,11 @@
 """RG-D — multimodal asset extraction tests."""
 from __future__ import annotations
 
-import io
 import json
 import struct
 import zlib
 import zipfile
-from pathlib import Path
 
-import pytest
 
 from rama_server.v5.assets import (AssetStore, extract_assets,
                                    extract_jsonl, extract_markdown)
@@ -29,10 +26,10 @@ def test_markdown_extracts_relative_images(tmp_path):
     img = tmp_path / "photo.png"
     img.write_bytes(_png())
     md = tmp_path / "doc.md"
-    md.write_text(f"# Title\n\n![alt text](photo.png)\n\n"
-                  f"![ext](https://x.com/a.png)\n\n"
-                  f"![missing](nope.png)\n\n"
-                  f"![escape](../outside.png)\n")
+    md.write_text("# Title\n\n![alt text](photo.png)\n\n"
+                  "![ext](https://x.com/a.png)\n\n"
+                  "![missing](nope.png)\n\n"
+                  "![escape](../outside.png)\n")
     assets = extract_markdown(md)
     kinds = [a.kind for a in assets]
     assert "image" in kinds
@@ -121,7 +118,8 @@ def test_same_bytes_multiple_documents_keep_associations(tmp_path):
 
 def test_migration_backfills_legacy_rows(tmp_path):
     """Existing v5_assets rows gain association rows on open."""
-    import sqlite3, time
+    import sqlite3
+    import time
     store = AssetStore(tmp_path)
     from rama_server.v5.assets import _make_asset
     png = _png()
@@ -285,7 +283,6 @@ def test_rank_assets_signal_coverage_and_tiebreak():
 
 def test_asset_block_events_bounds_dedup_and_shape(tmp_path, monkeypatch):
     """B6: _asset_block_events dedups, bounds pool, emits valid shape."""
-    import json as _json
     from rama_server.routers import chat as chat_mod
     from rama_server.v5.assets import AssetStore
     from types import SimpleNamespace

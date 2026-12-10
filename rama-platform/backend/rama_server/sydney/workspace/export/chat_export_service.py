@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import json
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 
 class ChatExportService:
@@ -37,7 +38,7 @@ class ChatExportService:
         lines = [
             f"# {chat.get('title') or 'Rama Chat'}",
             "",
-            f"Exported: {datetime.now(timezone.utc).isoformat()}",
+            f"Exported: {datetime.now(UTC).isoformat()}",
             "",
         ]
         for message in messages:
@@ -88,7 +89,7 @@ class ChatExportService:
             },
             "chat_count": len(chats),
             "document_count": len(documents),
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
         }
 
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:

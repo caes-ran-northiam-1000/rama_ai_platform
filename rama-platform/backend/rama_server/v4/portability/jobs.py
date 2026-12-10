@@ -33,7 +33,8 @@ from __future__ import annotations
 from ...data_paths import layout_path, store_path
 import logging
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from . import _common as C
 from . import bundle as B

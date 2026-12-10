@@ -78,7 +78,8 @@ export default tseslint.config(
   {
     // Owning modules may import their assigned heavy libraries (see
     // libraries.yaml). API-layering patterns still apply.
-    files: ['src/components/chat/renderers/PlotlyChart.tsx',
+    files: ['src/lib/export/**/*.ts',
+    'src/components/chat/renderers/PlotlyChart.tsx',
     'src/components/chat/renderers/VegaChart.tsx',
     'src/components/chat/renderers/MermaidView.tsx',
     'src/components/chat/renderers/GeoMap.tsx',
@@ -93,6 +94,7 @@ export default tseslint.config(
     'src/components/chat/renderers/PdfViewer.tsx'],
     rules: {
       'no-restricted-imports': ['error', {
+        paths: [],
         patterns: [{
           group: ['**/lib/api/domains/*', '**/lib/api/http'],
           message: 'Import API domains/HTTP via lib/api/client or ramaAdapter, not directly.',

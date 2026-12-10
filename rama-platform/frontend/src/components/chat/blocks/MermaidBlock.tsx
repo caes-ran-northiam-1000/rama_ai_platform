@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FenceProps } from '../RichBlock'
 import { RichBlock } from '../RichBlock'
 import { SafeSvg } from '../SafeSvg'
+import { loadLocalRenderer } from '../../../lib/localRendererScript'
 
 const MAX_CODE = 6000
 
@@ -14,10 +15,8 @@ let mermaidPromise: Promise<MermaidApi> | null = null
 
 function loadMermaid(): Promise<MermaidApi> {
   if (!mermaidPromise) {
-    mermaidPromise = import('mermaid').then(mod => {
-      const mermaid = (mod as unknown as { default: MermaidApi }).default
-      return mermaid
-    }).catch(err => { mermaidPromise = null; throw err })
+    mermaidPromise = loadLocalRenderer<MermaidApi>('/vendor/mermaid.min.js', 'mermaid')
+      .catch(err => { mermaidPromise = null; throw err })
   }
   return mermaidPromise
 }

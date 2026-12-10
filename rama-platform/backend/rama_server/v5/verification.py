@@ -31,7 +31,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ..legacy import retrieval as _lr
 from ..sydney.core_rag.sydney_conflicts import ConflictDetector

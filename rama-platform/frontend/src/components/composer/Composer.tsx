@@ -79,7 +79,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const [language, setLanguage] = useState<string>(TRANSLATION_LANGUAGES[0])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [projectId, setProjectId] = useState('')
-  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean }>>([])
+  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; supports_images?: boolean }>>([])
   const [selectedModelProfile, setSelectedModelProfile] = useState(() => {
     try { return window.localStorage.getItem('ramaChatModelProfile') ?? '__rama_default__' }
     catch { return '__rama_default__' }
@@ -249,10 +249,19 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
         a.updateAttachment(id, { status: 'failed', note: 'Transcription request failed.' })
       }
     } else if (isImage) {
-      a.updateAttachment(id, {
-        status: 'unsupported',
-        note: 'Preview only — use "Extract text (local OCR)" to process locally. No external vision API is configured.',
-      })
+      if (file.size > 4 * 1024 * 1024) {
+        a.updateAttachment(id, { status: 'unsupported', note: 'Image exceeds the 4 MiB vision limit. Use local OCR or resize the image.' })
+        return
+      }
+      try {
+        const vision = await api.chat.mediaVisionHealth()
+        const selectedProfile = modelProfiles.find(profile => profile.profile_id === selectedModelProfile)
+        a.updateAttachment(id, (vision.available || selectedProfile?.supports_images)
+          ? { status: 'ready', note: 'Ready — local vision model will analyze this image when sent.' }
+          : { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
+      } catch {
+        a.updateAttachment(id, { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
+      }
     } else if (!textFile) {
       a.updateAttachment(id, {
         status: 'unsupported',
@@ -268,7 +277,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
         a.updateAttachment(id, { status: 'failed', note: 'The file could not be read.' })
       }
     }
-  }, [a])
+  }, [a, modelProfiles, selectedModelProfile])
 
   /**
    * Attach one or more files. Files are processed asynchronously.
@@ -386,7 +395,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
    * context options. The input is cleared immediately on submit — the send
    * is fire-and-forget; failures are handled by the store's failedSends queue.
    */
-  const submit = useCallback(() => {
+  const submit = useCallback(async () => {
     const now = Date.now()
 
     // Explicit tool invocation — `/tool <name> {json}` (rate-limited, never queued)
@@ -424,6 +433,20 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       ? `\n\n[Attached context: ${st.attachments.map(item => item.name).join(', ')}]`
       : ''
     const attachmentsText = buildAttachmentContext(st.attachments)
+    const imageAttachments = await Promise.all(st.attachments.flatMap(item => {
+      const file = fileRefs.current.get(item.id)
+      if (item.kind !== 'image' || !file || item.status !== 'ready' || file.size > 4 * 1024 * 1024) return []
+      return [file.arrayBuffer().then(buffer => {
+        const bytes = new Uint8Array(buffer)
+        let binary = ''
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+        }
+        return {
+        name: item.name, mime_type: file.type || 'image/png',
+        attachment_id: item.id, data: btoa(binary),
+      }})]
+    }))
     const collectionIds = scopeMode === 'all' ? null : scopeMode === 'selected' ? selectedCollections : []
     // Capture before clearing edit state
     const supersedesMessageId = st.editingMessage?.serverId
@@ -436,6 +459,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       modelProfileId: selectedModelProfile === '__rama_default__' ? undefined : selectedModelProfile,
       supersedesMessageId,
       forceNew: newChat,
+      imageAttachments,
     }
 
     if (st.streaming) {

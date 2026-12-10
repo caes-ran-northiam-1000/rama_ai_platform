@@ -202,8 +202,8 @@ export const researchMissions = {
         ? { ok: true as const, value: { ...(r.value as Record<string, unknown>),
             mission: normMission((r.value as Record<string, unknown>).mission as ResearchMission) } }
         : r),
-  list: (status?: string) =>
-    callApi(() => api.research.listMissions({ status, limit: 100 }))
+  list: (status?: string, limit = 500) =>
+    callApi(() => api.research.listMissions({ status, limit }))
       .then(r => r.ok
         ? { ok: true as const, value: { ...(r.value as Record<string, unknown>),
             missions: ((r.value as Record<string, unknown>).missions as ResearchMission[] ?? [])
@@ -218,6 +218,16 @@ export const researchMissions = {
   setProject: (id: string, projectId: string | null) =>
     callApi(() => api.research.setProject(id, projectId)),
   run: (id: string) => callApi(() => api.research.run(id)),
+  cancel: (id: string, note?: string) =>
+    callApi(() => api.research.cancel(id, note)),
+  approvals: (id: string, status?: string) =>
+    callApi(() => api.research.approvals(id, status)),
+  requestApproval: (id: string, body: {
+    action: 'publish' | 'export'; purpose: string; consequence: string;
+    approver_id?: string
+  }) => callApi(() => api.research.requestApproval(id, body)),
+  decideApproval: (id: string, decision: 'approve' | 'deny', note?: string) =>
+    callApi(() => api.research.decideApproval(id, decision, note)),
 }
 
 // ---- Plan 12 — claim → evidence inspector (read-only) ----

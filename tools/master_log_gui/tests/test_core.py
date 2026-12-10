@@ -121,6 +121,7 @@ class StatsExportTests(unittest.TestCase):
 
 class _H(BaseHTTPRequestHandler):
     purged = 0
+    stream_path = ""
 
     def log_message(self, *a):
         pass
@@ -141,6 +142,7 @@ class _H(BaseHTTPRequestHandler):
                 return self._json({"user": {"id": "u"}, "csrf_token": "tok"})
             return self._json({"user": None})
         if self.path.startswith("/api/logs/stream"):
+            type(self).stream_path = self.path
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -187,11 +189,17 @@ class ClientTests(unittest.TestCase):
 
     def test_stream_parses_and_reconnect_signal(self):
         c = LogClient(self.url)
+        c.list_logs()
         got, opened, beats = [], [], []
         with self.assertRaises(ConnectionError):
             c.stream(got.extend, threading.Event(), on_open=lambda: opened.append(1),
                      on_beat=lambda: beats.append(1))
         self.assertEqual([r.id for r in got], [7, 8])
+        self.assertIn("after_id=2", _H.stream_path)
+        self.assertEqual(c._last_log_id, 8)
+        with self.assertRaises(ConnectionError):
+            c.stream(lambda _rows: None, threading.Event())
+        self.assertIn("after_id=8", _H.stream_path)
         self.assertTrue(opened and beats)
 
     def test_poll_once_dedupes(self):

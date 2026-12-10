@@ -14,7 +14,7 @@ Design rules honored here:
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from typing import Any, Literal
 
@@ -24,7 +24,7 @@ SCHEMA_VERSION = "v5.parse/1"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def canonical_json(data: Any) -> str:

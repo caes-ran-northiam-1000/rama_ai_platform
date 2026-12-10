@@ -19,7 +19,8 @@ import inspect
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 __all__ = [
     "TRUST_LABELS",
@@ -563,7 +564,7 @@ _CLAIM_STOPWORDS = frozenset({
     "she", "use", "way", "with", "this", "that", "from", "have", "been",
     "said", "each", "which", "their", "will", "about", "would", "there",
     "could", "other", "into", "than", "them", "then", "some", "what",
-    "when", "your", "more", "also", "been", "were", "they", "been",
+    "when", "your", "more", "also", "were", "they",
 })
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 

@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
 import { announce } from '../../lib/chat/announcer'
+import { dispatchDocumentInsert, quoteMarkdown } from '../../lib/export/fromSelection'
 import Icon from '../common/Icon'
 import './flow-branching.css'
 
@@ -200,12 +201,22 @@ export default function SelectionToolbar() {
 
   if (!anchor || !position) return null
 
+  const addToDocument = () => {
+    if (!anchor) return
+    const source = st.threads.find(thread => thread.id === anchor.threadId)?.title ?? 'Conversation'
+    dispatchDocumentInsert(quoteMarkdown(anchor.text, source))
+    announce('Added the selected passage to the open document.')
+    hide()
+    window.getSelection()?.removeAllRanges()
+  }
+
   const actions = [
     { id: 'rewrite', label: 'Rewrite', icon: 'edit' as const, onClick: () => preparePrompt('Rewrite the selected passage. Preserve its meaning and factual claims, but improve its expression.') },
     { id: 'tighten', label: 'Tighten', icon: 'refresh' as const, onClick: () => preparePrompt('Tighten the selected passage. Remove repetition and unnecessary words without losing important meaning.') },
     { id: 'challenge', label: 'Challenge', icon: 'branch' as const, onClick: () => preparePrompt('Critically examine the selected passage. Identify hidden assumptions, weak reasoning, counterarguments and evidence that could disprove it.') },
     { id: 'task', label: 'Task', icon: 'check' as const, onClick: createTask },
     { id: 'artifact', label: 'Artifact', icon: 'shelf' as const, onClick: () => void createArtifact() },
+    { id: 'to-document', label: 'To document', icon: 'edit' as const, onClick: addToDocument },
   ]
 
   return (

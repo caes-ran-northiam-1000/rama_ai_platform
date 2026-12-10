@@ -38,6 +38,7 @@ export type CanvasKind =
   | 'math'
   | 'data'
   | 'image'
+  | 'export'
 
 export type CanvasItem = Artifact & { canvasKind: CanvasKind }
 
@@ -86,10 +87,11 @@ const KIND_MAP: Record<Artifact['kind'], CanvasKind> = {
   diagram: 'diagram',
   image: 'image',
   dataset: 'data',
+  export: 'export',
 }
 
 const SPEC_KINDS = new Set<CanvasKind>([
-  'code', 'html', 'diagram', 'chart', 'math', 'data', 'document', 'image',
+  'code', 'html', 'diagram', 'chart', 'math', 'data', 'document', 'image', 'export',
 ])
 
 const FENCE = /^\s*```([^\n]*)\n([\s\S]*?)\n```\s*$/
@@ -203,6 +205,7 @@ const KIND_LABELS: Record<CanvasKind, string> = {
   math: 'Math',
   data: 'Data',
   image: 'Image',
+  export: 'Export',
 }
 
 export function canvasKindLabel(kind: CanvasKind): string {

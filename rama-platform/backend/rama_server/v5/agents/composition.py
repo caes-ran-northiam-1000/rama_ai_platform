@@ -24,13 +24,13 @@ from ...data_paths import store_path
 import logging
 import sqlite3
 import threading
-import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from .. import resources as v5_resources
 from ..flags import flag_enabled
@@ -42,7 +42,6 @@ from .catalog import (
 )
 from .default_profiles import iter_default_profiles
 from .handoff import AgentHandoff, ArtifactRef, EvidenceRef
-from .handoff_validation import HandoffRefResolver
 from .supervisor import (
     AgentHealth,
     AgentNotRegisteredError,
@@ -266,8 +265,8 @@ class V4ApprovalVerifier:
         except ValueError:
             return True  # unparseable expiry — fail closed
         if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) > exp
+            exp = exp.replace(tzinfo=UTC)
+        return datetime.now(UTC) > exp
 
     def verify(self, approval_ref: str, handoff: AgentHandoff) -> bool:
         if not approval_ref or self._approvals is None:

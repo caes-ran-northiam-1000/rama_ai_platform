@@ -130,7 +130,7 @@ def _child_profile(runtime: Any, agent_id: str) -> Any:
     try:
         reg = runtime.catalog.get_registration(agent_id)
         return runtime.catalog.get_profile(reg.profile_key)
-    except Exception as exc:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         raise HTTPException(404, f"child agent not found: {agent_id}")
 
 

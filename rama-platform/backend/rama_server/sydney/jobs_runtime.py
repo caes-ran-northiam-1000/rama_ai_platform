@@ -12,9 +12,10 @@ import asyncio
 import hashlib
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from .platform_hardening.sydney_jobs import JobStore
 from .platform_hardening.sydney_workers import (
@@ -679,7 +680,7 @@ def make_handlers(app_state: Any) -> dict[str, Callable[[Mapping[str, Any]], Map
             store.record_sync(
                 connector_id, files,
                 _sync_summary(
-                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(UTC).isoformat(),
                     added=added, skipped=skipped, errors=errors,
                     deferred=deferred, cancelled=cancelled))
         except Exception:  # noqa: BLE001 - bookkeeping must not fail the job

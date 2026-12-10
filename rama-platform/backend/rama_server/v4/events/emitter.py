@@ -36,7 +36,7 @@ import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Literal
 
@@ -55,7 +55,7 @@ except Exception:  # noqa: BLE001 - contracts package may not exist yet
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 if _CONTRACTS_AVAILABLE:
@@ -90,7 +90,7 @@ else:  # minimal local protocol mirroring 13_IMPLEMENTATION_SCAFFOLDS/contracts.
                    payload: dict[str, Any] | None = None,
                    idempotency_key: str | None = None,
                    causation_id: str | None = None,
-                   scope: dict[str, Any] | None = None) -> "DomainEvent":
+                   scope: dict[str, Any] | None = None) -> DomainEvent:
             return cls(
                 event_id=str(uuid.uuid4()), event_type=event_type, event_version=1,
                 occurred_at=utcnow(), actor=actor, object_type=object_type,

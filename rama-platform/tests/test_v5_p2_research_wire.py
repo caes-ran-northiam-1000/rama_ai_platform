@@ -254,9 +254,34 @@ def test_run_rejects_terminal_or_missing_mission(env, admin):
 
     mission = _create_mission(admin, "to cancel")
     mid = mission["id"]
-    # Drive the mission to a terminal state (no cancel endpoint on the
-    # v5 surface yet) — run must then refuse with 409.
+    # Drive the mission to a terminal state; a terminal mission cannot run.
     mst = env.app.state.v5_research_state
     mst["store"].transition(mid, "cancelled")
     r = admin.req("POST", f"/api/v5/research/missions/{mid}/run")
     assert r.status_code == 409
+
+
+def test_research_mission_cancel_endpoint(env, admin):
+    mission = _create_mission(admin, "cancel from the Research workspace")
+    mid = mission["id"]
+    response = admin.req("POST", f"/api/v5/research/missions/{mid}/cancel",
+                         json={"note": "User cancelled from Research"})
+    assert response.status_code == 200, response.text
+    assert response.json()["mission"]["status"] == "cancelled"
+    assert _get_mission(admin, mid)["status"] == "cancelled"
+
+
+def test_research_review_request_uses_existing_approval_flow(env, admin):
+    mission = _create_mission(admin, "Review this report")
+    mid = mission["id"]
+    response = admin.req("POST", f"/api/v5/research/missions/{mid}/approvals",
+                         json={"action": "publish", "purpose": "Project review",
+                               "consequence": "Approve report publication"})
+    assert response.status_code == 201, response.text
+    approval = response.json()["approval"]
+    assert approval["mission_id"] == mid
+    assert approval["action_type"] == "research.publish"
+    pending = admin.req("GET", f"/api/v5/research/missions/{mid}/approvals",
+                        params={"status": "pending"})
+    assert pending.status_code == 200, pending.text
+    assert any(item["id"] == approval["id"] for item in pending.json()["approvals"])

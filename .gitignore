@@ -1,6 +1,7 @@
 .venv/
 **/.venv/
-/data/
+/data/*
+!/data/.gitignore
 __pycache__/
 *.pyc
 *.zip
@@ -58,7 +59,8 @@ front_end_rama_web_app_1/tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 e2e/.auth/
-rama_data_room/
+/rama_data_room/*
+!/rama_data_room/.gitignore
 data/sydney_uploads/
 data/sydney_documents/
 data/sydney_exports/
@@ -84,6 +86,7 @@ rama-intelligence/rag-master-5/logs/
 venv/
 /backups/
 *.gguf
+*.mmproj
 .env.*
 !.env.example
 !.env.sample

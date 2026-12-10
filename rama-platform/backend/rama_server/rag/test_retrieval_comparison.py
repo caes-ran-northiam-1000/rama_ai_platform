@@ -1,9 +1,7 @@
 """Focused correctness tests for chunking, ingestion, metadata, expansion and migration."""
 from __future__ import annotations
 import json
-from pathlib import Path
 
-import pytest
 
 from . import index as rag_index
 from .index import KnowledgeIndex

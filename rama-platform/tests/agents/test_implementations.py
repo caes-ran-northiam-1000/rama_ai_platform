@@ -409,7 +409,7 @@ def _fake_runtime(handoffs=None, supervisor=None):
 
 def test_orchestrator_synthesizes_only_accepted_children():
     from rama_server.v5.agents.implementations import (
-        OrchestratorImplementation, ScopedParentInbox)
+        OrchestratorImplementation)
     from rama_server.v5.agents.handoff import AgentHandoff, HandoffStatus
 
     accepted = AgentHandoff(

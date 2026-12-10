@@ -38,6 +38,26 @@ export function createArtifactActions({
     showToast(`Saved as ${kind} in Deliverables`)
   }
 
+  function createBlankDocument() {
+    const now = new Date().toISOString()
+    const a: Artifact = {
+      id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: 'Untitled document',
+      kind: 'document',
+      content: '',
+      spec: { lang: 'markdown' },
+      updatedAt: now,
+      threadId: activeThreadId ?? undefined,
+      projectId: projectIdFor(activeThreadId),
+      versions: [{ content: '', savedAt: now }],
+    }
+    setArtifacts(prev => [a, ...prev])
+    artifactEvents.created(a)
+    void api.artifacts.upsert(a).catch(() => undefined)
+    showToast('Created a new document in Canvas')
+    return a.id
+  }
+
   async function createBlockArtifact({ kind, title, spec, sourceMessageId }: {
     kind: Artifact['kind']; title: string; spec: Record<string, unknown>; sourceMessageId?: string
   }) {
@@ -61,6 +81,14 @@ export function createArtifactActions({
     showToast(`Saved ${kind} artifact in Deliverables`)
   }
 
+  /** Stores an export record (see lib/artifacts/exportArtifact.ts) in the library. */
+  function createExportArtifact(artifact: Artifact) {
+    setArtifacts(prev => [artifact, ...prev])
+    artifactEvents.created(artifact)
+    void api.artifacts.upsert(artifact).catch(() => undefined)
+    showToast(`Saved ${artifact.title} to Deliverables`)
+  }
+
   function saveArtifactVersion(artifactId: string, content: string, label?: string) {
     const savedAt = new Date().toISOString()
     const entry = label ? { content, savedAt, label } : { content, savedAt }
@@ -76,6 +104,17 @@ export function createArtifactActions({
       : a))
     void api.artifacts.saveVersion(artifactId, content, label).catch(() => undefined)
     showToast(label ? `Saved "${label}"` : 'Version saved')
+  }
+
+  function renameArtifact(artifactId: string, title: string) {
+    const normalizedTitle = title.trim()
+    const current = artifacts.find(a => a.id === artifactId)
+    if (!current || !normalizedTitle || normalizedTitle === current.title) return
+    const renamed = { ...current, title: normalizedTitle, updatedAt: new Date().toISOString() }
+    setArtifacts(prev => prev.map(a => a.id === artifactId ? renamed : a))
+    artifactEvents.updated(renamed)
+    void api.artifacts.upsert(renamed).catch(() => undefined)
+    showToast('Artifact renamed')
   }
 
   /** "Try an alternative": clones an artifact as a new branch sharing lineage. */
@@ -143,6 +182,6 @@ export function createArtifactActions({
     void api.artifacts.upsert(next).catch(() => undefined)
   }
 
-  return { createArtifactFromMessage, createBlockArtifact, saveArtifactVersion, deleteArtifact, branchArtifact,
+  return { createArtifactFromMessage, createBlankDocument, createBlockArtifact, createExportArtifact, saveArtifactVersion, renameArtifact, deleteArtifact, branchArtifact,
     createPlaceholderArtifact, updateArtifactProgress, setArtifactStatus }
 }

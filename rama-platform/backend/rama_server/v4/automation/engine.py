@@ -41,9 +41,10 @@ import logging
 import re
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 
 from .model import (
     ActionSpec,
@@ -77,7 +78,7 @@ class WorkflowRunError(RuntimeError):
 # ---------------------------------------------------------------------------
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -91,8 +92,8 @@ def _parse_ts(value: Any) -> datetime | None:
         except (TypeError, ValueError):
             return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _resolve_path(context: dict[str, Any], path: str) -> Any:
@@ -113,7 +114,7 @@ def _resolve_path(context: dict[str, Any], path: str) -> Any:
 def _render_templates(value: Any, context: dict[str, Any]) -> Any:
     """Substitute ``{{dotted.path}}`` placeholders in strings (bounded)."""
     if isinstance(value, str):
-        def _sub(m: "re.Match[str]") -> str:
+        def _sub(m: re.Match[str]) -> str:
             resolved = _resolve_path(context, m.group(1))
             if resolved is None:
                 return ""
@@ -233,7 +234,7 @@ class WorkflowEngine:
         Injectable time sources (tests).
     """
 
-    def __init__(self, service: "WorkflowService | str | Path | Any" = None, *,
+    def __init__(self, service: WorkflowService | str | Path | Any = None, *,
                  tools: Any = None,
                  approvals: Any = None,
                  events: Any = None,
@@ -289,7 +290,7 @@ class WorkflowEngine:
         if self._owns_service:
             self.service.close()
 
-    def __enter__(self) -> "WorkflowEngine":
+    def __enter__(self) -> WorkflowEngine:
         return self
 
     def __exit__(self, *exc: object) -> None:

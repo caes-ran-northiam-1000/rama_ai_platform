@@ -1,0 +1,146 @@
+{
+  "backend": {
+    "ok": true,
+    "url": "http://127.0.0.1:8798/api/ready",
+    "status_code": 200,
+    "status": "ready",
+    "checks": {
+      "liveness": {
+        "ok": true
+      },
+      "vision": {
+        "ok": true,
+        "status": "ok"
+      },
+      "model": {
+        "ok": true,
+        "backend": "daemon",
+        "readiness": "ready",
+        "error": null
+      },
+      "knowledge_store": {
+        "ok": true,
+        "active_vector_model": "rama-embed",
+        "vector_count": 39348
+      },
+      "platform_db": {
+        "ok": true
+      },
+      "sydney": {
+        "ok": true,
+        "status": "healthy",
+        "checks": {
+          "database": {
+            "ok": true,
+            "latency_ms": 1.12
+          },
+          "daemon": {
+            "ok": true,
+            "backend": "daemon",
+            "loaded": true,
+            "latency_ms": 1.23
+          },
+          "knowledge_store": {
+            "ok": true,
+            "documents": 2610,
+            "chunks": 257949,
+            "latency_ms": 494.43
+          },
+          "embeddings": {
+            "ok": true,
+            "model": "/Users/northiamran/Desktop/rama_ai_platform/default_embedding_model/default.gguf",
+            "latency_ms": 1.91
+          },
+          "job_queue": {
+            "ok": true,
+            "enabled": true,
+            "recent": 1,
+            "status_counts": {
+              "failed": 2,
+              "succeeded": 12852
+            },
+            "queued": 0,
+            "running": 0,
+            "queue_depth": 0,
+            "last_error_at": 1796666502.496201,
+            "recent_window_hours": 24,
+            "recent_failed": 0,
+            "recent_succeeded": 1022,
+            "last_error": {
+              "job_id": "371f68ab-4578-4e3f-88db-1c72868b235d",
+              "kind": "sydney.embed_collection",
+              "status": "failed",
+              "at": 1796666502.496201,
+              "error": "'_GeneratorContextManager' object has no attribute 'execute'"
+            },
+            "last_error_age_seconds": 215501.5,
+            "last_error_is_historical": true,
+            "latency_ms": 128.88
+          },
+          "job_workers": {
+            "ok": true,
+            "enabled": true,
+            "pool_running": true,
+            "configured_workers": 2,
+            "alive_workers": 2,
+            "all_workers_alive": true,
+            "latency_ms": 1.6
+          },
+          "disk": {
+            "ok": true,
+            "path": "/Users/northiamran/Desktop/rama_ai_platform/data",
+            "total_bytes": 245107195904,
+            "used_bytes": 231115259904,
+            "free_bytes": 13991936000,
+            "used_percent": 94.29,
+            "latency_ms": 2.64
+          }
+        }
+      },
+      "storage_migrations": {
+        "ok": true,
+        "manifest_version": 1,
+        "databases": [],
+        "drifted": [],
+        "errors": [],
+        "busy": []
+      }
+    }
+  },
+  "frontend": {
+    "ok": true,
+    "url": "http://127.0.0.1:5173",
+    "status_code": 200
+  },
+  "vision": {
+    "ok": true,
+    "url": "http://127.0.0.1:8080/health",
+    "status_code": 200,
+    "status": "ok"
+  },
+  "daemon": {
+    "ok": true,
+    "status": "ready",
+    "error": null
+  },
+  "model": {
+    "ok": true,
+    "status": "ready",
+    "runtime_present": true,
+    "slots": [
+      {
+        "name": "default",
+        "alias": null,
+        "state": "ready",
+        "source": "/Users/northiamran/Desktop/rama_ai_platform/config/config.json",
+        "loaded_at": null,
+        "last_used": 1796881989.7509499,
+        "est_mem_bytes": null,
+        "pinned": false,
+        "idle_ttl_s": null,
+        "error": null,
+        "runtime_present": true
+      }
+    ]
+  }
+}

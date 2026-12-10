@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
 import DataTable from './DataTable'
 import TimelineView from './TimelineView'
 import MermaidView from './MermaidView'
 import { getDefinition } from '../../../artifacts/registry'
+
+vi.mock('../../../lib/localRendererScript', () => ({
+  loadLocalRenderer: vi.fn(() => Promise.reject(new Error('test renderer unavailable'))),
+}))
 
 // Per-renderer smoke checks for jsdom-mountable renderers. canvas2d/webgl/
 // worker renderers and DOM-API-dependent ones (MindMap, MathView/KaTeX
@@ -28,10 +32,8 @@ describe('renderer smoke', () => {
   it('MermaidView mounts and resolves or shows a recoverable error', async () => {
     const { container } = render(<MermaidView source={'graph TD\nA-->B'} />)
     // mermaid may fail under jsdom (no layout) — either svg or error UI is fine
-    await new Promise(r => setTimeout(r, 300))
-    const html = container.innerHTML
-    expect(html.length).toBeGreaterThan(0)
-    expect(container.querySelector('svg, .cv-empty, details, [class*=error], [class*=empty]')).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(container.textContent).toContain('test renderer unavailable')
   })
 })
 

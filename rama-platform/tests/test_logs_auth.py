@@ -34,8 +34,10 @@ def _seed(client, user_id: str, username: str, action: str) -> None:
         action=action, status=200)
 
 
-def _stream_actions(user: User, duration: float = 2.0) -> set[str]:
-    r = user.req("GET", "/api/logs/stream", params={"duration": duration})
+def _stream_actions(user: User, duration: float = 2.0,
+                    after_id: int = 0) -> set[str]:
+    r = user.req("GET", "/api/logs/stream",
+                 params={"duration": duration, "after_id": after_id})
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("text/event-stream")
     return {ev.get("action") for ev in sse_events(r.text) if ev.get("action")}
@@ -63,3 +65,15 @@ def test_stream_admin_sees_all(users, client):
     actions = _stream_actions(admin)
     assert ADMIN_MARKER in actions
     assert MEMBER_MARKER in actions
+
+
+def test_stream_resumes_after_last_seen_id(users, client):
+    admin, member = users
+    _seed(client, admin.data["user_id"], "logsadmin", ADMIN_MARKER)
+    _seed(client, member.data["user_id"], "logsmember", MEMBER_MARKER)
+    cursor = client.app.state.platform.query_activity(admin=True, limit=1)[0]["id"]
+    fresh_marker = "LOGS_AUTH_FRESH_AFTER_CURSOR"
+    _seed(client, member.data["user_id"], "logsmember", fresh_marker)
+
+    actions = _stream_actions(member, after_id=cursor)
+    assert actions == {fresh_marker}

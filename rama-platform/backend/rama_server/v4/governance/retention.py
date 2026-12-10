@@ -49,7 +49,8 @@ from ...data_paths import layout_path
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ._common import (
     GovernanceError,
@@ -168,7 +169,7 @@ class RetentionService:
 
     @classmethod
     def for_data_root(cls, data_root: Any,
-                      exports_dir: str | Path | None = None) -> "RetentionService":
+                      exports_dir: str | Path | None = None) -> RetentionService:
         paths = default_store_paths(data_root)
         stores = {k: v for k, v in paths.items() if k != "gov"}
         if exports_dir is None:
@@ -829,7 +830,7 @@ class RetentionService:
     def close(self) -> None:
         self._db.close()
 
-    def __enter__(self) -> "RetentionService":
+    def __enter__(self) -> RetentionService:
         return self
 
     def __exit__(self, *exc: Any) -> None:

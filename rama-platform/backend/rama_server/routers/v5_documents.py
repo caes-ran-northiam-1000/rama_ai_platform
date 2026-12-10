@@ -28,7 +28,7 @@ from ..v5.content.extract import (
     extraction_warning_block, normalized_document_meta,
     normalized_to_blocks)
 from ..v5.content.transform import (
-    TransformError, TransformRequest, apply_transform,
+    TransformRequest, apply_transform,
     blocks_from_dicts, supported_operations)
 
 router = APIRouter(tags=["v5-documents"])

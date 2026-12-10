@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import logging
 import secrets
 import threading
@@ -28,7 +27,7 @@ from ..rag.ingest import ingest_path
 from ..rag.parsers import kind_for, ParseError
 from ..rag.pipeline import AnswerRequest, _public_record
 from .. import quotas
-from ..security import (CSRF_HEADER, SESSION_COOKIE, Principal, cookie_kwargs,
+from ..security import (SESSION_COOKIE, Principal, cookie_kwargs,
                         optional_principal, require_admin, require_user, require_verified)
 from .chat import ChatBody, _persist, visible_collection_ids
 
@@ -532,7 +531,6 @@ class V3Activate(BaseModel):
 @router.post("/api/v3/models/activate")
 async def v3_models_activate(body: V3Activate, request: Request,
                              p: Principal = Depends(require_admin)) -> dict:
-    from ..llm.backends import BACKEND_TYPES, build_backend
     from ..llm.base import BackendError
     try:
         return await request.app.state.models.activate(body.backend, body.config)

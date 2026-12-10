@@ -35,11 +35,11 @@ tools) re-validate the exact action payload against V4 approvals.
 """
 from __future__ import annotations
 
-from ...data_paths import store_path
 import logging
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ..contracts import DataClass
 from ..flags import flag_enabled
@@ -126,7 +126,7 @@ class ToolServiceBundle:
     @classmethod
     def from_settings(cls, settings: Any, *, index: Any = None,
                       intake: Any = None, context: Any = None,
-                      approvals: Any = None) -> "ToolServiceBundle":
+                      approvals: Any = None) -> ToolServiceBundle:
         """Build a bundle from app settings, mirroring ``app.py`` paths.
 
         ``index`` may be a ``KnowledgeIndex`` (wrapped in ``V5IndexService``)

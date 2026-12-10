@@ -15,6 +15,7 @@ import json
 import socket
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -195,6 +196,7 @@ class LogClient:
         self._me: dict | None = None
         self._lock = threading.RLock()
         self._stream_res = None
+        self._last_log_id = 0
 
     # -- low level ---------------------------------------------------------
     def _cookie_header(self) -> str | None:
@@ -269,7 +271,10 @@ class LogClient:
     # -- logs --------------------------------------------------------------
     def list_logs(self, limit: int = 500) -> list[LogRow]:
         self.ensure_session()
-        return rows_from_payload(self._call("GET", f"/api/logs?limit={int(limit)}"))
+        rows = rows_from_payload(self._call("GET", f"/api/logs?limit={int(limit)}"))
+        self._last_log_id = max(
+            self._last_log_id, max((row.id for row in rows), default=0))
+        return rows
 
     def export_csv(self) -> bytes:
         self.ensure_session()
@@ -293,10 +298,13 @@ class LogClient:
     def stream(self, on_rows: Callable[[list[LogRow]], None], stop: threading.Event,
                *, on_open: Callable[[], None] | None = None,
                on_beat: Callable[[], None] | None = None,
-               idle_timeout: float = 75.0) -> None:
+               idle_timeout: float = 75.0, after_id: int | None = None) -> None:
         """SSE tail. Returns when stop is set; raises on drop/idle so the caller reconnects."""
         self.ensure_session()
-        req = urllib.request.Request(f"{self.base}/api/logs/stream", method="GET")
+        cursor = self._last_log_id if after_id is None else max(0, int(after_id))
+        query = urllib.parse.urlencode({"after_id": cursor})
+        req = urllib.request.Request(
+            f"{self.base}/api/logs/stream?{query}", method="GET")
         req.add_header("Accept", "text/event-stream")
         req.add_header("Cache-Control", "no-cache")
         req.add_header("X-Rama-Client", "master-log-gui")
@@ -337,6 +345,8 @@ class LogClient:
                         except ValueError:
                             rows = []
                         if rows:
+                            self._last_log_id = max(
+                                self._last_log_id, max((row.id for row in rows), default=0))
                             on_rows(rows)
                     continue
                 if text.startswith(":"):

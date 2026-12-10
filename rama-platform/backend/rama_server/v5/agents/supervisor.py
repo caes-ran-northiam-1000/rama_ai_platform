@@ -34,23 +34,24 @@ import os
 import sqlite3
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable, Iterable, Mapping
 
 SCHEMA_VERSION = "v5.agents.supervisor/1"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _aware(dt: datetime) -> datetime:
     """Normalize to an aware UTC datetime (naive input assumed UTC)."""
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 class AgentHealth(str, Enum):
@@ -206,7 +207,7 @@ class SQLiteAgentStore:
             dict(record), ensure_ascii=False, sort_keys=True,
             separators=(",", ":"),
         )
-        updated_at = datetime.now(timezone.utc).isoformat()
+        updated_at = datetime.now(UTC).isoformat()
         with self._lock:
             self._ensure_open()
             with self._conn:
@@ -270,7 +271,7 @@ class TaskAssignment:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "TaskAssignment":
+    def from_dict(cls, data: Mapping[str, Any]) -> TaskAssignment:
         return cls(
             task_id=str(data["task_id"]),
             run_id=data.get("run_id"),
@@ -329,7 +330,7 @@ class AgentRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "AgentRecord":
+    def from_dict(cls, data: Mapping[str, Any]) -> AgentRecord:
         tasks = {
             str(k): TaskAssignment.from_dict(v)
             for k, v in (data.get("tasks") or {}).items()

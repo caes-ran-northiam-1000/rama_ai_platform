@@ -33,11 +33,11 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Callable, Mapping, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+from collections.abc import Callable, Mapping
 
 from ..contracts import DataClass
-from .contracts import DATA_CLASS_RANK, SideEffectClass, ToolSpec
+from .contracts import DATA_CLASS_RANK, ToolSpec
 
 SCHEMA_VERSION = "v5.tools.gateway/1"
 
@@ -436,7 +436,7 @@ class InMemoryToolGateway:
         *,
         approval: Any = None,
         trace_id: str | None = None,
-    ) -> "BoundToolGateway":
+    ) -> BoundToolGateway:
         """Bind identity (+ optional approval) for repeated invokes.
 
         The returned object satisfies the ``v5.agents.worker.ToolGateway``

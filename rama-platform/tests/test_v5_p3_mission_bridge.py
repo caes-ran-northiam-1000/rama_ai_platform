@@ -17,7 +17,6 @@ Covers the narrow bridge added on top of WP-18 (``v5.research_missions``):
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 
 import pytest
 

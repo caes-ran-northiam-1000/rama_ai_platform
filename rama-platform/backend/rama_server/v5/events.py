@@ -32,7 +32,8 @@ path — a broken event store must not fail a user-visible transition
 from __future__ import annotations
 
 import logging
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ..v4.events import emit as _v4_emit
 

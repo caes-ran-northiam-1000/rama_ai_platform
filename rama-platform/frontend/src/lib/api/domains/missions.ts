@@ -25,6 +25,9 @@ export const missionApi = {
   async getMission(id: string): Promise<Record<string, unknown>> {
     return rama(`/api/v5/missions/${encodeURIComponent(id)}`)
   },
+  async getMissionTask(id: string, taskId: string): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/missions/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`)
+  },
   async advanceMission(id: string): Promise<Record<string, unknown>> {
     return rama(`/api/v5/missions/${encodeURIComponent(id)}/advance`,
       { method: 'POST', body: {} })

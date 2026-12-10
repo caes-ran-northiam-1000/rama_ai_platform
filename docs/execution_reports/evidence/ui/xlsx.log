@@ -1,0 +1,104 @@
+Dev login via UI; data.xlsx set through file input; submitted: Summarize each sheet in the attached workbook.
+Rendered UI tail:
+east two relevant settings in Technical Communication, and what explains the difference?
+INSURANCE AND ACTUARIAL SCIENCE
+Within insurance and actuarial science, what ethical, safety, equity, or environmental dilemmas are associated with reinsurance structures?
+ZOOLOGY
+How do protected areas support endangered species?
+SATELLITE REMOTE OPERATIONS
+In Satellite Remote Operations, which interacting processes govern constellation coordination, and which process is likely to be rate-limiting?
+URBAN PLANNING AND REGIONAL DEVELOPMENT
+In Urban Planning and Regional Development, how does urban informality vary across environments, populations, scales, or operating conditions?
+LEGAL THEORY AND JURISPRUDENCE
+Within legal theory and jurisprudence, what conceptual distinctions are essential for a rigorous account of legal personhood, and why do they matter?
+PSYCHOMETRICS AND MEASUREMENT THEORY
+Within psychometrics and measurement theory, which assumptions do leading models of assessment fairness make, and what happens when those assumptions fail?
+RENEWABLE ENERGY SYSTEMS
+What are the most common misconceptions about solar curtailment?
+ASTROBIOLOGY
+What evidence would convince a skeptic that current thinking about panspermia hypothesis is correct?
+AI EVALUATION AND BENCHMARK SCIENCE
+Within ai evaluation and benchmark science, under what conditions does benchmark saturation change across scales, contexts, or populations?
+CLINICAL NUTRITION SCIENCE
+Which historical turning points most changed professional understanding of nutrition and chronic disease in Clinical Nutrition Science?
+ARCHITECTURAL HISTORY
+How can vernacular building traditions be quantified in Architectural History, and what sources of measurement error could distort the result?
+PAIN SCIENCE
+Within pain science, what practical decisions depend on understanding ethical questions in pain research, and how should decision-makers use the available knowledge?
+ANIMAL NUTRITION
+What are the practical consequences of getting amino acid balancing wrong?
+LAW
+What is diplomatic recognition?
+NEW CHAT
+All sources
+Rama · Default
+Canvas
+0 artifacts in this workspace
+WORKSPACE
+0
+Nothing here yet
+
+Save an answer or a generated artifact to work with it here.
+
+Add latest answer
+Pitch deck
+Lesson plan
+Landing page
+Flowchart
+Data table
+Your working canvas
+
+Save a response or generated artifact to preview, edit and compare it here.
+Network:
+200 GET /src/lib/api/client.ts
+200 GET /src/lib/api/ramaAdapter.ts
+200 GET /src/lib/api/domains/chat.ts
+200 GET /src/lib/api/domains/missions.ts
+200 GET /api/auth/me
+200 GET /api/auth/me
+200 GET /api/sydney/notifications
+200 GET /api/account/preferences
+200 GET /api/conversations
+200 GET /api/sydney/workspace/projects
+200 GET /api/v5/artifact-store
+200 GET /api/v4/memory
+200 GET /api/sydney/notifications
+200 GET /api/models/options
+200 GET /src/lib/api/client.ts
+200 GET /src/lib/api/ramaAdapter.ts
+200 GET /src/lib/api/domains/chat.ts
+200 GET /api/knowledge/collections
+200 GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+200 GET /api/models/options
+200 GET /api/v5/artifacts
+200 GET /api/v5/artifacts
+200 GET /api/auth/me
+200 GET /api/auth/me
+500 GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+200 GET /api/knowledge/collections/14f18770c3d64b1f8fc97f8eda8e0a66/documents
+200 GET /api/sydney/notifications
+200 GET /api/account/preferences
+200 GET /api/conversations
+200 GET /api/sydney/workspace/projects
+200 GET /api/v5/artifact-store
+200 GET /api/v4/memory
+200 GET /api/models/options
+200 GET /api/v5/artifacts
+200 GET /api/sydney/notifications
+200 GET /api/sydney/workspace/projects/a896b7b3-4ab9-4f62-b39e-579021ad9524
+200 GET /api/knowledge/collections/3b1087852f554db385860767ef464120/documents
+200 GET /api/knowledge/collections
+200 GET /api/models/options
+200 GET /api/v5/artifacts
+200 GET /api/sydney/workspace/projects/206aa1b9-0c93-4c28-944f-21ee545c606e
+200 GET /api/knowledge/collections/e2b8ec8619f740959c298506dfab82aa/documents
+200 GET /api/sydney/workspace/projects/dc55d377-0b8c-4953-9415-1e1bd033f221
+200 GET /api/sydney/workspace/projects/c0b9a2c5-c6f3-47e6-b977-725b95564a13
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections/14f18770c3d64b1f8fc97f8eda8e0a66/documents
+200 GET /api/knowledge/collections/3b1087852f554db385860767ef464120/documents
+200 GET /api/knowledge/collections/e2b8ec8619f740959c298506dfab82aa/documents
+200 GET /api/knowledge/collections
+200 GET /api/knowledge/collections
+200 GET /api/sydney/notifications

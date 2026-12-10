@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from typing import Any
 
@@ -24,7 +24,7 @@ EXECUTOR_VERSION = "v5.compute.executor/1.0.0"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def canonical_json(value: Any) -> str:
@@ -92,7 +92,7 @@ class TransformationSpec(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _args_is_object(self) -> "TransformationSpec":
+    def _args_is_object(self) -> TransformationSpec:
         if not isinstance(self.args, dict):
             raise ValueError("transformation_spec.args must be an object")
         return self
@@ -126,7 +126,7 @@ class ComputationJob(BaseModel):
     created_at: datetime = Field(default_factory=_utcnow)
 
     @model_validator(mode="after")
-    def _params_is_object(self) -> "ComputationJob":
+    def _params_is_object(self) -> ComputationJob:
         if not isinstance(self.params, dict):
             raise ValueError("params must be an object")
         return self

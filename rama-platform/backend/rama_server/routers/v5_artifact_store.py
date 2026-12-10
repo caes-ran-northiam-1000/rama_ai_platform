@@ -29,7 +29,7 @@ def _store(request: Request) -> ArtifactStore:
 def _call(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
-    except ArtifactNotFound as exc:
+    except ArtifactNotFound:
         raise HTTPException(404, "Artifact not found.") from None
     except ArtifactConflict as exc:
         raise HTTPException(409, str(exc)) from None

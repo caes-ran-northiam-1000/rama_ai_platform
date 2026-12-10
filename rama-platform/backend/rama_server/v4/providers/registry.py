@@ -32,11 +32,12 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from .base import (ProviderAuthError, ProviderError, ProviderRateLimited,
                    ProviderUnavailable, SearchHit, SearchRequest,
-                   SearchProvider, utcnow)
+                   SearchProvider)
 
 log = logging.getLogger(__name__)
 

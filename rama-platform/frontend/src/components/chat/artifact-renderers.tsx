@@ -127,8 +127,20 @@ export function AdvancedDiff({ before, after, language }: { before: string; afte
 
 /* ---------------- editing ---------------- */
 
-export function RichTextEditor({ content, onChange }: { content: string; onChange: (v: string) => void }) {
-  return <Shell label="editor"><LazyRichEditor content={content} onChange={onChange} /></Shell>
+export function RichTextEditor({ content, onChange, onError }: {
+  content: string
+  onChange: (v: string) => void
+  onError?: (message: string) => void
+}) {
+  // Charts inside a document render with the same Plotly renderer as chart artifacts.
+  const renderChart = (spec: Record<string, unknown>) => (
+    <Suspense fallback={null}><LazyPlot spec={spec} /></Suspense>
+  )
+  return (
+    <Shell label="editor">
+      <LazyRichEditor content={content} onChange={onChange} renderChart={renderChart} onError={onError} />
+    </Shell>
+  )
 }
 
 export function CodeEditorField({ value, onChange, language, dark, label }: {

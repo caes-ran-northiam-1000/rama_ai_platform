@@ -3,9 +3,8 @@ cross-user access, anonymous access, and revoked/disabled sessions."""
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
-from conftest import PASSWORD, User, register, sse_events
+from conftest import User, register, sse_events
 
 
 @pytest.fixture

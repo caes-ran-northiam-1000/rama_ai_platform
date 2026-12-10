@@ -1,0 +1,4 @@
+Rama audit fixture
+
+The observatory recorded 17 meteor events on Tuesday.
+The calibration temperature was 21 degrees Celsius.

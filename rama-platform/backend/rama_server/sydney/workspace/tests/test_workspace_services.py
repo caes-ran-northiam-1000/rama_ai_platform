@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from services.projects_service import ProjectService
 from services.document_intelligence_service import (
     DocumentIntelligenceService,
-    ParsedDocument,
 )
 from export.chat_export_service import ChatExportService
 from speech.speech_service import SpeechService

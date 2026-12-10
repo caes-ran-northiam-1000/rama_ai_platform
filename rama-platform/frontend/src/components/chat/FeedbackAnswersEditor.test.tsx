@@ -20,23 +20,21 @@ describe('FeedbackAnswersEditor', () => {
     }
 
     const { container } = render(<Harness />)
-    const sections = container.querySelectorAll('.fb-answer-section')
+    const sections = container.querySelectorAll('.fb-card-section')
     expect(sections).toHaveLength(2)
     expect(sections[0].textContent).toContain('Original answer')
     expect(sections[1].textContent).toContain('What should the answer say?')
 
-    const originalRating = screen.getByRole('radiogroup', { name: 'Rate the original answer' })
-    fireEvent.click(within(originalRating).getByRole('button', { name: '5' }))
-    expect(originalRating
-      .querySelector('[aria-pressed="true"]')?.textContent).toBe('5')
+    const originalRating = screen.getByRole('slider', { name: 'Rate the original answer' })
+    fireEvent.change(originalRating, { target: { value: '75' } })
+    expect(originalRating).toHaveValue('75')
 
     fireEvent.change(screen.getByLabelText(/What should the answer say/),
       { target: { value: 'A better answer' } })
-    const answerGroup = screen.getByRole('radiogroup', { name: 'Rate this correct answer' })
-    fireEvent.click(within(answerGroup).getByRole('button', { name: '4' }))
-    expect(answerGroup.querySelector('[aria-pressed="true"]')?.textContent).toBe('4')
-    expect(originalRating
-      .querySelector('[aria-pressed="true"]')?.textContent).toBe('5')
+    const answerRating = screen.getByRole('slider', { name: 'Rate this correct answer' })
+    fireEvent.change(answerRating, { target: { value: '80' } })
+    expect(answerRating).toHaveValue('80')
+    expect(originalRating).toHaveValue('75')
   })
 
   it('adds at most five alternate correct answers', () => {

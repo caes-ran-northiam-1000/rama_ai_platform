@@ -26,6 +26,8 @@ export interface MessageContext {
     depth?: string
     response_format?: string
     comprehensive?: boolean
+    image_path?: 'native' | 'helper' | 'preview' | 'unsupported_too_many' | null
+    image_source?: string | null
   }
   history_turns?: number
   memory_items?: number
@@ -251,7 +253,7 @@ export interface Artifact {
   messageId?: string
   projectId?: string
   title: string
-  kind: 'brief' | 'table' | 'checklist' | 'timeline' | 'chart' | 'document' | 'diagram' | 'image' | 'dataset'
+  kind: 'brief' | 'table' | 'checklist' | 'timeline' | 'chart' | 'document' | 'diagram' | 'image' | 'dataset' | 'export'
   content: string
   // typed block artifacts: { blockId, lang, code } captured from a rich fence
   spec?: Record<string, unknown>

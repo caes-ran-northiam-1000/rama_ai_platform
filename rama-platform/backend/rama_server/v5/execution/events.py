@@ -8,7 +8,7 @@ UI streams, replay) never parse runtime-specific payloads.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 SCHEMA_VERSION = "v5.events/1"
@@ -25,7 +25,7 @@ EVENT_KINDS: frozenset[str] = frozenset({
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)

@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ...core_rag.sydney_conflicts import ConflictDetector
 from ...core_rag.sydney_retrieval import RetrievedRecord
@@ -74,7 +75,7 @@ _MIN_YEAR, _MAX_YEAR = 1500, 2100
 
 _NEGATIONS = {"not", "no", "never", "cannot", "can't", "without", "false",
               "neither", "nor", "doesn't", "don't", "isn't", "wasn't",
-              "didn't", "won't", "cannot"}
+              "didn't", "won't"}
 _POSITIVE = {
     "good", "great", "effective", "successful", "success", "positive",
     "benefit", "benefits", "supports", "supported", "support", "increase",

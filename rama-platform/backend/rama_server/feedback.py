@@ -188,6 +188,10 @@ def _schema_record(raw: dict, record_number: int = 1) -> dict:
             "parent_record_id": raw.get("parent_record_id"), "kind": "knowledge_qa_feedback",
             "tags": _as_list(raw.get("tags")), "extensions": {**(raw.get("extensions") or {}), **extensions},
         }
+        if raw.get("_valid") is False:
+            # Retain misaligned legacy rows for audit, but keep them out of
+            # trusted/admin evaluation views after schema migration.
+            record["extensions"]["_legacy_row_valid"] = False
         fb = {
             "id": feedback_id, "created_at": str(raw.get("created_at") or timestamp),
             "updated_at": str(raw.get("updated_at") or timestamp),
@@ -228,14 +232,14 @@ def _with_legacy(record: dict) -> dict:
         "reasoning": fb.get("rationale", ""), "context": ext.get("context", ""),
         "messages": source.get("context_messages", []), "language": fb.get("language", "en"),
         "topic": ext.get("topic", ""), "tags": record.get("tags", []),
-        "source_location": next(iter((u for e in fb.get("evidence_items", []) for u in e.get("urls", []))), ""),
+        "source_location": next(iter(u for e in fb.get("evidence_items", []) for u in e.get("urls", [])), ""),
         "rating": rating(original.get("rating")), "feedback_category": ext.get("feedback_category", ""),
         "error-category": ext.get("error-category", ""), "user_comment": fb.get("user_comment", ""),
         "master_rating": master, "review_type": ext.get("review_type", ""),
         "aspects": fb.get("aspects", []),
         "original_rating": rating(original.get("rating")), "corrected_rating": rating(chosen.get("rating")),
         "timestamp": fb.get("created_at", ""), "user_id": fb.get("annotator", {}).get("id", ""),
-        "username": ext.get("username", ""), "_valid": True,
+        "username": ext.get("username", ""), "_valid": ext.get("_legacy_row_valid") is not False,
         "tags_list": record.get("tags", []), "record_id": record.get("record_id"),
     }
     return {**record, **legacy}
@@ -349,7 +353,7 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
                 record.pop(key, None)
             # Store only the versioned canonical schema. Compatibility fields are projections.
             record = {k: record.get(k) for k in (
-                "schema", "schema_version", "record_id", "title ", "collection", "parent_record_id",
+                "schema", "schema_version", "record_id", "title", "collection", "parent_record_id",
                 "kind", "tags", "extensions", "feedback")}
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     tmp.replace(path)

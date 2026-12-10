@@ -8,7 +8,6 @@ handling, scope/owner isolation, size + secret caps, restart recovery via
 """
 from __future__ import annotations
 
-import json
 import sqlite3
 from dataclasses import replace
 
@@ -19,7 +18,6 @@ from rama_server.v5.agents.catalog import CatalogService
 from rama_server.v5.agents.profiles import AgentProfile
 from rama_server.v5.agents.supervisor import AgentSupervisor, SQLiteAgentStore
 from rama_server.v5.execution.checkpoints import (
-    CheckpointEnvelope,
     CheckpointIntegrityError,
     CheckpointStoreError,
     InMemoryCheckpointStore,

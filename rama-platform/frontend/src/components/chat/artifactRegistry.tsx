@@ -5,6 +5,7 @@
  * `artifactEntryFor` instead of growing their own switch statements, so a
  * new kind plugs in here without touching the panel.
  */
+import ExportPreview from './renderers/ExportPreview'
 import type { ReactNode } from 'react'
 import type { Artifact } from '../../types'
 import type { IconName } from '../common/Icon'
@@ -87,6 +88,10 @@ const KINDS: Record<string, ArtifactKindDef> = {
     preview: ({ content }) => (
       <div className="cv-markdown-preview"><Markdown source={content} lookup={NO_LOOKUP} complete /></div>
     ),
+  },
+  export: {
+    id: 'export', label: 'Export', icon: 'download', editor: 'none',
+    preview: ({ item }) => <ExportPreview artifact={item} />,
   },
   code: {
     id: 'code', label: 'Code', icon: 'terminal', editor: 'code',

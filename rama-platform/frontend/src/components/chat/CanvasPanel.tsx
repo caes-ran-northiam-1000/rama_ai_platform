@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent as ReactFormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useSyncExternalStore,
@@ -32,17 +33,27 @@ import { clockTime } from '../../lib/chat/time'
 import { useCanvasHost } from '../../lib/chat/canvas-host'
 import { createDraftStorage, useLocalDrafts } from '../../hooks/useLocalDrafts'
 import Icon, { type IconName } from '../common/Icon'
+import RichTextEditor from '../shelf/RichTextEditor'
 import { useCanvasWorkspace } from '../../hooks/useCanvasWorkspace'
 import { useDiffLines } from '../../lib/chat/useDiffLines'
 import { api } from '../../lib/api/client'
 import { resolveContextRefs } from '../../lib/chat/contextRefs'
-import { exportDocx, exportImage, exportPdf, exportPptx } from '../../lib/export/exporters'
+import { downloadBytes, exportImage } from '../../lib/export/exporters'
+import { runExport, type ExportOutcome, type ExportProgress } from '../../lib/export/exportJob'
+import { DEFAULT_PRESET_ID, PRESETS } from '../../lib/export/presets'
+import type { LocalExportFormat } from '../../lib/export/build'
+import { requestPandocExport, PandocUnavailableError, type PandocTarget } from '../../lib/export/pandoc'
+import { appendToDocument, chartMarkdown, subscribeDocumentInsert } from '../../lib/export/fromSelection'
+import { buildExportArtifact, type ExportRecord } from '../../lib/artifacts/exportArtifact'
+import { documentRasterizer } from './exportRasterizer'
+import ExportPreflight from './ExportPreflight'
+import './export-preflight.css'
 import { activeJobs, cancelJob, clearFinishedJobs, enqueueJob, listJobs, subscribeJobs } from '../../lib/artifacts/jobQueue'
 import {
-  ArtifactPreview, artifactEditorFor, artifactIconFor, artifactKindLabel,
+  ArtifactPreview, artifactIconFor, artifactKindLabel,
   artifactLanguageFor, prefetchArtifact,
 } from './artifactRegistry'
-import { AdvancedDiff, RichTextEditor, CodeEditorField, MathPreview } from './artifact-renderers'
+import { AdvancedDiff, CodeEditorField, MathPreview } from './artifact-renderers'
 import ErrorBoundary from './ErrorBoundary'
 import './fences'
 import './canvas.css'
@@ -163,8 +174,11 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     flush: flushDraft, read: readDraft, restore: restoreDraft,
   } = useLocalDrafts(draftStorage, DRAFT_DEBOUNCE_MS)
   const [compareVersion, setCompareVersion] = useState<number | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const [exportPresetId, setExportPresetId] = useState(DEFAULT_PRESET_ID)
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null)
+  const [pendingExport, setPendingExport] = useState<{ outcome: ExportOutcome; source: Artifact; format: string } | null>(null)
+  const exportController = useRef<AbortController | null>(null)
   const [editBusy, setEditBusy] = useState(false)
   // AI edit awaiting review: { artifactId, content, summary } — applied only on Accept.
   const [pendingEdit, setPendingEdit] = useState<{ artifactId: string; content: string; summary: string } | null>(null)
@@ -172,6 +186,8 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const [customEditOpen, setCustomEditOpen] = useState(false)
   const [customEditText, setCustomEditText] = useState('')
   const [versionLabel, setVersionLabel] = useState('')
+  const [titleEditing, setTitleEditing] = useState(false)
+  const [titleDraft, setTitleDraft] = useState('')
   const jobs = useSyncExternalStore(subscribeJobs, listJobs)
   const [menuOpen, setMenuOpen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(width)
@@ -244,6 +260,11 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey])
 
+  useEffect(() => {
+    setTitleEditing(false)
+    setTitleDraft('')
+  }, [selectedKey])
+
   useEffect(() => () => document.body.classList.remove('cv-resizing'), [])
 
   const changeMode = (nextMode: CanvasMode) => {
@@ -275,6 +296,24 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     announce('Discarded unsaved changes.')
   }
 
+  const beginTitleEdit = () => {
+    if (!selected) return
+    setTitleDraft(selected.title || 'Untitled artifact')
+    setTitleEditing(true)
+  }
+
+  const submitTitleEdit = (event: ReactFormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!selected) return
+    const title = titleDraft.trim()
+    if (!title) return
+    if (title !== selected.title) {
+      app.renameArtifact(selected.id, title)
+      announce(`Renamed artifact to "${title}".`)
+    }
+    setTitleEditing(false)
+  }
+
   const restoreVersion = (versionNumber: number) => {
     if (!selected) return
     const version = versionOf(selected).find(item => item.n === versionNumber)
@@ -294,6 +333,14 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     }
     await host.addLatestAnswer(latestAnswer)
     announce('Added the latest answer to Deliverables.')
+  }
+
+  const createDocument = () => {
+    const id = app.createBlankDocument()
+    setSelectedId(id)
+    setMode('edit')
+    setCompareVersion(null)
+    announce('Created a blank document. Start writing in the editor.')
   }
 
   const askRama = async () => {
@@ -330,6 +377,23 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const exportFormat = selected
     ? exportPayload(selected.canvasKind, working, artifactLanguageFor(selected))
     : null
+
+  // Latest selection and working text for the insert listener, which is subscribed once.
+  const selectedRef = useRef(selected)
+  const workingRef = useRef(working)
+  selectedRef.current = selected
+  workingRef.current = working
+
+  useEffect(() => subscribeDocumentInsert(markdown => {
+    const current = selectedRef.current
+    if (!current || current.canvasKind !== 'document') {
+      app.showToast('Open a document in Canvas to add content to it.')
+      return
+    }
+    setMode('edit')
+    updateDraft(current.id, appendToDocument(workingRef.current, markdown))
+    announce(`Added to ${current.title}. Save to keep it.`)
+  }), [app, updateDraft])
 
   const editDiff = useMemo(
     () => (pendingEdit && selected ? diffLines(working, pendingEdit.content) : []),
@@ -425,7 +489,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       }, artifactId)
     }
     announce('Queued 3 variations — watch the build tray.')
-    setEditOpen(false)
+    setMenuOpen(false)
   }
 
   const shareArtifact = async () => {
@@ -470,7 +534,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       ? `${resolved.text}${resolved.context}`
       : instruction
     setEditBusy(true)
-    setEditOpen(false)
+    setMenuOpen(false)
     // Parallel job queue: edits run alongside other work, capped at 3
     // concurrent streams, and appear in the build tray.
     enqueueJob(`AI edit: ${instruction.slice(0, 60)}`, async () => {
@@ -489,21 +553,115 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     else announce('Copy failed. Select the content and copy it manually.', 'assertive')
   }
 
-  const exportAs = async (format: 'pdf' | 'docx' | 'pptx' | 'png' | 'svg') => {
-    if (!selected || !exportFormat) return
-    const title = selected.title || 'artifact'
-    try {
-      if (format === 'pdf') await exportPdf(title, exportFormat.body)
-      else if (format === 'docx') await exportDocx(title, exportFormat.body)
-      else if (format === 'pptx') await exportPptx(title, exportFormat.body)
-      else {
-        const node = bodyRef.current?.querySelector('.cv-body') as HTMLElement | null
-        if (!node) { announce('Nothing rendered to capture yet.', 'assertive'); return }
-        await exportImage(node, title, format)
+  /** Markdown for the selected item: documents as-is; charts and code as a figure or fenced block. */
+  const markdownForSelected = (): string => {
+    if (!selected) return ''
+    if (selected.canvasKind === 'document') return working
+    const body = unwrapFence(working)
+    if (selected.canvasKind === 'chart') {
+      try {
+        const spec: unknown = JSON.parse(body)
+        if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
+          return chartMarkdown({ caption: selected.title, spec: spec as Record<string, unknown> })
+        }
+      } catch {
+        // Not JSON: export as a code block instead.
       }
-      announce(`Exported ${title}.${format}.`)
-    } catch {
-      announce(`Export as ${format.toUpperCase()} failed.`, 'assertive')
+    }
+    return `\`\`\`${artifactLanguageFor(selected) ?? ''}\n${body}\n\`\`\``
+  }
+
+  const fromOutcome = (outcome: ExportOutcome) => ({
+    bytes: outcome.bytes,
+    mime: outcome.mime,
+    filename: outcome.filename,
+    preset: outcome.preset,
+    pages: outcome.pages,
+    fingerprint: outcome.fingerprint,
+    words: outcome.preflight.words,
+    figures: outcome.preflight.figures,
+    warnings: outcome.preflight.warnings,
+  })
+
+  /** Downloads the file and records it in Deliverables as a derived child of the source. */
+  const finishExport = (result: ReturnType<typeof fromOutcome>, source: Artifact, format: string) => {
+    downloadBytes(result.bytes, result.mime, result.filename)
+    const record = buildExportArtifact(source, {
+      format: format as ExportRecord['format'],
+      filename: result.filename,
+      mime: result.mime,
+      bytes: result.bytes,
+      preset: result.preset,
+      pages: result.pages,
+      words: result.words,
+      figures: result.figures,
+      fingerprint: result.fingerprint,
+      warnings: result.warnings,
+    }, { id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, now: new Date().toISOString() })
+    app.createExportArtifact(record)
+    announce(`Exported ${result.filename}. Saved to Deliverables.`)
+  }
+
+  const exportAs = async (format: LocalExportFormat | PandocTarget | 'png' | 'svg') => {
+    if (!selected) return
+    const title = selected.title || 'artifact'
+    if (format === 'png' || format === 'svg') {
+      const node = bodyRef.current?.querySelector('.cv-body') as HTMLElement | null
+      if (!node) { announce('Nothing rendered to capture yet.', 'assertive'); return }
+      try {
+        await exportImage(node, title, format)
+        announce(`Exported ${title}.${format}.`)
+      } catch {
+        announce(`Export as ${format.toUpperCase()} failed.`, 'assertive')
+      }
+      return
+    }
+    const source = selected
+    const controller = new AbortController()
+    exportController.current?.abort()
+    exportController.current = controller
+    setExportProgress({ stage: 'prepare', ratio: 0, detail: 'Starting' })
+    try {
+      const request = {
+        title,
+        markdown: markdownForSelected(),
+        updatedAt: source.updatedAt,
+        presetId: exportPresetId,
+        rasterizer: documentRasterizer(),
+        signal: controller.signal,
+        onProgress: setExportProgress,
+      }
+      if (format === 'latex-pdf' || format === 'latex' || format === 'typst') {
+        const bundle = await runExport({ ...request, format: 'markdown-zip' })
+        const converted = await requestPandocExport({ target: format, title, bundle: bundle.bytes, signal: controller.signal })
+        finishExport({
+          bytes: converted.bytes,
+          mime: converted.mime,
+          filename: converted.filename,
+          preset: bundle.preset,
+          pages: bundle.pages,
+          fingerprint: bundle.fingerprint,
+          words: bundle.preflight.words,
+          figures: bundle.preflight.figures,
+          warnings: bundle.preflight.warnings,
+        }, source, format)
+        return
+      }
+      const outcome = await runExport({ ...request, format })
+      if (outcome.preflight.requiresConfirmation) setPendingExport({ outcome, source, format })
+      else finishExport(fromOutcome(outcome), source, format)
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        announce('Export cancelled.')
+      } else if (error instanceof PandocUnavailableError) {
+        app.showToast(error.message)
+      } else {
+        app.showToast(error instanceof Error ? error.message : 'Export failed.')
+        announce('Export failed.', 'assertive')
+      }
+    } finally {
+      setExportProgress(null)
+      if (exportController.current === controller) exportController.current = null
     }
   }
 
@@ -559,17 +717,6 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     selectItem(target)
     virtualizer.scrollToIndex(next)
     requestAnimationFrame(() => document.getElementById(`cv-opt-${target.id}`)?.focus())
-  }
-
-  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const index = MODES.findIndex(tab => tab.id === mode)
-    let next = -1
-    if (event.key === 'ArrowRight') next = (index + 1) % MODES.length
-    if (event.key === 'ArrowLeft') next = (index - 1 + MODES.length) % MODES.length
-    if (next === -1) return
-    event.preventDefault()
-    changeMode(MODES[next].id)
-    requestAnimationFrame(() => document.getElementById(`cv-tab-${MODES[next].id}`)?.focus())
   }
 
   const hasAssistantMessage = latestAnswer !== undefined
@@ -629,16 +776,28 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
           </div>
         </div>
         <div className="cv-header-actions">
-          <button
-            type="button"
-            className="cv-icon-button"
-            onClick={() => void createFromLatestMessage()}
-            disabled={!hasAssistantMessage}
-            title="Add latest answer to Canvas"
-            aria-label="Add latest answer to Canvas"
-          >
-            <Icon name="plus" size={17} />
-          </button>
+          <DropdownMenu.Root open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                className="cv-icon-button"
+                title="Create or add to Canvas"
+                aria-label="Create or add to Canvas"
+              >
+                <Icon name="plus" size={17} />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="menu-pop down end" align="end" sideOffset={6} aria-label="Create or add to Canvas">
+                <DropdownMenu.Item onSelect={createDocument}>
+                  <Icon name="edit" size={14} /> Create document
+                </DropdownMenu.Item>
+                <DropdownMenu.Item disabled={!hasAssistantMessage} onSelect={() => void createFromLatestMessage()}>
+                  <Icon name="shelf" size={14} /> Add latest answer
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
           {onClose && (
             <button
               type="button"
@@ -677,6 +836,9 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                   onClick={() => void createFromLatestMessage()}
                 >
                   Add latest answer
+                </button>
+                <button type="button" className="cv-small-action" onClick={createDocument}>
+                  Create document
                 </button>
                 <div className="cv-starters" aria-label="Starter prompts">
                   {STARTER_TEMPLATES.map(t => (
@@ -748,8 +910,31 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
             <>
               <div className="cv-artifact-heading">
                 <div className="cv-artifact-title">
-                  <span>{artifactKindLabel(selected)}</span>
-                  <h2 title={selected.title}>{selected.title || 'Untitled artifact'}</h2>
+                  {titleEditing ? (
+                    <form className="cv-title-editor" onSubmit={submitTitleEdit}>
+                      <input
+                        autoFocus
+                        required
+                        value={titleDraft}
+                        onChange={event => setTitleDraft(event.target.value)}
+                        aria-label="Artifact title"
+                        maxLength={120}
+                      />
+                      <button type="submit" className="cv-title-edit-button" aria-label="Save title" title="Save title">
+                        <Icon name="check" size={14} />
+                      </button>
+                      <button type="button" className="cv-title-edit-button" onClick={() => setTitleEditing(false)} aria-label="Cancel title edit" title="Cancel">
+                        <Icon name="close" size={14} />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="cv-title-display">
+                      <h2 title={selected.title}>{selected.title || 'Untitled artifact'}</h2>
+                      <button type="button" className="cv-title-edit-button" onClick={beginTitleEdit} aria-label="Rename artifact" title="Rename artifact">
+                        <Icon name="edit" size={14} />
+                      </button>
+                    </div>
+                  )}
                   <small>
                     Updated {clockTime(selected.updatedAt)}
                     {selected.threadId && selected.messageId && (
@@ -762,33 +947,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     )}
                   </small>
                 </div>
-                {dirty && <span className="cv-dirty-indicator" role="status">Unsaved changes</span>}
-              </div>
-
-              <div className="cv-mode-row">
-                <div
-                  className="cv-mode-tabs"
-                  role="tablist"
-                  aria-label="Canvas view"
-                  onKeyDown={onTabKeyDown}
-                >
-                  {MODES.map(tab => (
-                    <button
-                      key={tab.id}
-                      id={`cv-tab-${tab.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={mode === tab.id}
-                      aria-controls="cv-tabpanel"
-                      tabIndex={mode === tab.id ? 0 : -1}
-                      className={mode === tab.id ? 'is-active' : ''}
-                      onClick={() => changeMode(tab.id)}
-                    >
-                      <Icon name={tab.icon} size={14} />
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+                <div className="cv-artifact-heading-actions">
                 <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
                   <DropdownMenu.Trigger asChild>
                     <button
@@ -802,6 +961,91 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.Content className="menu-pop down end" align="end" sideOffset={6} aria-label="Artifact actions">
+                      <DropdownMenu.Label className="menu-label">View</DropdownMenu.Label>
+                      <DropdownMenu.RadioGroup
+                        aria-label="Canvas view"
+                        value={mode}
+                        onValueChange={value => {
+                          const nextMode = MODES.find(tab => tab.id === value)
+                          if (nextMode) changeMode(nextMode.id)
+                        }}
+                      >
+                        {MODES.map(tab => (
+                          <DropdownMenu.RadioItem key={tab.id} value={tab.id}>
+                            <Icon name={tab.icon} size={14} />
+                            {tab.label}
+                            <DropdownMenu.ItemIndicator>
+                              <Icon name="check" size={14} />
+                            </DropdownMenu.ItemIndicator>
+                          </DropdownMenu.RadioItem>
+                        ))}
+                      </DropdownMenu.RadioGroup>
+                      <DropdownMenu.Separator />
+                      <DropdownMenu.Label className="menu-label">Content</DropdownMenu.Label>
+                      <DropdownMenu.Item onSelect={() => void copy()}>
+                        <Icon name="copy" size={14} />
+                        Copy
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Sub>
+                        <DropdownMenu.SubTrigger>
+                          <Icon name="download" size={14} />
+                          Export
+                          <span className="cv-menu-chevron" aria-hidden="true">›</span>
+                        </DropdownMenu.SubTrigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="Export artifact as">
+                            <DropdownMenu.Label className="menu-label">Layout</DropdownMenu.Label>
+                            <DropdownMenu.RadioGroup value={exportPresetId} onValueChange={setExportPresetId}>
+                              {PRESETS.map(preset => (
+                                <DropdownMenu.RadioItem key={preset.id} value={preset.id} title={preset.description} disabled={exportProgress !== null}>
+                                  {preset.label}
+                                </DropdownMenu.RadioItem>
+                              ))}
+                            </DropdownMenu.RadioGroup>
+                            <DropdownMenu.Separator />
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('docx')}><Icon name="download" size={14} /> Word (.docx)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pdf')}><Icon name="download" size={14} /> PDF (.pdf)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pptx')}><Icon name="download" size={14} /> Slides (.pptx)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('html')}><Icon name="download" size={14} /> Web page (.html)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown')}><Icon name="download" size={14} /> Markdown (.md)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown-zip')}><Icon name="download" size={14} /> Markdown bundle (.zip)</DropdownMenu.Item>
+                            <DropdownMenu.Separator />
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex-pdf')}><Icon name="download" size={14} /> LaTeX PDF (server)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex')}><Icon name="download" size={14} /> LaTeX source (.tex)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('typst')}><Icon name="download" size={14} /> Typst source (.typ)</DropdownMenu.Item>
+                            <DropdownMenu.Separator />
+                            <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('png')}><Icon name="download" size={14} /> Image (PNG)</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('svg')}><Icon name="download" size={14} /> Vector (SVG)</DropdownMenu.Item>
+                          </DropdownMenu.SubContent>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Sub>
+                      {host.edit && (
+                        <DropdownMenu.Sub>
+                          <DropdownMenu.SubTrigger disabled={editBusy || !working.trim()}>
+                            <Icon name="edit" size={14} />
+                            {editBusy ? 'Editing…' : 'AI edit'}
+                            <span className="cv-menu-chevron" aria-hidden="true">›</span>
+                          </DropdownMenu.SubTrigger>
+                          <DropdownMenu.Portal>
+                            <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="AI edit artifact">
+                              <DropdownMenu.Item onSelect={() => void runAiEdit('Make this shorter and tighter. Keep all facts.')}><Icon name="edit" size={14} /> Shorten</DropdownMenu.Item>
+                              <DropdownMenu.Item onSelect={() => void runAiEdit('Fix grammar, spelling and unclear phrasing. Keep the meaning.')}><Icon name="edit" size={14} /> Fix writing</DropdownMenu.Item>
+                              <DropdownMenu.Item onSelect={() => void runAiEdit('Expand with more detail and structure. Keep the existing content.')}><Icon name="edit" size={14} /> Expand</DropdownMenu.Item>
+                              <DropdownMenu.Item onSelect={() => void runAiEdit('Improve structure: clearer headings, flow and scannability.')}><Icon name="edit" size={14} /> Restructure</DropdownMenu.Item>
+                              <DropdownMenu.Separator />
+                              <DropdownMenu.Item onSelect={() => setCustomEditOpen(true)}><Icon name="edit" size={14} /> Custom instruction…</DropdownMenu.Item>
+                              <DropdownMenu.Separator />
+                              <DropdownMenu.Item onSelect={runBatchVariations}><Icon name="copy" size={14} /> 3 variations (batch)</DropdownMenu.Item>
+                            </DropdownMenu.SubContent>
+                          </DropdownMenu.Portal>
+                        </DropdownMenu.Sub>
+                      )}
+                      <DropdownMenu.Item onSelect={() => void askRama()}>
+                        <Icon name="chat" size={14} />
+                        Ask Rama
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator />
+                      <DropdownMenu.Label className="menu-label">Artifact</DropdownMenu.Label>
                       <DropdownMenu.Item onSelect={() => { if (selected) { host.branch(selected.id); announce('Branched as a new artifact.'); setMenuOpen(false) } }}>
                         <Icon name="branch" size={14} />
                         Branch as new artifact
@@ -823,14 +1067,15 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     </DropdownMenu.Content>
                   </DropdownMenu.Portal>
                 </DropdownMenu.Root>
+                  {dirty && <span className="cv-dirty-indicator" role="status">Unsaved changes</span>}
+                </div>
               </div>
 
               <div
                 ref={bodyRef}
-                className="cv-body"
-                role="tabpanel"
-                id="cv-tabpanel"
-                aria-labelledby={`cv-tab-${mode}`}
+                className={`cv-body${mode === 'edit' && selected.canvasKind === 'document' ? ' is-document-editing' : ''}`}
+                role="region"
+                aria-label="Artifact content"
                 tabIndex={0}
               >
                 <ErrorBoundary key={`${selectedKey ?? 'none'}-${mode}`} label="artifact" meta={{ view: 'canvas', kind: selected.canvasKind }}>
@@ -842,17 +1087,23 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     <div className="cv-editor">
                       <div className="cv-editor-toolbar">
                         <span>
-                          {artifactEditorFor(selected) === 'rich'
-                            ? 'Rich editing · saved as a new version'
+                          {selected.canvasKind === 'document'
+                            ? 'Document editing · saved as a new version'
                             : 'Code editing · saved as a new version'}
                         </span>
                         <span>{working.length.toLocaleString()} characters</span>
                       </div>
-                      {artifactEditorFor(selected) === 'rich' ? (
-                        <RichTextEditor
-                          content={working}
-                          onChange={value => updateDraft(selected.id, value)}
-                        />
+                      {selected.canvasKind === 'document' ? (
+                        <div className="cv-document-rich-editor">
+                          <RichTextEditor
+                            content={working}
+                            contentFormat="markdown"
+                            onChange={markdown => updateDraft(selected.id, markdown)}
+                            autoFocus
+                            editorLabel="Edit document"
+                            placeholder="Start writing…"
+                          />
+                        </div>
                       ) : (
                         <CodeEditorField
                           value={unwrapFence(working)}
@@ -867,23 +1118,6 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                           <MathPreview source={unwrapFence(working)} />
                         </div>
                       )}
-                      <div className="cv-editor-actions">
-                        <input
-                          className="cv-version-label"
-                          value={versionLabel}
-                          onChange={event => setVersionLabel(event.target.value)}
-                          placeholder="Label this version (optional)"
-                          aria-label="Version label"
-                          maxLength={80}
-                        />
-                        <button type="button" className="cv-secondary" onClick={discard} disabled={!dirty}>
-                          Discard changes
-                        </button>
-                        <button type="button" className="cv-primary" onClick={save} disabled={!dirty}>
-                          <Icon name="check" size={14} />
-                          Save version
-                        </button>
-                      </div>
                     </div>
                   )}
 
@@ -1032,57 +1266,48 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
             )}
           </div>
         )}
-        <footer className="cv-footer">
-                <span className="cv-footer-meta" role="status">
-                  {working.split('\n').length} lines
-                  {dirty ? ' · Unsaved' : ' · Saved'}
-                </span>
-                <span className="cv-footer-spacer" />
-                <button type="button" className="cv-footer-button" onClick={() => void copy()}>
-                  <Icon name="copy" size={14} /> Copy
-                </button>
-                <DropdownMenu.Root open={exportOpen} onOpenChange={setExportOpen}>
-                  <DropdownMenu.Trigger asChild>
-                    <button type="button" className="cv-footer-button" aria-label="Export artifact as">
-                      <Icon name="download" size={14} /> Export
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content className="menu-pop up end" align="end" sideOffset={6} aria-label="Export artifact as">
-                      <DropdownMenu.Item onSelect={() => void exportAs('pdf')}><Icon name="download" size={14} /> PDF (.pdf)</DropdownMenu.Item>
-                      <DropdownMenu.Item onSelect={() => void exportAs('docx')}><Icon name="download" size={14} /> Word (.docx)</DropdownMenu.Item>
-                      <DropdownMenu.Item onSelect={() => void exportAs('pptx')}><Icon name="download" size={14} /> Slides (.pptx)</DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('png')}><Icon name="download" size={14} /> Image (PNG)</DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('svg')}><Icon name="download" size={14} /> Vector (SVG)</DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-                {host.edit && (
-                  <DropdownMenu.Root open={editOpen} onOpenChange={setEditOpen}>
-                    <DropdownMenu.Trigger asChild>
-                      <button type="button" className="cv-footer-button" disabled={editBusy || !working.trim()} aria-label="AI edit artifact">
-                        <Icon name="edit" size={14} /> {editBusy ? 'Editing…' : 'AI edit'}
-                      </button>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content className="menu-pop up end" align="end" sideOffset={6} aria-label="AI edit artifact">
-                        <DropdownMenu.Item onSelect={() => void runAiEdit('Make this shorter and tighter. Keep all facts.')}><Icon name="edit" size={14} /> Shorten</DropdownMenu.Item>
-                        <DropdownMenu.Item onSelect={() => void runAiEdit('Fix grammar, spelling and unclear phrasing. Keep the meaning.')}><Icon name="edit" size={14} /> Fix writing</DropdownMenu.Item>
-                        <DropdownMenu.Item onSelect={() => void runAiEdit('Expand with more detail and structure. Keep the existing content.')}><Icon name="edit" size={14} /> Expand</DropdownMenu.Item>
-                        <DropdownMenu.Item onSelect={() => void runAiEdit('Improve structure: clearer headings, flow and scannability.')}><Icon name="edit" size={14} /> Restructure</DropdownMenu.Item>
-                        <DropdownMenu.Separator />
-                        <DropdownMenu.Item onSelect={() => { setCustomEditOpen(true); setEditOpen(false) }}><Icon name="edit" size={14} /> Custom instruction…</DropdownMenu.Item>
-                        <DropdownMenu.Separator />
-                        <DropdownMenu.Item onSelect={runBatchVariations}><Icon name="copy" size={14} /> 3 variations (batch)</DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
-                )}
-                <button type="button" className="cv-footer-button cv-ask" onClick={() => void askRama()}>
-                  <Icon name="chat" size={14} /> Ask Rama
-                </button>
-              </footer>
+        <footer className={`cv-footer${mode === 'edit' ? ' is-editing' : ''}`}>
+          <span className="cv-footer-meta" role="status">
+            {working.split('\n').length} lines
+            {dirty ? ' · Unsaved' : ' · Saved'}
+          </span>
+          {mode === 'edit' && (
+            <>
+              <input
+                className="cv-version-label"
+                value={versionLabel}
+                onChange={event => setVersionLabel(event.target.value)}
+                placeholder="Version label"
+                aria-label="Version label"
+                maxLength={80}
+              />
+              <button type="button" className="cv-secondary" onClick={discard} disabled={!dirty}>
+                Discard
+              </button>
+              <button type="button" className="cv-primary" onClick={save} disabled={!dirty}>
+                <Icon name="check" size={14} />
+                Save version
+              </button>
+            </>
+          )}
+        </footer>
+        {exportProgress && (
+          <div className="cv-export-progress" role="status" aria-live="polite">
+            <span>{exportProgress.detail}</span>
+            <progress max={1} value={exportProgress.ratio} aria-label="Export progress" />
+            <button type="button" onClick={() => exportController.current?.abort()}>Cancel</button>
+          </div>
+        )}
+        {pendingExport && (
+          <ExportPreflight
+            report={pendingExport.outcome.preflight}
+            onConfirm={() => {
+              finishExport(fromOutcome(pendingExport.outcome), pendingExport.source, pendingExport.format)
+              setPendingExport(null)
+            }}
+            onCancel={() => setPendingExport(null)}
+          />
+        )}
             </>
           )}
         </main>

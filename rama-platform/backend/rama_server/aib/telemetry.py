@@ -17,7 +17,8 @@ from collections import deque
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 log = logging.getLogger("rama.aib")
 _FORBIDDEN = {"query", "question", "text", "content", "answer", "prompt", "raw"}

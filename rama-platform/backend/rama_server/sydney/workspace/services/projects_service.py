@@ -12,9 +12,10 @@ import json
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sydney_projects (
@@ -187,7 +188,7 @@ class Project:
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class ProjectService:
@@ -334,7 +335,7 @@ class ProjectService:
                 "org_id": org_id, "role": role}
 
     @staticmethod
-    def _to_project(row: sqlite3.Row) -> "Project":
+    def _to_project(row: sqlite3.Row) -> Project:
         keys = row.keys()
         try:
             key_questions = json.loads(row["key_questions"]) if "key_questions" in keys else []

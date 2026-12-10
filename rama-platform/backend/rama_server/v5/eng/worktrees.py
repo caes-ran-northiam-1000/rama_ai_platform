@@ -29,7 +29,6 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
 
 log = logging.getLogger("rama.v5.eng.worktrees")
 

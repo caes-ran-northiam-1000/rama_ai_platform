@@ -136,6 +136,7 @@ Config: the active runtime config is `config/config.json`; admin overlays are un
 
 ## Notes
 
+- Repository ownership, app boundaries, and the Phase A baseline/recovery workflow are documented in [docs/REPOSITORY_WORKFLOW.md](docs/REPOSITORY_WORKFLOW.md).
 - `rama-platform` is the only active web UI/backend. `legacy-rama/` is frozen reference code.
 - The rag_88 desktop client is a GUI client for the same `rama_server` backend; it does not ship its own backend.
 - `rama-artifacts/` and `rama-integrations/` are boundary directories for future extraction; active artifact/integration code still lives in `rama-platform`.

@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from conftest import register
@@ -131,13 +130,18 @@ def test_personal_mission_lifecycle_http(tmp_path):
         alice = register(c, "m10alice")
         bob = register(c, "m10bob")
 
-        r = alice.req("POST", "/api/v5/missions", json=_create_body(cap=cap))
+        body = _create_body(cap=cap)
+        body["limits"] = {"max_concurrency": 2, "max_attempts_per_task": 3}
+        r = alice.req("POST", "/api/v5/missions", json=body)
         assert r.status_code == 200, r.text
         snap = r.json()
         mid = snap["mission_id"]
         assert snap["scope_type"] == "personal"
         assert snap["project_id"] is None
         assert snap["title"] == "Workbench mission"
+        assert snap["limits"] == {
+            "max_concurrency": 2, "max_attempts_per_task": 3,
+        }
 
         # appears in owner's list only
         la = alice.req("GET", "/api/v5/missions")
@@ -147,6 +151,12 @@ def test_personal_mission_lifecycle_http(tmp_path):
 
         # detail + non-owner isolation
         assert alice.req("GET", f"/api/v5/missions/{mid}").status_code == 200
+        task_detail = alice.req(
+            "GET", f"/api/v5/missions/{mid}/tasks/t1")
+        assert task_detail.status_code == 200, task_detail.text
+        assert task_detail.json()["task"]["task_id"] == "t1"
+        assert bob.req(
+            "GET", f"/api/v5/missions/{mid}/tasks/t1").status_code == 404
         for method, suffix in (("GET", ""), ("POST", "/advance"),
                                ("POST", "/cancel")):
             rr = bob.req(method, f"/api/v5/missions/{mid}{suffix}",

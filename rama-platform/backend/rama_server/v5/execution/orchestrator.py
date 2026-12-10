@@ -97,7 +97,8 @@ from __future__ import annotations
 import time
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 
 from ..agents.catalog import CatalogService
 from ..agents.context import AgentTaskContext, build_task_context
@@ -799,7 +800,7 @@ class MissionOrchestrator:
         catalog: CatalogService,
         worker: AgentWorkerAdapter,
         **kwargs: Any,
-    ) -> "MissionOrchestrator":
+    ) -> MissionOrchestrator:
         """Plan ``nodes`` via ``ExecutionCoordinator`` then orchestrate."""
         graph, plan = ExecutionCoordinator().plan(nodes, context)
         return cls(

@@ -249,6 +249,11 @@ function ChatMessageView({ message, index }: { message: ChatMessage; index: numb
           : <StepsTrail message={message} />)}
 
         <div className="bubble">
+          {!user && message.context?.request?.image_path === 'helper' && message.context.request.image_source && (
+            <div className="image-source-label muted xs" role="note">
+              Based on local vision helper ({message.context.request.image_source})
+            </div>
+          )}
           {!user && message.incomplete && (
             <div className="message-assessment needs-review" role="status">
               Response stopped before completion. The content below may be partial.

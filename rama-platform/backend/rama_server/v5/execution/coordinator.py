@@ -14,7 +14,8 @@ This module defines the *contract* layer for V5 mission execution:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+from collections.abc import Iterable
 
 from .graph import GraphPlan, TaskNode, validate_graph
 from .idempotency import request_fingerprint

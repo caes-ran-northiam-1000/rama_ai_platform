@@ -514,6 +514,11 @@ class PlatformDB:
                 "SELECT COUNT(*) n, AVG(latency_ms) avg_latency, AVG(retrieval_ms) avg_retrieval, "
                 "AVG(generation_ms) avg_generation, SUM(COALESCE(completion_tokens,0)) tokens, "
                 "AVG(grounded) grounded_rate, AVG(contract_passed) contract_rate, "
+                "COUNT(grounded) grounded_samples, COUNT(contract_passed) contract_samples, "
+                "SUM(CASE WHEN grounded=1 THEN 1 ELSE 0 END) grounded_passes, "
+                "SUM(CASE WHEN grounded=0 THEN 1 ELSE 0 END) grounded_failures, "
+                "SUM(CASE WHEN contract_passed=1 THEN 1 ELSE 0 END) contract_passes, "
+                "SUM(CASE WHEN contract_passed=0 THEN 1 ELSE 0 END) contract_failures, "
                 "SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) errors "
                 "FROM request_metrics WHERE ts>=?", (since,)).fetchone()
             latencies = [r[0] for r in c.execute(

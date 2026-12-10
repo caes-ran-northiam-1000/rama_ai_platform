@@ -13,7 +13,6 @@ cross-lingual evidence is still valuable (the spec asks to *prefer*, not
 """
 from __future__ import annotations
 
-from typing import Optional
 
 # ISO-639-1 families used for "related language" detection.
 _FAMILY: dict[str, str] = {
@@ -37,15 +36,15 @@ _MATCH_FOREIGN = "foreign"
 _MATCH_UNKNOWN = "unknown"
 
 
-def _primary(code: Optional[str]) -> Optional[str]:
+def _primary(code: str | None) -> str | None:
     if not code:
         return None
     return code.strip().lower().replace("_", "-").split("-")[0]
 
 
 def language_match(
-    query_lang: Optional[str],
-    result_lang: Optional[str],
+    query_lang: str | None,
+    result_lang: str | None,
 ) -> str:
     """Classify the language relationship between query and result.
 
@@ -67,7 +66,7 @@ def language_match(
     return _MATCH_FOREIGN
 
 
-def language_boost(match: str, intent: Optional[str] = None) -> float:
+def language_boost(match: str, intent: str | None = None) -> float:
     """Relevance boost for a given match class.
 
     ``intent`` may be a :class:`SearchIntent` value or raw string; some
@@ -87,10 +86,10 @@ def language_boost(match: str, intent: Optional[str] = None) -> float:
 
 def adjusted_relevance(
     base: float,
-    query_lang: Optional[str],
-    result_lang: Optional[str],
+    query_lang: str | None,
+    result_lang: str | None,
     *,
-    intent: Optional[str] = None,
+    intent: str | None = None,
 ) -> tuple[float, str]:
     """Fold the language boost into a relevance component.
 
@@ -103,10 +102,10 @@ def adjusted_relevance(
 
 
 def language_reasons(
-    query_lang: Optional[str],
-    result_lang: Optional[str],
+    query_lang: str | None,
+    result_lang: str | None,
     *,
-    intent: Optional[str] = None,
+    intent: str | None = None,
 ) -> list[str]:
     """Human-readable ``relevance_reasons`` entries for language agreement.
 

@@ -15,13 +15,14 @@ import json
 import re
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .idempotency import canonical_json, request_fingerprint
+from .idempotency import canonical_json
 
 SCHEMA_VERSION = "v5.checkpoint/1"
 CHECKSUM_PREFIX = "sha256:"
@@ -81,7 +82,7 @@ def _assert_within_size(state: Mapping[str, Any],
 
 
 def _utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _checksum_for(fields: dict[str, Any]) -> str:
@@ -111,7 +112,7 @@ class CheckpointEnvelope(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _check_schema_and_checksum(self) -> "CheckpointEnvelope":
+    def _check_schema_and_checksum(self) -> CheckpointEnvelope:
         if self.schema_version != SCHEMA_VERSION:
             raise ValueError(
                 f"unsupported checkpoint schema_version "
@@ -153,7 +154,7 @@ class CheckpointEnvelope(BaseModel):
                input_fingerprint: str, checkpoint_seq: int = 0,
                state: dict[str, Any] | None = None,
                metadata: dict[str, Any] | None = None,
-               schema_version: str = SCHEMA_VERSION) -> "CheckpointEnvelope":
+               schema_version: str = SCHEMA_VERSION) -> CheckpointEnvelope:
         """Build an envelope with a freshly computed checksum.
 
         ``input_fingerprint`` is typically :func:`request_fingerprint` output

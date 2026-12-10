@@ -36,6 +36,7 @@ from ..v5.flags import flag_enabled
 from ..v5.execution.coordinator import MissionContext
 from ..v5.execution.graph import TaskNode
 from ..v5.execution.mission_service import shared_mission_service
+from ..v5.execution.policy import ExecutionLimits
 
 router = APIRouter(tags=["v5-missions"])
 
@@ -210,6 +211,10 @@ class MissionTaskIn(BaseModel):
     capability_ref: str | None = Field(default=None, max_length=200)
     dependencies: list[str] = Field(default_factory=list)
 
+class MissionLimitsIn(BaseModel):
+    max_concurrency: int = Field(default=0, ge=0, le=12)
+    max_attempts_per_task: int = Field(default=0, ge=0, le=10)
+
 
 class MissionStartIn(BaseModel):
     # Legacy node-graph path (nodes) OR member-facing plan (tasks).
@@ -222,6 +227,7 @@ class MissionStartIn(BaseModel):
     run_id: str | None = None
     scope: str | MissionScopeIn | None = None
     orchestration: MissionOrchestrationIn | None = None
+    limits: MissionLimitsIn | None = None
 
 
 def _context(body: MissionStartIn, p: Principal,
@@ -236,6 +242,11 @@ def _context(body: MissionStartIn, p: Principal,
         run_id=body.run_id or f"run-{uuid.uuid4().hex[:12]}",
         scope=scope_ns,
         actor={"user_id": p.user_id},
+        limits=ExecutionLimits(
+            max_concurrency=(body.limits.max_concurrency if body.limits else 0),
+            max_attempts_per_task=(body.limits.max_attempts_per_task
+                                   if body.limits else 0),
+        ),
     )
 
 
@@ -507,6 +518,22 @@ def v5_mission_status(mission_id: str, request: Request,
     return snap
 
 
+@router.get("/api/v5/missions/{mission_id}/tasks/{task_id}")
+def v5_mission_task_detail(mission_id: str, task_id: str, request: Request,
+                           p: Principal = Depends(_principal)) -> dict:
+    """Mission-scoped task result and lifecycle details (never raw job payload)."""
+    svc = _service(request)
+    try:
+        snap = svc.status(mission_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Mission not found.") from exc
+    _mission_authz(request, snap, p)
+    detail = svc.task_detail(mission_id, task_id)
+    if detail is None:
+        raise HTTPException(404, "Mission task not found.")
+    return {"task": detail, "schema_version": "v5.contracts/1"}
+
+
 @router.post("/api/v5/missions/{mission_id}/advance")
 def v5_mission_advance(mission_id: str, request: Request,
                        p: Principal = Depends(_principal)) -> dict:
@@ -526,7 +553,7 @@ def v5_mission_advance(mission_id: str, request: Request,
             request.app.state, p.user_id, "mission.update",
             title=f"Mission {snap.get('state', 'updated')}",
             body=str(snap.get("title") or snap.get("question") or mission_id)[:140],
-            link=f"view:missions")
+            link="view:missions")
     except Exception:  # noqa: BLE001
         pass
     return result

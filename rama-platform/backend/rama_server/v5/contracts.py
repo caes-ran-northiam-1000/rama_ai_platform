@@ -7,7 +7,7 @@ unchanged (ADR-04/05). Serialization is version-tolerant (`schema_version`).
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from typing import Any, Literal
 
@@ -17,7 +17,7 @@ SCHEMA_VERSION = "v5.contracts/1"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # ---------------------------------------------------------------- URN / resource
@@ -306,7 +306,7 @@ class ApprovalRequest(BaseModel):
     schema_version: str = SCHEMA_VERSION
 
     @model_validator(mode="after")
-    def _check_invariants(self) -> "ApprovalRequest":
+    def _check_invariants(self) -> ApprovalRequest:
         decided_states = {ApprovalState.APPROVED, ApprovalState.REJECTED}
         has_decision = self.decided_by is not None or self.decided_at is not None
         if self.state in decided_states:
@@ -325,7 +325,7 @@ class ApprovalRequest(BaseModel):
         return self
 
     def resolve(self, approver_id: str, approve: bool, reason: str | None = None
-                ) -> "ApprovalRequest":
+                ) -> ApprovalRequest:
         """Transition to APPROVED/REJECTED with separation-of-duties check."""
         if self.state is not ApprovalState.PENDING:
             raise ValueError(f"cannot resolve approval in state {self.state.value}")
@@ -338,7 +338,7 @@ class ApprovalRequest(BaseModel):
             "reason": reason,
         })
 
-    def cancel(self) -> "ApprovalRequest":
+    def cancel(self) -> ApprovalRequest:
         if self.state is not ApprovalState.PENDING:
             raise ValueError(f"cannot cancel approval in state {self.state.value}")
         return self.model_copy(update={"state": ApprovalState.CANCELLED})
@@ -440,7 +440,7 @@ class PolicyEnvelope(BaseModel):
     require_local: bool = False      # RESTRICTED forces local provider
 
     @model_validator(mode="after")
-    def _check_policy(self) -> "PolicyEnvelope":
+    def _check_policy(self) -> PolicyEnvelope:
         # RESTRICTED data is local-only regardless of require_local — an
         # explicit allowlist can NEVER admit a remote/unknown provider.
         # Normalize: RESTRICTED implies require_local so downstream consumers

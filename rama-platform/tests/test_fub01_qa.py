@@ -32,7 +32,7 @@ from rama_server.app import create_app
 from rama_server.settings import load_settings
 from rama_server.v5.shelf_notes import ShelfNoteService
 
-from conftest import PASSWORD, register
+from conftest import register
 
 # Every Phase-1..8 V5 flag that has a live HTTP surface, switched ON.
 # (config_key = flag tail + "_v1" per v5/flags.py FlagSpec.config_key.)

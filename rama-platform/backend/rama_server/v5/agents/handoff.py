@@ -20,15 +20,15 @@ runtime concerns for a later WP.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
-from typing import Iterable
+from collections.abc import Iterable
 
 SCHEMA_VERSION = "v5.agents.handoff/1"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class HandoffStatus(str, Enum):

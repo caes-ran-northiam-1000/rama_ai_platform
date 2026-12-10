@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from .grants import CapabilityGrants, grants_for
-from .manifest import PluginManifest, RUNNABLE_STATES
+from .manifest import RUNNABLE_STATES
 from .registry import PluginRegistry
 
 

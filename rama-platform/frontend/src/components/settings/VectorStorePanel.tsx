@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { knowledgeApi } from '../../lib/api/domains/knowledge'
+import { knowledgeApi } from '../../lib/api/ramaAdapter'
 
 type ModelStatus = { model: string; status: string; count?: number; dimensions?: number }
 type StoreStatus = {

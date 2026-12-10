@@ -14,9 +14,89 @@ from collections.abc import AsyncIterator, Callable, Iterator
 
 
 @dataclass
+class TextPart:
+    type: str
+    text: str
+
+
+@dataclass
+class ImagePart:
+    type: str
+    media_type: str
+    data: str
+    attachment_id: str | None = None
+    width: int | None = None
+    height: int | None = None
+    token_estimate: int = 768
+
+
+ContentPart = TextPart | ImagePart
+
+
+@dataclass
 class ChatMessage:
     role: str      # system | user | assistant
-    content: str
+    content: str | list[ContentPart]
+
+
+def message_text(message: ChatMessage) -> str:
+    if isinstance(message.content, str):
+        return message.content
+    return "".join(part.text for part in message.content if isinstance(part, TextPart))
+
+
+def message_images(message: ChatMessage) -> list[ImagePart]:
+    if isinstance(message.content, str):
+        return []
+    return [part for part in message.content if isinstance(part, ImagePart)]
+
+
+def has_images(message: ChatMessage) -> bool:
+    return bool(message_images(message))
+
+
+def serialize_message(message: ChatMessage) -> dict[str, Any]:
+    if isinstance(message.content, str):
+        return {"role": message.role, "content": message.content}
+    return {"role": message.role, "content": [part.__dict__.copy() for part in message.content]}
+
+
+def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
+    if isinstance(message.content, str):
+        return message.content
+    parts: list[dict[str, Any]] = []
+    for part in message.content:
+        if isinstance(part, TextPart):
+            parts.append({"type": "text", "text": part.text})
+        elif isinstance(part, ImagePart):
+            parts.append({"type": "image_url", "image_url": {
+                "url": f"data:{part.media_type};base64,{part.data}"}})
+    return parts
+
+
+def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
+    if isinstance(message.content, str):
+        return message.content
+    parts: list[dict[str, Any]] = []
+    for part in message.content:
+        if isinstance(part, TextPart):
+            parts.append({"type": "text", "text": part.text})
+        elif isinstance(part, ImagePart):
+            parts.append({"type": "image", "source": {
+                "type": "base64", "media_type": part.media_type, "data": part.data}})
+    return parts
+
+
+def gemini_content(message: ChatMessage) -> list[dict[str, Any]]:
+    if isinstance(message.content, str):
+        return [{"text": message.content}]
+    parts: list[dict[str, Any]] = []
+    for part in message.content:
+        if isinstance(part, TextPart):
+            parts.append({"text": part.text})
+        elif isinstance(part, ImagePart):
+            parts.append({"inline_data": {"mime_type": part.media_type, "data": part.data}})
+    return parts
 
 
 @dataclass
@@ -85,7 +165,7 @@ class ModelBackend:
 
 def render_chat_template(messages: list[ChatMessage]) -> str:
     """Neutral ChatML transcript for engines that only accept a raw prompt."""
-    parts = [f"<|im_start|>{m.role}\n{m.content}<|im_end|>" for m in messages]
+    parts = [f"<|im_start|>{m.role}\n{message_text(m)}<|im_end|>" for m in messages]
     parts.append("<|im_start|>assistant\n")
     return "\n".join(parts)
 

@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable
+from datetime import date, datetime, timedelta, UTC
+from typing import Any
 
 # -- absolute date patterns (same families as sydney intel timeline) ----------
 
@@ -198,7 +198,7 @@ def extract_temporal_expressions(
         return []
     ref: date
     if reference_date is None:
-        ref = datetime.now(timezone.utc).date()
+        ref = datetime.now(UTC).date()
     elif isinstance(reference_date, datetime):
         ref = reference_date.date()
     elif isinstance(reference_date, date):

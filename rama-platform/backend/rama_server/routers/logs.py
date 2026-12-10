@@ -100,13 +100,15 @@ def purge(request: Request, p: Principal = Depends(require_user),
 
 @router.get("/stream")
 async def stream(request: Request, p: Principal = Depends(require_user),
-                 duration: float | None = Query(default=None, ge=0, le=300)):
+                 duration: float | None = Query(default=None, ge=0, le=300),
+                 after_id: int = Query(default=0, ge=0)):
     """SSE tail of the activity log (polls SQLite every second).
 
     ``duration`` optionally bounds the stream's lifetime in seconds — useful
-    for clients that want a finite snapshot and for tests."""
+    for clients that want a finite snapshot and for tests. ``after_id`` resumes
+    after the last row already seen by a reconnecting client."""
     admin, uid = _scope(request, p)
-    last_id = 0
+    last_id = after_id
     deadline = time.monotonic() + duration if duration is not None else None
     platform = request.app.state.platform
 

@@ -213,7 +213,7 @@ class ReproRecord:
             out.append(item)
         return out
 
-    def finalize_hashes(self) -> "ReproRecord":
+    def finalize_hashes(self) -> ReproRecord:
         """(Re)compute ``inputs_hash`` and ``output_hash`` from context."""
         self.sources = self._norm_sources(self.sources)
         self.outputs = self._norm_outputs(self.outputs)
@@ -257,7 +257,7 @@ class ReproRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ReproRecord":
+    def from_dict(cls, data: dict[str, Any]) -> ReproRecord:
         rec = cls()
         for f in cls.__dataclass_fields__:
             if f in data and data[f] is not None:
@@ -316,7 +316,7 @@ def compute_inputs_hash(ctx: dict[str, Any]) -> str:
 class ReproStore:
     """SQLite-backed store for :class:`ReproRecord` rows."""
 
-    def __init__(self, db: "sqlite3.Connection | str | Path | None" = None):
+    def __init__(self, db: sqlite3.Connection | str | Path | None = None):
         self._owns_conn = not isinstance(db, sqlite3.Connection)
         if isinstance(db, sqlite3.Connection):
             self.conn = db
@@ -338,7 +338,7 @@ class ReproStore:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "ReproStore":
+    def __enter__(self) -> ReproStore:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -353,7 +353,7 @@ class ReproStore:
 
     # -- CRUD ------------------------------------------------------------------
 
-    def create(self, record: "ReproRecord | dict[str, Any]") -> dict[str, Any]:
+    def create(self, record: ReproRecord | dict[str, Any]) -> dict[str, Any]:
         """Persist a record; returns the stored dict (hashes finalized)."""
         if isinstance(record, dict) and not isinstance(record, ReproRecord):
             rec = ReproRecord.from_dict(record)
@@ -488,13 +488,13 @@ class ReproStore:
 class ReproService:
     """API-facing facade over :class:`ReproStore` + :mod:`replay` analysis."""
 
-    def __init__(self, db: "sqlite3.Connection | str | Path | None" = None):
+    def __init__(self, db: sqlite3.Connection | str | Path | None = None):
         self.store = ReproStore(db)
 
     def close(self) -> None:
         self.store.close()
 
-    def __enter__(self) -> "ReproService":
+    def __enter__(self) -> ReproService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -502,7 +502,7 @@ class ReproService:
 
     # -- record lifecycle ------------------------------------------------------
 
-    def create(self, record: "ReproRecord | dict[str, Any]") -> dict[str, Any]:
+    def create(self, record: ReproRecord | dict[str, Any]) -> dict[str, Any]:
         return self.store.create(record)
 
     def get(self, record_id: str) -> dict[str, Any]:
@@ -541,7 +541,7 @@ class ReproService:
             raise KeyError(f"repro record {record_id_b!r} not found")
         return compare_records(a, b)
 
-    def exact_replay(self, record_id: str, rerun: "ReproRecord | dict[str, Any]") -> dict[str, Any]:
+    def exact_replay(self, record_id: str, rerun: ReproRecord | dict[str, Any]) -> dict[str, Any]:
         """Compare a stored record against a fresh run intended as exact replay."""
         from .replay import exact_replay_report
 
@@ -555,7 +555,7 @@ class ReproService:
         other.setdefault("updated_at", utcnow())
         return exact_replay_report(base, other)
 
-    def repeat_updated(self, record_id: str, new_run: "ReproRecord | dict[str, Any]") -> dict[str, Any]:
+    def repeat_updated(self, record_id: str, new_run: ReproRecord | dict[str, Any]) -> dict[str, Any]:
         """Diff a stored record against a re-run made after source updates."""
         from .replay import repeat_updated_report
 

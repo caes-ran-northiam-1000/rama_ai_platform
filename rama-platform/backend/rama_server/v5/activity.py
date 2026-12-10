@@ -32,9 +32,10 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from ..data_paths import store_files
 
@@ -71,7 +72,7 @@ def _iso_ts(value: Any) -> tuple[str | None, float | None]:
         return None, None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         epoch = float(value)
-        return (datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(),
+        return (datetime.fromtimestamp(epoch, tz=UTC).isoformat(),
                 epoch)
     text = str(value).strip()
     if not text:
@@ -81,8 +82,8 @@ def _iso_ts(value: Any) -> tuple[str | None, float | None]:
     except ValueError:
         return text, None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    dt = dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    dt = dt.astimezone(UTC)
     return dt.isoformat(), dt.timestamp()
 
 

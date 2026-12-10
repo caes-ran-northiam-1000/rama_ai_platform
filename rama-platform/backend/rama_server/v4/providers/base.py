@@ -16,8 +16,9 @@ import asyncio
 import enum
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Protocol, Sequence, runtime_checkable
+from datetime import datetime, UTC
+from typing import Any, Protocol, runtime_checkable
+from collections.abc import Sequence
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
@@ -63,7 +64,7 @@ _SENSITIVE_PARAM_NAMES = {
     "idtoken", "secret", "clientsecret", "password", "passwd", "pwd",
     "credential", "credentials", "signature", "sig", "auth",
     "subscriptionkey", "privatekey", "accesskey", "sessiontoken",
-    "bearertoken", "apikey", "consumersecret", "appsecret",
+    "bearertoken", "consumersecret", "appsecret",
 }
 _SENSITIVE_PARAM_SUFFIXES = (
     "key", "token", "secret", "password", "passwd", "credential",
@@ -247,7 +248,7 @@ class SearchProvider(Protocol):
 
 # --------------------------------------------------------------- helpers ---
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def run_blocking(fn, *args, **kwargs):

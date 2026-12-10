@@ -18,7 +18,8 @@ directly.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ._common import (
     hash_obj,

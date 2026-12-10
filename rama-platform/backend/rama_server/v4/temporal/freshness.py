@@ -27,7 +27,8 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 # -- data classes -------------------------------------------------------------
 

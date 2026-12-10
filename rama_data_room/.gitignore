@@ -1,0 +1,19 @@
+.DS_Store
+# This folder contains local source documents and generated data. Keep it local.
+*
+!.gitignore
+__pycache__/
+*.pyc
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+index/embeddings/
+tools/reports/gui/*.log

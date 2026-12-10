@@ -10,7 +10,8 @@ never widen what the manifest asked for.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from .manifest import PluginManifest
 
@@ -33,7 +34,7 @@ class GrantPolicy:
     allow_writes: bool = True
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any] | None) -> "GrantPolicy":
+    def from_dict(cls, raw: dict[str, Any] | None) -> GrantPolicy:
         if not raw:
             return cls()
         return cls(

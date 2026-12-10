@@ -567,7 +567,7 @@ def test_real_adapter_payload_passes_worker_parser(tmp_path):
 
 def test_driver_actually_advances_in_background(tmp_path):
     """10.1: the real thread calls advance() — no manual test-side call."""
-    import threading, time
+    import threading
     from rama_server.v5.execution.mission_service import MissionProgressDriver
     svc, rt = _svc(tmp_path)
     svc.start([TaskNode(id="a")], _ctx("m-1"))
@@ -666,7 +666,8 @@ def test_stop_during_sweep_blocks_next_mission(tmp_path):
 def test_stop_timeout_keeps_thread_ref_and_blocks_dup(tmp_path):
     """10.2: timed-out stop keeps the live reference; start() won't
     spawn a duplicate while it runs; after exit, start works."""
-    import threading, time
+    import threading
+    import time
     from rama_server.v5.execution.mission_service import MissionProgressDriver
     svc, _ = _svc(tmp_path)
     svc.start([TaskNode(id="a")], _ctx("m-1"))

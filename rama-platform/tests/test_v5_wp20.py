@@ -4,15 +4,11 @@ explicit-vs-inferred precedence, expiry/confirmation, correction/supersede.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
-from rama_server.v5.context import (ContextAccessError, ContextKind,
-                                    ContextNotFoundError, ContextScope,
-                                    ContextService, ContextSource,
-                                    EpistemicStatus, ItemStatus, prompt_lines)
+from rama_server.v5.context import (ContextAccessError, ContextNotFoundError, ContextService)
 
 
 def _iso(dt: datetime) -> str:
@@ -267,9 +263,9 @@ def test_reject_and_dispute_remove_from_retrieval(svc):
 def test_expiry_default_ttl_and_sweep(svc):
     it = _inferred(svc, _actor("u1"))
     exp = datetime.fromisoformat(it["expires_at"])
-    assert exp > datetime.now(timezone.utc) + timedelta(days=29)
+    assert exp > datetime.now(UTC) + timedelta(days=29)
     # explicit expiry in the past → dropped from retrieval
-    past = _iso(datetime.now(timezone.utc) - timedelta(days=1))
+    past = _iso(datetime.now(UTC) - timedelta(days=1))
     svc.update(_actor("u1"), it["context_id"], expires_at=past)
     assert svc.retrieve(_actor("u1"), include_proposed=True)["items"] == []
     assert svc.sweep_expired() == 1

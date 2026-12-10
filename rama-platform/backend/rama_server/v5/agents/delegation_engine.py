@@ -39,7 +39,8 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Mapping, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable, Iterable, Mapping
 
 from ..contracts import ResourceRef, TaskBudget
 from ..events import emit_event, service_actor
@@ -209,7 +210,7 @@ class DelegationNode:
         }
 
     @classmethod
-    def from_record(cls, record: Mapping[str, Any]) -> "DelegationNode":
+    def from_record(cls, record: Mapping[str, Any]) -> DelegationNode:
         return cls(
             task_id=str(record["task_id"]),
             parent_task_id=(

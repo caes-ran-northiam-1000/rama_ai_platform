@@ -22,7 +22,7 @@ from __future__ import annotations
 import fnmatch
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from typing import Any
 
 _ONE_SECOND = timedelta(seconds=1)
@@ -57,8 +57,8 @@ def _parse_iso(value: Any) -> datetime | None:
         except ValueError:
             return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ class Condition:
         return False  # unknown types deny-by-default
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "Condition":
+    def from_dict(cls, raw: Any) -> Condition:
         if isinstance(raw, str):
             raw = {"type": raw}
         if not isinstance(raw, dict):
@@ -172,7 +172,7 @@ class Trigger:
     webhook_token: str = ""        # placeholder; ingress owned elsewhere
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "Trigger":
+    def from_dict(cls, raw: Any) -> Trigger:
         if raw is None:
             return cls(kind="manual")
         if isinstance(raw, str):
@@ -387,7 +387,7 @@ def cron_matches(spec: CronSpec, dt: datetime) -> bool:
 
 
 def next_cron_after(spec: CronSpec, after: datetime, *,
-                    tz: timezone | Any = timezone.utc,
+                    tz: timezone | Any = UTC,
                     max_days: int = 366 * 4) -> datetime | None:
     """Next UTC instant the cron fires strictly after ``after``.
 
@@ -397,7 +397,7 @@ def next_cron_after(spec: CronSpec, after: datetime, *,
         from zoneinfo import ZoneInfo
         tzinfo = ZoneInfo(str(tz)) if not isinstance(tz, timezone) else tz
     except Exception:  # noqa: BLE001 - bad/missing tz -> UTC
-        tzinfo = timezone.utc
+        tzinfo = UTC
     local = after.astimezone(tzinfo) + _ONE_SECOND
     day = local.date()
     # NOTE: the 'star' flags below mean "field unrestricted" (parsed as the
@@ -427,8 +427,8 @@ def next_cron_after(spec: CronSpec, after: datetime, *,
                 for hour, minute in times:
                     cand = dt.replace(hour=hour, minute=minute,
                                       second=0, microsecond=0)
-                    if cand.astimezone(timezone.utc) > after:
-                        return cand.astimezone(timezone.utc)
+                    if cand.astimezone(UTC) > after:
+                        return cand.astimezone(UTC)
         day += _ONE_DAY
     return None
 
@@ -444,13 +444,13 @@ def next_schedule_after(trigger: Trigger, after: datetime) -> datetime | None:
             from zoneinfo import ZoneInfo
             tzinfo = ZoneInfo(trigger.tz or "UTC")
         except Exception:  # noqa: BLE001
-            tzinfo = timezone.utc
+            tzinfo = UTC
         local = after.astimezone(tzinfo)
         hh, mm = (int(p) for p in trigger.at.split(":"))
         cand = local.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        if cand.astimezone(timezone.utc) <= after:
+        if cand.astimezone(UTC) <= after:
             cand = cand + _ONE_DAY
-        return cand.astimezone(timezone.utc)
+        return cand.astimezone(UTC)
     if trigger.schedule_kind == "cron":
         return next_cron_after(parse_cron(trigger.expr), after, tz=trigger.tz)
     return None
@@ -470,7 +470,7 @@ class ActionSpec:
     approval: bool = False
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "ActionSpec":
+    def from_dict(cls, raw: Any) -> ActionSpec:
         if not isinstance(raw, dict):
             raise WorkflowDefinitionError(f"invalid action: {raw!r}")
         atype = str(raw.get("type") or raw.get("tool") or raw.get("tool_id")
@@ -515,7 +515,7 @@ class WorkflowLimits:
     max_cost: float | None = None
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "WorkflowLimits":
+    def from_dict(cls, raw: Any) -> WorkflowLimits:
         raw = raw or {}
         if not isinstance(raw, dict):
             raise WorkflowDefinitionError("limits must be a dict")
@@ -539,7 +539,7 @@ class RetryPolicy:
     backoff_seconds: int = 0
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "RetryPolicy":
+    def from_dict(cls, raw: Any) -> RetryPolicy:
         raw = raw or {}
         if not isinstance(raw, dict):
             raise WorkflowDefinitionError("retry must be a dict")
@@ -570,7 +570,7 @@ class WorkflowDefinition:
     # -- (de)serialization ----------------------------------------------------
 
     @classmethod
-    def from_dict(cls, raw: Any) -> "WorkflowDefinition":
+    def from_dict(cls, raw: Any) -> WorkflowDefinition:
         if not isinstance(raw, dict):
             raise WorkflowDefinitionError("workflow definition must be a dict")
         wf_id = str(raw.get("workflow_id") or raw.get("id") or "").strip()
@@ -608,7 +608,7 @@ class WorkflowDefinition:
         return definition
 
     @classmethod
-    def from_yaml(cls, text: str) -> "WorkflowDefinition":
+    def from_yaml(cls, text: str) -> WorkflowDefinition:
         """Load a definition from YAML (falls back to JSON)."""
         try:
             import yaml  # type: ignore

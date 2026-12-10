@@ -45,7 +45,6 @@ import asyncio
 import logging
 import threading
 import uuid
-from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request

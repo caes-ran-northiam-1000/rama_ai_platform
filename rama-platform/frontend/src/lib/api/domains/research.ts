@@ -31,5 +31,27 @@ export const researchApi = {
     return rama(`/api/v5/research/missions/${encodeURIComponent(id)}/run`,
       { method: 'POST', body: {}, timeoutMs: LONG_TIMEOUT_MS })
   },
+  async cancelResearchMission(id: string, note?: string): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/research/missions/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST', body: { note } })
+  },
+  async listResearchApprovals(id: string, status?: string): Promise<Record<string, unknown>> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : ''
+    return rama(`/api/v5/research/missions/${encodeURIComponent(id)}/approvals${query}`)
+  },
+  async requestResearchApproval(id: string, body: {
+    action: 'publish' | 'export'
+    purpose: string
+    consequence: string
+    approver_id?: string
+  }): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/research/missions/${encodeURIComponent(id)}/approvals`,
+      { method: 'POST', body })
+  },
+  async decideResearchApproval(id: string, decision: 'approve' | 'deny',
+      note?: string): Promise<Record<string, unknown>> {
+    return rama(`/api/v4/approvals/${encodeURIComponent(id)}/decide`,
+      { method: 'POST', body: { decision, note } })
+  },
 
 }

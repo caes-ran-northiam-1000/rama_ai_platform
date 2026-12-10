@@ -23,7 +23,8 @@ Contract rules honored here:
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ..parse.models import (
     BlockType, ExtractionStatus, NormalizedDocument)

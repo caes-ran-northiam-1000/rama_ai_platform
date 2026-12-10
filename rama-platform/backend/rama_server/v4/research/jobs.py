@@ -32,7 +32,8 @@ from ...data_paths import store_path
 import asyncio
 import logging
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from .pipeline import ResearchPipeline, ResearchRequest, ResearchRunResult
 from .store import DEFAULT_DB_NAME, ResearchRunStore

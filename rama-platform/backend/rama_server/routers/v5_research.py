@@ -27,7 +27,7 @@ Error contract: ``MissionNotFoundError`` → 404, ``InvalidTransition`` →
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -107,6 +107,18 @@ class MissionCreate(BaseModel):
 
 class MissionProjectLink(BaseModel):
     project_id: str | None = Field(default=None, max_length=200)
+
+
+class MissionCancel(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class MissionReviewRequest(BaseModel):
+    action: Literal["publish", "export"] = "publish"
+    purpose: str = Field(min_length=1, max_length=2000)
+    consequence: str = Field(min_length=1, max_length=2000)
+    approver_id: str | None = Field(default=None, max_length=200)
+    expires_at: str | None = Field(default=None, max_length=80)
 
 
 # ---------------------------------------------------------------------------
@@ -242,3 +254,37 @@ async def mission_run(mission_id: str, request: Request,
     job = await v4_research.dispatch_mission_run(request, p, mission_id)
     return {"mission_id": mission_id, "job": job,
             "schema_version": "v5.contracts/1"}
+
+
+@router.post("/missions/{mission_id}/cancel")
+def mission_cancel(mission_id: str, body: MissionCancel,
+                   request: Request,
+                   p: Principal = Depends(write_dep)) -> dict:
+    require_research_missions(request)
+    mission = _map_errors(_missions(request)["service"].cancel,
+                          _principal(request, p), mission_id,
+                          note=body.note)
+    return {"mission": mission, "schema_version": "v5.contracts/1"}
+
+
+@router.get("/missions/{mission_id}/approvals")
+def mission_approvals(mission_id: str, request: Request,
+                      status: str | None = Query(default=None, max_length=40),
+                      p: Principal = Depends(read_dep)) -> dict:
+    require_research_missions(request)
+    approvals = _map_errors(_missions(request)["service"].list_approvals,
+                            _principal(request, p), mission_id, status=status)
+    return {"approvals": approvals, "schema_version": "v5.contracts/1"}
+
+
+@router.post("/missions/{mission_id}/approvals", status_code=201)
+def mission_request_review(mission_id: str, body: MissionReviewRequest,
+                           request: Request,
+                           p: Principal = Depends(write_dep)) -> dict:
+    require_research_missions(request)
+    approval = _map_errors(
+        _missions(request)["service"].request_action,
+        _principal(request, p), mission_id, body.action,
+        purpose=body.purpose, consequence=body.consequence,
+        approver_id=body.approver_id, expires_at=body.expires_at)
+    return {"approval": approval, "schema_version": "v5.contracts/1"}

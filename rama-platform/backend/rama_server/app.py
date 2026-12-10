@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import shutil
+import subprocess
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -60,6 +62,34 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         from .aib.telemetry import BUS
+        from .llm.vision import LocalVisionProvider
+        app.state.vision = None
+        if s.vision_enabled:
+            app.state.vision = LocalVisionProvider(s.vision_url, s.vision_model)
+            vision_health = await app.state.vision.health()
+            if not vision_health.get("ok"):
+                server_bin = shutil.which("llama-server")
+                if server_bin and s.vision_model_path and s.vision_model_path.is_file() and s.vision_projector_path and s.vision_projector_path.is_file():
+                    log_path = s.data_root / "logs" / "vision-server.log"
+                    log_path.parent.mkdir(parents=True, exist_ok=True)
+                    log_handle = log_path.open("a", encoding="utf-8")
+                    app.state.vision_server_log = log_handle
+                    app.state.vision_server = subprocess.Popen([
+                        server_bin, "-m", str(s.vision_model_path), "--mmproj", str(s.vision_projector_path),
+                        "--image-min-tokens", "64", "--image-max-tokens", "64",
+                        "--host", "127.0.0.1", "--port", str(s.vision_port),
+                        "--ctx-size", "2048", "--n-predict", "512"],
+                        stdout=log_handle, stderr=subprocess.STDOUT)
+                if app.state.vision_server is not None:
+                    for _ in range(30):
+                        if app.state.vision_server.poll() is not None:
+                            break
+                        vision_health = await app.state.vision.health()
+                        if vision_health.get("ok"):
+                            break
+                        await asyncio.sleep(1)
+            if not vision_health.get("ok"):
+                log.warning("local vision provider unavailable: %s", vision_health.get("error"))
         st.aib_store.start()
         st.aib_unsubscribe = BUS.subscribe(st.aib_store.enqueue)
         st.aib_store.record_config(s.raw, source="file")
@@ -188,6 +218,19 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
             task.cancel()
         await asyncio.gather(*app.state.tasks, return_exceptions=True)
         await app.state.models.close()
+        if app.state.vision is not None and callable(getattr(app.state.vision, "close", None)):
+            await app.state.vision.close()
+        vision_server = getattr(app.state, "vision_server", None)
+        if vision_server is not None and vision_server.poll() is None:
+            vision_server.terminate()
+            try:
+                vision_server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                vision_server.kill()
+                vision_server.wait(timeout=5)
+        vision_log = getattr(app.state, "vision_server_log", None)
+        if vision_log is not None:
+            vision_log.close()
         try:
             st.aib_unsubscribe()
         except Exception:
@@ -201,6 +244,9 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     st = app.state
     st.settings = s
+    st.vision = None
+    st.vision_server = None
+    st.vision_description_cache = {}
     st.aib_started = time.time()
     from .aib.telemetry import DashboardStore
     st.aib_store = DashboardStore(

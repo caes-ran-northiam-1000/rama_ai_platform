@@ -18,9 +18,9 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
-from typing import Iterator
+from collections.abc import Iterator
 
 
 RECOVERY_FIELDS = (
@@ -85,7 +85,7 @@ class _ClosingConnection(sqlite3.Connection):
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def _hash_password(password: str) -> str:
@@ -1591,9 +1591,8 @@ class AccountStore:
         memory_file = directory / "memory.jsonl"
         if not memory_file.exists():
             return []
-        with self._memory_lock(directory):
-            with memory_file.open("r", encoding="utf-8") as handle:
-                return [json.loads(line) for line in handle if line.strip()]
+        with self._memory_lock(directory), memory_file.open("r", encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
 
     def delete_memory(self, user_id: str, memory_id: str) -> None:
         if not isinstance(memory_id, str) or not re.fullmatch(r"[a-f0-9]{32}", memory_id):
@@ -1730,7 +1729,7 @@ class AccountStore:
             (uuid.uuid4().hex, _utc_now(), admin_user_id, action, request_id, subject_user_id),
         )
         # keep the table bounded: drop audit rows older than 180 days
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=180)).isoformat(timespec="seconds").replace("+00:00", "Z")
+        cutoff = (datetime.now(UTC) - timedelta(days=180)).isoformat(timespec="seconds").replace("+00:00", "Z")
         connection.execute("DELETE FROM admin_audit WHERE timestamp < ?", (cutoff,))
 
     def record_admin_audit(self, admin_user_id: str, action: str,
@@ -1762,7 +1761,7 @@ class AccountStore:
             # churn a new hash per session, so rows would otherwise grow forever)
             connection.execute(
                 "DELETE FROM usage_counters WHERE day < ?",
-                ((datetime.now(timezone.utc) - timedelta(days=40)).strftime("%Y-%m-%d"),))
+                ((datetime.now(UTC) - timedelta(days=40)).strftime("%Y-%m-%d"),))
             row = connection.execute(
                 "SELECT requests FROM usage_counters WHERE subject=? AND day=?",
                 (subject, day),
@@ -2056,12 +2055,11 @@ class AccountStore:
         return True
 
     def _read_recovery_rows(self) -> list[dict[str, str]]:
-        with self._recovery_lock():
-            with self.recovery_path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.DictReader(handle, delimiter="\t")
-                if reader.fieldnames != list(RECOVERY_FIELDS):
-                    raise ValueError("Master-key request file has an invalid header.")
-                return [self._dec_recovery_pii(dict(row)) for row in reader]
+        with self._recovery_lock(), self.recovery_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle, delimiter="\t")
+            if reader.fieldnames != list(RECOVERY_FIELDS):
+                raise ValueError("Master-key request file has an invalid header.")
+            return [self._dec_recovery_pii(dict(row)) for row in reader]
 
     def _update_recovery_row(self, request_id: str, status: str, processed_by: str) -> dict[str, str]:
         with self._recovery_lock():

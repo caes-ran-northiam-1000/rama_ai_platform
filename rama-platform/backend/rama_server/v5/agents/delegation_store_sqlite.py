@@ -22,7 +22,9 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
+from datetime import UTC
 
 
 class SqliteDelegationStore:
@@ -93,5 +95,5 @@ class SqliteDelegationStore:
 
 
 def _utcnow() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
+    from datetime import datetime
+    return datetime.now(UTC).isoformat()

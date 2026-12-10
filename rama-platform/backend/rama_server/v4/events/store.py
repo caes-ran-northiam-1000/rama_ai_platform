@@ -30,9 +30,10 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
+from collections.abc import Callable, Iterator
 
 from ... import dbutil
 
@@ -86,7 +87,7 @@ class EventStoreError(RuntimeError):
 
 
 def _utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _normalize_since(since: Any) -> str | None:
@@ -94,15 +95,15 @@ def _normalize_since(since: Any) -> str | None:
     if since is None:
         return None
     if isinstance(since, datetime):
-        dt = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).isoformat()
+        dt = since if since.tzinfo else since.replace(tzinfo=UTC)
+        return dt.astimezone(UTC).isoformat()
     if isinstance(since, (int, float)):
-        return datetime.fromtimestamp(float(since), tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(float(since), tz=UTC).isoformat()
     text = str(since).strip()
     if not text:
         return None
     try:
-        return datetime.fromtimestamp(float(text), tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(float(text), tz=UTC).isoformat()
     except ValueError:
         pass
     try:
@@ -124,7 +125,7 @@ def _as_dict(value: Any) -> dict[str, Any]:
             return dump(mode="json")
         except TypeError:
             return dump()
-    if hasattr(value, "dict") and callable(getattr(value, "dict")):
+    if hasattr(value, "dict") and callable(value.dict):
         try:
             return value.dict()
         except Exception:  # noqa: BLE001
@@ -183,14 +184,14 @@ class EventStore:
 
     # ---- construction helpers -------------------------------------------------
     @classmethod
-    def for_platform_db(cls, db: Any) -> "EventStore":
+    def for_platform_db(cls, db: Any) -> EventStore:
         """Wrap an existing ``PlatformDB`` (uses its ``.connect()``)."""
         if db is None or not hasattr(db, "connect"):
             raise EventStoreError("expected a PlatformDB-like object with .connect()")
         return cls(db.connect)
 
     @classmethod
-    def for_path(cls, path: str | Path) -> "EventStore":
+    def for_path(cls, path: str | Path) -> EventStore:
         """Open (creating if needed) a standalone sqlite file."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -212,7 +213,7 @@ class EventStore:
         return store
 
     @classmethod
-    def for_connection(cls, conn: sqlite3.Connection) -> "EventStore":
+    def for_connection(cls, conn: sqlite3.Connection) -> EventStore:
         """Wrap an already-open ``sqlite3.Connection``.
 
         The caller owns the transaction: the connection is yielded as-is and
@@ -229,7 +230,7 @@ class EventStore:
         return cls(_connect)
 
     @classmethod
-    def for_state(cls, state: Any) -> "EventStore":
+    def for_state(cls, state: Any) -> EventStore:
         """Resolve ``app.state`` (FastAPI) -> ``state.platform`` PlatformDB."""
         db = getattr(state, "platform", None)
         if db is None:
@@ -282,8 +283,8 @@ class EventStore:
 
         occurred = data.get("occurred_at")
         if isinstance(occurred, datetime):
-            occurred_at = occurred.astimezone(timezone.utc).isoformat() \
-                if occurred.tzinfo else occurred.replace(tzinfo=timezone.utc).isoformat()
+            occurred_at = occurred.astimezone(UTC).isoformat() \
+                if occurred.tzinfo else occurred.replace(tzinfo=UTC).isoformat()
         elif occurred:
             occurred_at = str(occurred)
         else:

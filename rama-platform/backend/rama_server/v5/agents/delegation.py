@@ -22,7 +22,7 @@ silent clamping).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
+from collections.abc import Iterable
 
 from ..contracts import TaskBudget
 from .profiles import _freeze_strs

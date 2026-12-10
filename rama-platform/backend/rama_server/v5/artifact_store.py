@@ -14,7 +14,8 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 DDL = """
 CREATE TABLE IF NOT EXISTS artifacts (

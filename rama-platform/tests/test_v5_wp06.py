@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import PASSWORD, User, register
+from conftest import register
 from rama_server.app import create_app
 from rama_server.settings import load_settings
 

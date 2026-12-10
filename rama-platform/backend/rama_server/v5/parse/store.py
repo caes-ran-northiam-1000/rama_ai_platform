@@ -18,10 +18,12 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ...dbutil import connect
 from .models import ProvenanceRecord, canonical_json
+from datetime import UTC
 
 DEFAULT_DB_NAME = "v5_parse.sqlite3"
 
@@ -195,5 +197,5 @@ class ProvenanceStore:
 
 
 def _now_iso() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
+    from datetime import datetime
+    return datetime.now(UTC).isoformat()

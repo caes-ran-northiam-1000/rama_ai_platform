@@ -11,7 +11,7 @@ This module is pure: frozen dataclasses + validation only.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
+from collections.abc import Iterable
 
 SCHEMA_VERSION = "v5.agents.profiles/1"
 
@@ -122,7 +122,7 @@ class AgentProfile:
         """Canonical ``agent_type@version`` binding identifier."""
         return f"{self.agent_type}@{self.version}"
 
-    def covers(self, other: "AgentProfile") -> bool:
+    def covers(self, other: AgentProfile) -> bool:
         """True when this profile's envelope fully contains ``other``'s.
 
         Used by delegation validation: a child profile must never exceed

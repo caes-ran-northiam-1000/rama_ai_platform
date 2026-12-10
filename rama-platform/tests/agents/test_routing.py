@@ -1,7 +1,6 @@
 """Agent routing tests — gates, least-loaded selection, explicit no-route."""
 from __future__ import annotations
 
-import pytest
 
 from rama_server.v5.agents.profiles import AgentProfile
 from rama_server.v5.agents.routing import (

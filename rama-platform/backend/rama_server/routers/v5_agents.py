@@ -41,7 +41,7 @@ def require_agent_admin(request: Request) -> Principal:
 
 
 def _agent_row(runtime: composition.AgentRuntime, reg: object) -> dict:
-    agent_id = str(getattr(reg, "agent_id"))
+    agent_id = str(reg.agent_id)
     try:
         health = runtime.supervisor.health(agent_id).value
     except AgentNotRegisteredError:

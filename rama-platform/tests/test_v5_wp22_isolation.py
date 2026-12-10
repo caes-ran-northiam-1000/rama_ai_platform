@@ -27,8 +27,7 @@ from rama_server.app import create_app
 from rama_server.settings import load_settings
 from rama_server.v5.eng import worktrees
 from rama_server.v5.eng.patches import (
-    PROMOTE_ACTION_TYPE, EngApplyError, EngStateError, PatchStore,
-    diff_sha256,
+    EngApplyError, EngStateError, PatchStore,
 )
 from rama_server.v4.missions.approvals import ApprovalService
 from rama_server.v4.missions._common import Principal as V4Principal

@@ -32,8 +32,9 @@ import re
 import urllib.parse
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Callable, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from rama_server.v4.owis.contracts import (
     FetchStatus,
@@ -141,7 +142,7 @@ class ResearchRequest:
 
     # -- payload interop -----------------------------------------------------
     @classmethod
-    def from_payload(cls, payload: Mapping[str, Any]) -> "ResearchRequest":
+    def from_payload(cls, payload: Mapping[str, Any]) -> ResearchRequest:
         """Build from the ``v4.research_run`` job payload.
 
         Payload shape::
@@ -240,12 +241,12 @@ def _target_time(request: ResearchRequest) -> datetime | None:
     if raw is None:
         return None
     if isinstance(raw, datetime):
-        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        return raw if raw.tzinfo else raw.replace(tzinfo=UTC)
     text = str(raw).strip()
     for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
         try:
             return datetime.strptime(text[:19], fmt).replace(
-                tzinfo=timezone.utc)
+                tzinfo=UTC)
         except ValueError:
             continue
     try:
@@ -1315,7 +1316,7 @@ class ResearchPipeline:
 # Module helpers
 # ---------------------------------------------------------------------------
 def _utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _parse_iso_dt(value: str) -> datetime | None:
@@ -1323,7 +1324,7 @@ def _parse_iso_dt(value: str) -> datetime | None:
     for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
         try:
             return datetime.strptime(text[:19], fmt).replace(
-                tzinfo=timezone.utc)
+                tzinfo=UTC)
         except ValueError:
             continue
     try:

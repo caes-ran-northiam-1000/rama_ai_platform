@@ -7,7 +7,6 @@ map enforced by ``emit_notification`` (default ON when the pref is missing).
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

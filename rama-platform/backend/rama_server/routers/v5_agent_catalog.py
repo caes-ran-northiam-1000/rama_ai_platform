@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from ..data_paths import store_path
 import logging
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request

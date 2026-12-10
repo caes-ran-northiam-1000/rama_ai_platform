@@ -18,7 +18,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Optional
 
 # ---------------------------------------------------------------------------
 # Unicode script ranges
@@ -54,7 +53,7 @@ _WORD_RE = re.compile(r"[\w'-]+", re.UNICODE)
 _NEUTRAL_CATEGORIES = {"Mn", "Mc", "Me", "Cf", "Cs"}
 
 
-def _script_of(ch: str) -> Optional[str]:
+def _script_of(ch: str) -> str | None:
     cp = ord(ch)
     for lo, hi, name in _RANGES:
         if lo <= cp <= hi:
@@ -84,154 +83,30 @@ def _tokens(text: str) -> list[str]:
 # Latin-script languages (top ~15 covered by latin stopwords + cyrillic/ar/...
 # handled separately below).
 STOPWORDS: dict[str, frozenset[str]] = {
-    "en": frozenset("""
-        the a an and or but if then else when at by for with about against
-        between into through during before after above below to from up down
-        in out on off over under again further once here there all any both
-        each few more most other some such no nor not only own same so than
-        too very can will just should now is are was were be been being have
-        has had having do does did doing would could ought i you he she it we
-        they them his her its our their this that these those am as of""".split()),
-    "es": frozenset("""
-        el la los las un una unos unas y o pero si entonces cuando a con sin
-        sobre entre hacia durante antes despues arriba abajo para por de del
-        en con fuera dentro es son fue eran ser estar sido siendo hay tiene
-        tienen he has ha hemos han hacer hecho puede pueden deberia como muy
-        mas menos ya no si sino este esta estos estas eso esa ese aquel""".split()),
-    "fr": frozenset("""
-        le la les un une des et ou mais si alors quand a avec sans sur entre
-        vers pendant avant apres au dessus dessous pour par de du en dans
-        hors est sont etre ete etant avoir a eu avons ont faire fait peut
-        peuvent devrait comme tres plus moins deja ne pas oui ce cette ces
-        cela celui celle ceux celles je tu il elle nous vous ils elles on""".split()),
-    "de": frozenset("""
-        der die das den dem ein eine einen einem einer und oder aber wenn dann
-        als bei mit ohne uber unter zwischen durch wahrend vor nach uber
-        hinaus ist sind war waren sein gewesen haben hat hatte konnen muss
-        sollte wie sehr mehr weniger schon nicht kein ja dieser diese dieses
-        jener jene jenes ich du er sie es wir ihr sie und auch nur noch""".split()),
-    "pt": frozenset("""
-        o a os as um uma uns umas e ou mas se entao quando a com sem sobre
-        entre para por de do da em no na fora dentro e sao foi eram ser
-        estar sido sendo ha tem tem feito pode podem deveria como muito
-        mais menos ja nao este esta estes estas isso esse essa aquele
-        eu voce ele ela nos voces eles elas seu sua seus suas meu minha""".split()),
-    "it": frozenset("""
-        il lo la i gli le un uno una e o ma se quando a con senza su tra fra
-        per di del della in su giu sopra sotto e sono era erano essere stato
-        avendo avere ha hanno fatto puo possono dovrebbe come molto piu meno
-        gia non si questo questa questi queste quello quella quelli quelle
-        io tu lui lei noi voi loro suo sua suoi sue mio mia miei mie""".split()),
-    "nl": frozenset("""
-        de het een en of maar als dan bij met zonder over onder tussen door
-        tijdens voor na boven onder is zijn was waren zijn geweest hebben
-        heeft hadden kunnen moet zou hoe zeer meer minder al niet geen ja
-        deze dit dat diegene ik jij hij zij het wij jullie zij en ook maar
-        nog wel er hier daar waar wanneer wat wie hoe waarom""".split()),
-    "pl": frozenset("""
-        i w lub ale jesli gdy z bez nad pod miedzy przez podczas przed po
-        w gore w dol jest sa byl bylaby byc mial miala miec moga mogl
-        powinien powinno jak bardzo wiecej mniej juz nie tak ten ta to
-        te tamten tamta tamto my wy oni one pan pani panstwo ja ty on ona
-        my wasz ich jego jej nasz wasz sie sie ze ze""".split()),
-    "sv": frozenset("""
-        och eller men om nar med utan over under mellan genom under fore
-        efter ovanfor nedanfor ar var varit vara ha har hade kunna kan
-        borde hur mycket mer mindre redan inte ingen ja den det dessa
-        den har dessa vi ni de han hon jag du er ett till av pa i om av
-        som for med till jag man""".split()),
-    "tr": frozenset("""
-        ve veya ama eger ne zaman ile olmadan uzer alt arasinda boyunca once
-        sonra yukarida asagida icin -den -dan -in -in -un -un -nun -nun
-        var idi olmak olmak var olmak olabilir lazim nasil cok daha az
-        zaten hayir bu su o benim sen onun biz sizin onlar benim onun
-        biz sizin onlar""".split()),
-    "vi": frozenset("""
-        va hoac nhung neu khi voi khong tren duoi giua qua trong truoc sau
-        tren duoi la la co la duoc co the phai rat nhieu hon it da khong
-        co phai day do kia nay kia toi ban anh chi no chung toi cac
-        mot hai ba bon nam sau bay tam chin muoi""".split()),
-    "id": frozenset("""
-        dan atau tetapi jika ketika dengan tanpa di atas bawah antara
-        selama sebelum sesudah ke dari pada adalah adalah ada adalah ada
-        menjadi telah bisa dapat harus seberapa sangat lebih kurang
-        sudah tidak ya ini itu dia kami kita mereka saya anda dia
-        untuk dari pada dalam luar""".split()),
-    "cs": frozenset("""
-        a i nebo ale jestli kdyz s bez nad pod mezi behem pred po nahoru
-        dolu je jsou byl byval byt mit mel muz byl by mel jak velmi vice
-        menez jiz ne ano tento tato toto tamten tamta tamto my vy oni
-        ja ty on ona ono jeho jeji nas vas si ze""".split()),
-    "ro": frozenset("""
-        si sau dar daca cand cu fara peste sub intre in timpul inainte
-        dupa deasupra dedesubt este sunt era erau fiind a avea are au
-        putea ar trebui cum foarte mai putin deja nu da aceasta acesta
-        acesta acele eu tu el ea noi voi ei ea al meu a ta al sau
-        mea ta sa""".split()),
-    "hu": frozenset("""
-        es vagy de ha amikor -val -vel -nal -nel felett alatt kozott
-        under soran elott utan fent lent van volt lenni voltak lehet
-        tudhatna kellene hogyan nagyon tobb kevesebb mar nem igen ez az
-        ezek azok en te o mi ti ok az o azok en az ennek ennek nekem
-        neked neki nekunk nektek nekik""".split()),
+    "en": frozenset(["the", "a", "an", "and", "or", "but", "if", "then", "else", "when", "at", "by", "for", "with", "about", "against", "between", "into", "through", "during", "before", "after", "above", "below", "to", "from", "up", "down", "in", "out", "on", "off", "over", "under", "again", "further", "once", "here", "there", "all", "any", "both", "each", "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so", "than", "too", "very", "can", "will", "just", "should", "now", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had", "having", "do", "does", "did", "doing", "would", "could", "ought", "i", "you", "he", "she", "it", "we", "they", "them", "his", "her", "its", "our", "their", "this", "that", "these", "those", "am", "as", "of"]),
+    "es": frozenset(["el", "la", "los", "las", "un", "una", "unos", "unas", "y", "o", "pero", "si", "entonces", "cuando", "a", "con", "sin", "sobre", "entre", "hacia", "durante", "antes", "despues", "arriba", "abajo", "para", "por", "de", "del", "en", "con", "fuera", "dentro", "es", "son", "fue", "eran", "ser", "estar", "sido", "siendo", "hay", "tiene", "tienen", "he", "has", "ha", "hemos", "han", "hacer", "hecho", "puede", "pueden", "deberia", "como", "muy", "mas", "menos", "ya", "no", "si", "sino", "este", "esta", "estos", "estas", "eso", "esa", "ese", "aquel"]),
+    "fr": frozenset(["le", "la", "les", "un", "une", "des", "et", "ou", "mais", "si", "alors", "quand", "a", "avec", "sans", "sur", "entre", "vers", "pendant", "avant", "apres", "au", "dessus", "dessous", "pour", "par", "de", "du", "en", "dans", "hors", "est", "sont", "etre", "ete", "etant", "avoir", "a", "eu", "avons", "ont", "faire", "fait", "peut", "peuvent", "devrait", "comme", "tres", "plus", "moins", "deja", "ne", "pas", "oui", "ce", "cette", "ces", "cela", "celui", "celle", "ceux", "celles", "je", "tu", "il", "elle", "nous", "vous", "ils", "elles", "on"]),
+    "de": frozenset(["der", "die", "das", "den", "dem", "ein", "eine", "einen", "einem", "einer", "und", "oder", "aber", "wenn", "dann", "als", "bei", "mit", "ohne", "uber", "unter", "zwischen", "durch", "wahrend", "vor", "nach", "uber", "hinaus", "ist", "sind", "war", "waren", "sein", "gewesen", "haben", "hat", "hatte", "konnen", "muss", "sollte", "wie", "sehr", "mehr", "weniger", "schon", "nicht", "kein", "ja", "dieser", "diese", "dieses", "jener", "jene", "jenes", "ich", "du", "er", "sie", "es", "wir", "ihr", "sie", "und", "auch", "nur", "noch"]),
+    "pt": frozenset(["o", "a", "os", "as", "um", "uma", "uns", "umas", "e", "ou", "mas", "se", "entao", "quando", "a", "com", "sem", "sobre", "entre", "para", "por", "de", "do", "da", "em", "no", "na", "fora", "dentro", "e", "sao", "foi", "eram", "ser", "estar", "sido", "sendo", "ha", "tem", "tem", "feito", "pode", "podem", "deveria", "como", "muito", "mais", "menos", "ja", "nao", "este", "esta", "estes", "estas", "isso", "esse", "essa", "aquele", "eu", "voce", "ele", "ela", "nos", "voces", "eles", "elas", "seu", "sua", "seus", "suas", "meu", "minha"]),
+    "it": frozenset(["il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "e", "o", "ma", "se", "quando", "a", "con", "senza", "su", "tra", "fra", "per", "di", "del", "della", "in", "su", "giu", "sopra", "sotto", "e", "sono", "era", "erano", "essere", "stato", "avendo", "avere", "ha", "hanno", "fatto", "puo", "possono", "dovrebbe", "come", "molto", "piu", "meno", "gia", "non", "si", "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle", "io", "tu", "lui", "lei", "noi", "voi", "loro", "suo", "sua", "suoi", "sue", "mio", "mia", "miei", "mie"]),
+    "nl": frozenset(["de", "het", "een", "en", "of", "maar", "als", "dan", "bij", "met", "zonder", "over", "onder", "tussen", "door", "tijdens", "voor", "na", "boven", "onder", "is", "zijn", "was", "waren", "zijn", "geweest", "hebben", "heeft", "hadden", "kunnen", "moet", "zou", "hoe", "zeer", "meer", "minder", "al", "niet", "geen", "ja", "deze", "dit", "dat", "diegene", "ik", "jij", "hij", "zij", "het", "wij", "jullie", "zij", "en", "ook", "maar", "nog", "wel", "er", "hier", "daar", "waar", "wanneer", "wat", "wie", "hoe", "waarom"]),
+    "pl": frozenset(["i", "w", "lub", "ale", "jesli", "gdy", "z", "bez", "nad", "pod", "miedzy", "przez", "podczas", "przed", "po", "w", "gore", "w", "dol", "jest", "sa", "byl", "bylaby", "byc", "mial", "miala", "miec", "moga", "mogl", "powinien", "powinno", "jak", "bardzo", "wiecej", "mniej", "juz", "nie", "tak", "ten", "ta", "to", "te", "tamten", "tamta", "tamto", "my", "wy", "oni", "one", "pan", "pani", "panstwo", "ja", "ty", "on", "ona", "my", "wasz", "ich", "jego", "jej", "nasz", "wasz", "sie", "sie", "ze", "ze"]),
+    "sv": frozenset(["och", "eller", "men", "om", "nar", "med", "utan", "over", "under", "mellan", "genom", "under", "fore", "efter", "ovanfor", "nedanfor", "ar", "var", "varit", "vara", "ha", "har", "hade", "kunna", "kan", "borde", "hur", "mycket", "mer", "mindre", "redan", "inte", "ingen", "ja", "den", "det", "dessa", "den", "har", "dessa", "vi", "ni", "de", "han", "hon", "jag", "du", "er", "ett", "till", "av", "pa", "i", "om", "av", "som", "for", "med", "till", "jag", "man"]),
+    "tr": frozenset(["ve", "veya", "ama", "eger", "ne", "zaman", "ile", "olmadan", "uzer", "alt", "arasinda", "boyunca", "once", "sonra", "yukarida", "asagida", "icin", "-den", "-dan", "-in", "-in", "-un", "-un", "-nun", "-nun", "var", "idi", "olmak", "olmak", "var", "olmak", "olabilir", "lazim", "nasil", "cok", "daha", "az", "zaten", "hayir", "bu", "su", "o", "benim", "sen", "onun", "biz", "sizin", "onlar", "benim", "onun", "biz", "sizin", "onlar"]),
+    "vi": frozenset(["va", "hoac", "nhung", "neu", "khi", "voi", "khong", "tren", "duoi", "giua", "qua", "trong", "truoc", "sau", "tren", "duoi", "la", "la", "co", "la", "duoc", "co", "the", "phai", "rat", "nhieu", "hon", "it", "da", "khong", "co", "phai", "day", "do", "kia", "nay", "kia", "toi", "ban", "anh", "chi", "no", "chung", "toi", "cac", "mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"]),
+    "id": frozenset(["dan", "atau", "tetapi", "jika", "ketika", "dengan", "tanpa", "di", "atas", "bawah", "antara", "selama", "sebelum", "sesudah", "ke", "dari", "pada", "adalah", "adalah", "ada", "adalah", "ada", "menjadi", "telah", "bisa", "dapat", "harus", "seberapa", "sangat", "lebih", "kurang", "sudah", "tidak", "ya", "ini", "itu", "dia", "kami", "kita", "mereka", "saya", "anda", "dia", "untuk", "dari", "pada", "dalam", "luar"]),
+    "cs": frozenset(["a", "i", "nebo", "ale", "jestli", "kdyz", "s", "bez", "nad", "pod", "mezi", "behem", "pred", "po", "nahoru", "dolu", "je", "jsou", "byl", "byval", "byt", "mit", "mel", "muz", "byl", "by", "mel", "jak", "velmi", "vice", "menez", "jiz", "ne", "ano", "tento", "tato", "toto", "tamten", "tamta", "tamto", "my", "vy", "oni", "ja", "ty", "on", "ona", "ono", "jeho", "jeji", "nas", "vas", "si", "ze"]),
+    "ro": frozenset(["si", "sau", "dar", "daca", "cand", "cu", "fara", "peste", "sub", "intre", "in", "timpul", "inainte", "dupa", "deasupra", "dedesubt", "este", "sunt", "era", "erau", "fiind", "a", "avea", "are", "au", "putea", "ar", "trebui", "cum", "foarte", "mai", "putin", "deja", "nu", "da", "aceasta", "acesta", "acesta", "acele", "eu", "tu", "el", "ea", "noi", "voi", "ei", "ea", "al", "meu", "a", "ta", "al", "sau", "mea", "ta", "sa"]),
+    "hu": frozenset(["es", "vagy", "de", "ha", "amikor", "-val", "-vel", "-nal", "-nel", "felett", "alatt", "kozott", "under", "soran", "elott", "utan", "fent", "lent", "van", "volt", "lenni", "voltak", "lehet", "tudhatna", "kellene", "hogyan", "nagyon", "tobb", "kevesebb", "mar", "nem", "igen", "ez", "az", "ezek", "azok", "en", "te", "o", "mi", "ti", "ok", "az", "o", "azok", "en", "az", "ennek", "ennek", "nekem", "neked", "neki", "nekunk", "nektek", "nekik"]),
     # Non-Latin scripts with whitespace tokenization.
-    "ru": frozenset("""
-        и в во не что он на я с со как а то все она так его но да ты к у
-        же вы за бы по только ее мне было вот от меня еще нет о из ему
-        теперь когда даже ну вдруг ли если уже или ни быть был него до
-        вас нибудь опять уж вам ведь там потом себя ничего ей может они
-        тут где есть надо ней для мы тебя их чем была сам чтоб без будто
-        чего раз тоже себе под будет ж тогда кто этот того потому этого
-        какой совсем ним здесь этом один почти мой тем чтобы нее сейчас
-        были куда зачем всех никогда можно при наконец два об другой
-        хоть после над больше тот через эти нас про всего них какая
-        много разве три эту моя впрочем хорошо свою этой перед иногда
-        лучше чуть том нельзя такой им более всегда конечно всю между
-        когда так там должны который мой самого ей зато этого давай
-        говорю этого мой этой самого эту во всех для этого ни раз я
-        бы """.split()),
-    "uk": frozenset("""
-        і в у не що він на я з зі як а то все вона так його але так
-        ви за би по тільки її мені було ось від мене ще ні про в з
-        йому тепер коли навіть ну раптом чи якщо вже або ні бути був
-        нього до вас нібудь знову ж вам адже там потім себе нічого
-        їй може вони тут де є треба неї для ми тебе їх чим була сам
-        щоб без ніби чого раз теж собі під буде ж тоді хто цей того
-        який зовсім ним тут цьому один майже мій тим щоб неї зараз
-        були куди навіщо всіх ніколи можна при нарешті два об інший
-        хоч після над більше той через ці нас про всього них яка
-        багато хіба три цю моя втім добре свою цієї перед іноді
-        краще трохи тому не можна такий їм більш завжди звісно всю
-        між коли там повинні який мій самого їй зате цього давай
-        кажу цього мій цієї самого цю у всіх для цього ні раз я
-        би """.split()),
-    "el": frozenset("""
-        και η το τα οι των με χωρις σε για απο κατα κατα την τον την
-        ειναι ηταν ειναι εχει ειχε μπορω μπορει πρεπει πως πολυ περισσοτερο
-        λιγοτερο ηδη οχι να αυτο αυτοι αυτα εγω εσυ αυτος αυτη αυτο εμεις
-        εσεις αυτοι αυτες μου σου του της μας σας τους""".split()),
-    "he": frozenset("""
-        ו או אבל אם כאשר עם בלי על מתחת בין דרך לפני אחרי מעל מתחת
-        הוא היא הם הן זה זו אלה אני אתה הוא היא אנחנו אתם הן
-        שלו שלה שלהם שלי שלך שלי שלי אתה לא כן גם רק עוד כבר אז
-        לכן כי מה מי איפה מתי איך למה""".split()),
-    "ar": frozenset("""
-        و او لكن اذا عندما مع بدون على تحت بين عبر قبل بعد فوق الاسفل
-        هو هي هم هن هذا هذه ذلك تلك انا انت هو هي نحن انتم هم
-        له لها لهم لي لك لنا لكم لهم لا نعم ايضا فقط بعد الان ثم
-        لذلك لان ماذا من اين متى كيف لماذا""".split()),
-    "hi": frozenset("""
-        और या लेकिन यदि जब के साथ बिना पर में से के लिए द्वारा पहले
-        बाद ऊपर नीचे है था थी थे होना होना है होना सकता सकता
-        चाहिए कितना ज़्यादा कम पहले ही नहीं हाँ यह वह ये वे मैं तुम
-        वह यह हम आप वे उसका उसकी उसका मेरा मेरा हमारा आपका आपका
-        उनका उनका नहीं भी तो ही भी में से को ने पर""".split()),
+    "ru": frozenset(["и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "она", "так", "его", "но", "да", "ты", "к", "у", "же", "вы", "за", "бы", "по", "только", "ее", "мне", "было", "вот", "от", "меня", "еще", "нет", "о", "из", "ему", "теперь", "когда", "даже", "ну", "вдруг", "ли", "если", "уже", "или", "ни", "быть", "был", "него", "до", "вас", "нибудь", "опять", "уж", "вам", "ведь", "там", "потом", "себя", "ничего", "ей", "может", "они", "тут", "где", "есть", "надо", "ней", "для", "мы", "тебя", "их", "чем", "была", "сам", "чтоб", "без", "будто", "чего", "раз", "тоже", "себе", "под", "будет", "ж", "тогда", "кто", "этот", "того", "потому", "этого", "какой", "совсем", "ним", "здесь", "этом", "один", "почти", "мой", "тем", "чтобы", "нее", "сейчас", "были", "куда", "зачем", "всех", "никогда", "можно", "при", "наконец", "два", "об", "другой", "хоть", "после", "над", "больше", "тот", "через", "эти", "нас", "про", "всего", "них", "какая", "много", "разве", "три", "эту", "моя", "впрочем", "хорошо", "свою", "этой", "перед", "иногда", "лучше", "чуть", "том", "нельзя", "такой", "им", "более", "всегда", "конечно", "всю", "между", "когда", "так", "там", "должны", "который", "мой", "самого", "ей", "зато", "этого", "давай", "говорю", "этого", "мой", "этой", "самого", "эту", "во", "всех", "для", "этого", "ни", "раз", "я", "бы"]),
+    "uk": frozenset(["і", "в", "у", "не", "що", "він", "на", "я", "з", "зі", "як", "а", "то", "все", "вона", "так", "його", "але", "так", "ви", "за", "би", "по", "тільки", "її", "мені", "було", "ось", "від", "мене", "ще", "ні", "про", "в", "з", "йому", "тепер", "коли", "навіть", "ну", "раптом", "чи", "якщо", "вже", "або", "ні", "бути", "був", "нього", "до", "вас", "нібудь", "знову", "ж", "вам", "адже", "там", "потім", "себе", "нічого", "їй", "може", "вони", "тут", "де", "є", "треба", "неї", "для", "ми", "тебе", "їх", "чим", "була", "сам", "щоб", "без", "ніби", "чого", "раз", "теж", "собі", "під", "буде", "ж", "тоді", "хто", "цей", "того", "який", "зовсім", "ним", "тут", "цьому", "один", "майже", "мій", "тим", "щоб", "неї", "зараз", "були", "куди", "навіщо", "всіх", "ніколи", "можна", "при", "нарешті", "два", "об", "інший", "хоч", "після", "над", "більше", "той", "через", "ці", "нас", "про", "всього", "них", "яка", "багато", "хіба", "три", "цю", "моя", "втім", "добре", "свою", "цієї", "перед", "іноді", "краще", "трохи", "тому", "не", "можна", "такий", "їм", "більш", "завжди", "звісно", "всю", "між", "коли", "там", "повинні", "який", "мій", "самого", "їй", "зате", "цього", "давай", "кажу", "цього", "мій", "цієї", "самого", "цю", "у", "всіх", "для", "цього", "ні", "раз", "я", "би"]),
+    "el": frozenset(["και", "η", "το", "τα", "οι", "των", "με", "χωρις", "σε", "για", "απο", "κατα", "κατα", "την", "τον", "την", "ειναι", "ηταν", "ειναι", "εχει", "ειχε", "μπορω", "μπορει", "πρεπει", "πως", "πολυ", "περισσοτερο", "λιγοτερο", "ηδη", "οχι", "να", "αυτο", "αυτοι", "αυτα", "εγω", "εσυ", "αυτος", "αυτη", "αυτο", "εμεις", "εσεις", "αυτοι", "αυτες", "μου", "σου", "του", "της", "μας", "σας", "τους"]),
+    "he": frozenset(["ו", "או", "אבל", "אם", "כאשר", "עם", "בלי", "על", "מתחת", "בין", "דרך", "לפני", "אחרי", "מעל", "מתחת", "הוא", "היא", "הם", "הן", "זה", "זו", "אלה", "אני", "אתה", "הוא", "היא", "אנחנו", "אתם", "הן", "שלו", "שלה", "שלהם", "שלי", "שלך", "שלי", "שלי", "אתה", "לא", "כן", "גם", "רק", "עוד", "כבר", "אז", "לכן", "כי", "מה", "מי", "איפה", "מתי", "איך", "למה"]),
+    "ar": frozenset(["و", "او", "لكن", "اذا", "عندما", "مع", "بدون", "على", "تحت", "بين", "عبر", "قبل", "بعد", "فوق", "الاسفل", "هو", "هي", "هم", "هن", "هذا", "هذه", "ذلك", "تلك", "انا", "انت", "هو", "هي", "نحن", "انتم", "هم", "له", "لها", "لهم", "لي", "لك", "لنا", "لكم", "لهم", "لا", "نعم", "ايضا", "فقط", "بعد", "الان", "ثم", "لذلك", "لان", "ماذا", "من", "اين", "متى", "كيف", "لماذا"]),
+    "hi": frozenset(["और", "या", "लेकिन", "यदि", "जब", "के", "साथ", "बिना", "पर", "में", "से", "के", "लिए", "द्वारा", "पहले", "बाद", "ऊपर", "नीचे", "है", "था", "थी", "थे", "होना", "होना", "है", "होना", "सकता", "सकता", "चाहिए", "कितना", "ज़्यादा", "कम", "पहले", "ही", "नहीं", "हाँ", "यह", "वह", "ये", "वे", "मैं", "तुम", "वह", "यह", "हम", "आप", "वे", "उसका", "उसकी", "उसका", "मेरा", "मेरा", "हमारा", "आपका", "आपका", "उनका", "उनका", "नहीं", "भी", "तो", "ही", "भी", "में", "से", "को", "ने", "पर"]),
     # Thai has no whitespace tokenization — handled via substring probe.
-    "th": frozenset("""
-        และ หรือ แต่ ถ้า เมื่อ กับ โดย ไม่มี บน ใต้ ระหว่าง ผ่าน
-        ก่อน หลัง เหนือ ใต้ คือ เป็น มี เป็นได้ สามารถ ควร มาก
-        กว่า น้อย แล้ว ไม่ ใช่ นี้ นั้น ฉัน คุณ เขา เรา พวกเขา
-        ของ ฉัน ของคุณ ของเขา ของเรา ใน จาก ไป มา ได้ ไม่ได้ แล้วก็""".split()),
+    "th": frozenset(["และ", "หรือ", "แต่", "ถ้า", "เมื่อ", "กับ", "โดย", "ไม่มี", "บน", "ใต้", "ระหว่าง", "ผ่าน", "ก่อน", "หลัง", "เหนือ", "ใต้", "คือ", "เป็น", "มี", "เป็นได้", "สามารถ", "ควร", "มาก", "กว่า", "น้อย", "แล้ว", "ไม่", "ใช่", "นี้", "นั้น", "ฉัน", "คุณ", "เขา", "เรา", "พวกเขา", "ของ", "ฉัน", "ของคุณ", "ของเขา", "ของเรา", "ใน", "จาก", "ไป", "มา", "ได้", "ไม่ได้", "แล้วก็"]),
 }
 
 # Language -> candidate scripts (when stopword score is ambiguous).
@@ -260,7 +135,7 @@ _SCRIPT_DIRECT: dict[str, str] = {
 
 # CJK detection: Han ideographs alone default to zh; Han+Kana -> ja;
 # Han+Hangul is rare but treated as zh (ko uses Hangul primarily).
-def _resolve_script(census: dict[str, int]) -> tuple[Optional[str], str]:
+def _resolve_script(census: dict[str, int]) -> tuple[str | None, str]:
     """Return (script, language_hint)."""
     if not census:
         return None, ""

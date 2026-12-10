@@ -7,7 +7,7 @@ is stable when lexical and vector scores use incompatible scales.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 
 @dataclass(frozen=True)

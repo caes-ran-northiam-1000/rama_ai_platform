@@ -14,7 +14,6 @@ Covers the WP-07/08 adapter contract with fake ports/implementations:
 """
 from __future__ import annotations
 
-import pytest
 
 from rama_server.v5.agents import (
     AgentHandoff,
@@ -26,7 +25,6 @@ from rama_server.v5.agents import (
     HandoffStatus,
     RESEARCHER,
     VALIDATOR,
-    build_task_context,
 )
 from rama_server.v5.execution import (
     MissionContext,

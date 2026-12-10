@@ -4,7 +4,6 @@ transitions, restore, promotion boundary, authz isolation, flag-off.
 """
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from conftest import make_settings, register

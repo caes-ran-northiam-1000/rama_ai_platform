@@ -28,7 +28,8 @@ import json
 import re
 import sqlite3
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from ..missions import MissionService
 from ..missions._common import Principal, NotFoundError
@@ -67,9 +68,9 @@ class ReportService:
 
     def __init__(
         self,
-        db: "sqlite3.Connection | str | Path",
+        db: sqlite3.Connection | str | Path,
         *,
-        out_dir: "str | Path | None" = None,
+        out_dir: str | Path | None = None,
         evidence: Any = None,
         sources: Any = None,
         history: Any = None,
@@ -95,7 +96,7 @@ class ReportService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "ReportService":
+    def __enter__(self) -> ReportService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -1070,7 +1071,7 @@ def _latin1(text: str) -> str:
     return str(text).encode("latin-1", "replace").decode("latin-1")
 
 
-def render_docx(report: Mapping[str, Any], output_path: "str | Path") -> Path:
+def render_docx(report: Mapping[str, Any], output_path: str | Path) -> Path:
     """Render a report to DOCX via python-docx (optional dependency)."""
     if not _HAS_DOCX:
         raise st.UnsupportedFormatError("python-docx is not installed")
@@ -1093,7 +1094,7 @@ def render_docx(report: Mapping[str, Any], output_path: "str | Path") -> Path:
     return path
 
 
-def render_pdf(report: Mapping[str, Any], output_path: "str | Path") -> Path:
+def render_pdf(report: Mapping[str, Any], output_path: str | Path) -> Path:
     """Render a report to PDF via fpdf (optional dependency)."""
     if not _HAS_FPDF:
         raise st.UnsupportedFormatError("fpdf is not installed")

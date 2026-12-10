@@ -1,6 +1,5 @@
 """Plan 11 RG-00 — canonical content document service + router tests."""
 import json
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -185,7 +184,7 @@ def test_router_crud_and_isolation(tmp_path):
 
 
 def test_router_flag_off_404(tmp_path):
-    from rama_server.v5.flags import kill, killed_flags
+    from rama_server.v5.flags import kill
     app = _app(tmp_path)
     kill("v5.content_documents")  # runtime kill switch forces OFF
     try:

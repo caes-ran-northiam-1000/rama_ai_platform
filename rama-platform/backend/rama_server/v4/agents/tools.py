@@ -10,7 +10,8 @@ Builtins are safe/read-mostly; anything side-effecting declares
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from .policy import ToolGrant
 

@@ -305,6 +305,7 @@ export interface ChatRequestOptions {
   useKnowledge?: boolean
   depth?: 'auto' | 'brief' | 'standard' | 'detailed' | 'expanded' | 'comprehensive' | 'advanced'
   attachmentsText?: string
+  imageAttachments?: Array<{ attachment_id: string; name: string; mime_type: string; data: string }>
   projectId?: string
   regenerateMessageId?: string
   supersedesMessageId?: string

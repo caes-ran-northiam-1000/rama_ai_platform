@@ -37,9 +37,10 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from ..data_paths import store_files, store_path
 
@@ -59,7 +60,7 @@ _APPROVALS_DB = "v4.sqlite3"  # canonical v4 missions/approvals store
 # ---------------------------------------------------------------------------
 
 def _utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @contextmanager
@@ -348,7 +349,7 @@ def _denials_summary(request: Any, user_id: str | None) -> dict[str, Any]:
     recent = denials[:_DENIAL_LIMIT]
     for d in recent:
         d["ts"] = datetime.fromtimestamp(
-            d["ts"], tz=timezone.utc).isoformat() if d["ts"] else None
+            d["ts"], tz=UTC).isoformat() if d["ts"] else None
     return {"available": available, "total": len(denials),
             "recent": recent}
 

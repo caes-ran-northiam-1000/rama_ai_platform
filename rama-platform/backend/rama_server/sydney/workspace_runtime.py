@@ -20,7 +20,8 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from ..rag.index import build_embedding_text, chunk_sections, enforce_embedding_cap, sha256_file
 from .workspace.services.projects_service import ProjectService
@@ -783,7 +784,6 @@ class WorkspaceRuntime:
     def export_project_zip(self, project_id: str, user_id: str,
                            load_chat) -> tuple[bytes, str]:
         """Project export: manifest + chat markdowns + doc metadata. ZIP bytes."""
-        import io, zipfile
         project = self.projects.get_project(project_id, user_id)
         chats = []
         for cid in self.projects.list_chats(project_id, user_id):

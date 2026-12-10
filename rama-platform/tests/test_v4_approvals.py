@@ -13,7 +13,7 @@ Uses a real sqlite file under ``tmp_path``.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -156,7 +156,7 @@ def test_invalid_decision_value_rejected(service):
 
 
 def test_expired_approval_cannot_be_decided(service):
-    past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     req = create_approval(service, expires_at=past)
     approver = principal(user_id="u-approver", workspace_ids=())
     with pytest.raises(ApprovalStateError):

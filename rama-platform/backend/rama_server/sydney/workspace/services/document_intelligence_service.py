@@ -15,10 +15,9 @@ RAG index, retrieval service, and model pipeline.
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 ALLOWED_EXTENSIONS = {".pdf", ".md", ".markdown", ".txt", ".docx", ".epub", ".csv", ".json", ".jsonl"}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024

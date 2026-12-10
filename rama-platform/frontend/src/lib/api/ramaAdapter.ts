@@ -33,6 +33,7 @@ export {
 }
 export type { RamaUser, RamaSession }
 export { resetSourceRegistry } from './chatKit'
+export { knowledgeApi } from './domains/knowledge'
 export type { StreamHandlers, ChatRequestOptions } from './chatKit'
 import { projectApi } from './domains/projects'
 import { artifactApi } from './domains/artifacts'

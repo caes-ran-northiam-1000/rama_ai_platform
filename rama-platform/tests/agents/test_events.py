@@ -1,7 +1,7 @@
 """Agent event projection tests — normalized correlation spine."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
@@ -46,7 +46,7 @@ def test_project_raw_mapping():
         {
             "id": "evt-2",
             "kind": "agent.delegation_granted",
-            "at": datetime(2026, 1, 1, tzinfo=timezone.utc),
+            "at": datetime(2026, 1, 1, tzinfo=UTC),
             "parent_task_id": "tp",
             "child_task_id": "tc",
             "run_id": "r1",

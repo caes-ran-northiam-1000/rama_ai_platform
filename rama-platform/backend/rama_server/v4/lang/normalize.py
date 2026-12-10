@@ -20,7 +20,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Optional
 
 from .detect import _direction  # internal reuse; direction logic is shared
 
@@ -61,7 +60,7 @@ class NormalizedQuery:
     direction: str = "ltr"        # ltr | rtl | mixed
     is_rtl: bool = False
     is_cjk: bool = False
-    language: Optional[str] = None
+    language: str | None = None
     flags: dict[str, bool] = field(default_factory=dict)
 
     def search_text(self, fold: bool = False, cjk: bool = False) -> str:
@@ -123,7 +122,7 @@ def bidi_isolate(text: str, direction: str) -> str:
     return text
 
 
-def segment_cjk(text: str, lang: Optional[str] = None) -> list[str]:
+def segment_cjk(text: str, lang: str | None = None) -> list[str]:
     """Produce segmentation hints for CJK text.
 
     - zh: naive bigrams over Han runs (no dictionary; good enough as a
@@ -188,7 +187,7 @@ def detect_script_features(text: str) -> dict[str, bool]:
 def normalize_query(
     text: str,
     *,
-    language: Optional[str] = None,
+    language: str | None = None,
     fold_diacritics_flag: bool = True,
     segment_cjk_flag: bool = True,
     strip_diacritics: bool = True,

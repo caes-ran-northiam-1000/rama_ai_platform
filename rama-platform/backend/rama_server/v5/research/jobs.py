@@ -25,7 +25,8 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ...v4.missions._common import Principal
 from .service import MISSION_JOB_KIND, mission_job_key

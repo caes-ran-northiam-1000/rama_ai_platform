@@ -41,7 +41,8 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ._common import (
     _GovDB,
@@ -80,7 +81,7 @@ ACTION_BLOCK = "block"
 
 #: Built-in rule catalogue: (rule_name, severity, compiled regex).
 #: Regexes use a single capture group for the sensitive span when possible.
-DLP_RULES: tuple[tuple[str, str, "re.Pattern[str]"], ...] = (
+DLP_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     # --- secrets ---------------------------------------------------------
     ("private_key", SEVERITY_SECRET, re.compile(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\s]+?"
@@ -210,7 +211,7 @@ class DataLossPrevention:
 
     def __init__(self, db_path: str | Path | None = None,
                  policy: DlpPolicy | None = None,
-                 extra_rules: Iterable[tuple[str, str, "re.Pattern[str]"]] = ()):
+                 extra_rules: Iterable[tuple[str, str, re.Pattern[str]]] = ()):
         self.policy = policy or DlpPolicy()
         self.rules = list(DLP_RULES) + [
             (n, s, rx) for n, s, rx in extra_rules
@@ -435,7 +436,7 @@ class DataLossPrevention:
         if self._db is not None:
             self._db.close()
 
-    def __enter__(self) -> "DataLossPrevention":
+    def __enter__(self) -> DataLossPrevention:
         return self
 
     def __exit__(self, *exc: Any) -> None:

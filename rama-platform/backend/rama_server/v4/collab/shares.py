@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from ._common import (
     GRANTEE_KINDS,
@@ -70,7 +71,7 @@ class ShareService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "ShareService":
+    def __enter__(self) -> ShareService:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -107,7 +108,7 @@ class ShareService:
     ) -> dict[str, Any]:
         """Create a share grant. Requires write access on the object."""
         if not valid_object_type(object_type):
-            raise ConflictError(f"object_type must be one of the known types")
+            raise ConflictError("object_type must be one of the known types")
         if grantee_kind not in GRANTEE_KINDS:
             raise ConflictError(f"grantee_kind must be one of {sorted(GRANTEE_KINDS)}")
         if permission not in PERMISSIONS:

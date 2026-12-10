@@ -21,7 +21,27 @@ export function useArtifact(raw: string, closed: boolean): ArtifactState {
     if (!env.success) return { phase: 'failed', reason: 'envelope', detail: summarize(env.error.issues) }
     const def = getDefinition(env.data.type)
     if (!def) return { phase: 'failed', reason: 'unknown-type', detail: env.data.type }
-    const spec = def.schema.safeParse(env.data.spec)
+    let sourceSpec = env.data.spec as Record<string, unknown>
+    if (env.data.type === 'table' && Array.isArray(sourceSpec.rows)) {
+      const columns = Array.isArray(sourceSpec.columns) ? sourceSpec.columns as string[] : []
+      const rows = sourceSpec.rows.map(row => Array.isArray(row) ? row :
+        row && typeof row === 'object' && columns.length
+          ? columns.map(column => (row as Record<string, unknown>)[column] ?? null)
+          : row && typeof row === 'object' ? Object.values(row as Record<string, unknown>) : [row])
+      sourceSpec = { ...sourceSpec, rows }
+    }
+    if ((env.data.type === 'graph' || env.data.type === 'cytoscape') && sourceSpec.elements) {
+      const elements = sourceSpec.elements as { nodes?: Record<string, unknown>[]; edges?: Record<string, unknown>[] }
+      const unwrap = (items: Record<string, unknown>[] = []) => items.map(item =>
+        (item.data && typeof item.data === 'object' ? item.data : item) as Record<string, unknown>)
+      sourceSpec = { ...sourceSpec, nodes: unwrap(elements.nodes), edges: unwrap(elements.edges) }
+    }
+    if (env.data.type === 'plotly') {
+      const clean = (value: unknown): unknown => Array.isArray(value) ? value.map(clean) :
+        value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k.trim(), clean(v)])) : value
+      sourceSpec = clean(sourceSpec) as Record<string, unknown>
+    }
+    const spec = def.schema.safeParse(sourceSpec)
     if (!spec.success) return { phase: 'failed', reason: 'spec', detail: summarize(spec.error.issues) }
     return { phase: 'ready', type: env.data.type, envelope: env.data, spec: spec.data }
   }, [raw, closed])

@@ -7,7 +7,6 @@ import pytest
 
 from rama_server.routers import v5_missions as rm
 from rama_server.security import Principal
-from rama_server.v5.execution.mission_service import MissionExecutionService
 
 
 def _principal(uid="u-1", admin=False):

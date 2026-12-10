@@ -14,11 +14,10 @@ import asyncio
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 
 import pytest
 
-from conftest_v4 import require_v4, require_v4_sub, tmp_sqlite_path
+from conftest_v4 import require_v4_sub, tmp_sqlite_path
 
 
 # --------------------------------------------------------------------------

@@ -50,8 +50,9 @@ import re
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Mapping
+from datetime import datetime, timedelta, UTC
+from typing import Any
+from collections.abc import Callable, Mapping
 
 log = logging.getLogger(__name__)
 
@@ -135,11 +136,11 @@ CREATE INDEX IF NOT EXISTS idx_v4_web_monitor_alerts_owner
 # ---------------------------------------------------------------------------
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat()
+    return dt.astimezone(UTC).isoformat()
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -152,14 +153,14 @@ def _parse_ts(value: Any) -> datetime | None:
         if ts > 1e12:
             ts /= 1000.0
         try:
-            return datetime.fromtimestamp(ts, tz=timezone.utc)
+            return datetime.fromtimestamp(ts, tz=UTC)
         except (OverflowError, OSError, ValueError):
             return None
     text = str(value).strip()
     if not text:
         return None
     try:
-        return datetime.fromtimestamp(float(text), tz=timezone.utc)
+        return datetime.fromtimestamp(float(text), tz=UTC)
     except ValueError:
         pass
     try:
@@ -167,8 +168,8 @@ def _parse_ts(value: Any) -> datetime | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def freshness_label(age_seconds: float | None) -> str:
@@ -343,7 +344,7 @@ def _next_daily(schedule: Mapping[str, Any], after: datetime) -> datetime:
 def next_run_after(schedule: Mapping[str, Any],
                    after: datetime) -> datetime | None:
     """Next fire time strictly after ``after`` (UTC). None if unschedulable."""
-    after = after.astimezone(timezone.utc)
+    after = after.astimezone(UTC)
     kind = schedule.get("kind")
     if kind == "interval":
         seconds = int(schedule.get("seconds") or MIN_INTERVAL_SECONDS)

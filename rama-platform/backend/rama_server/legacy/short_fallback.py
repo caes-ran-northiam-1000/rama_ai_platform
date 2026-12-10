@@ -14,7 +14,7 @@ import difflib
 import random
 import re
 import time
-from typing import Generator
+from collections.abc import Generator
 
 # ---------------------------------------------------------------------------
 # 3. Text normalization pipeline
@@ -191,7 +191,7 @@ def match_short_fallback(prompt: str) -> str | None:
 
 def stream_fallback_response(
     response_text: str, word_delay: float = 0.015
-) -> Generator[str, None, None]:
+) -> Generator[str]:
     """Yield the response word-by-word (spaces preserved) with a subtle delay
     so the UI renders smooth typing motion instead of an abrupt snap."""
     words = (response_text or "").split(" ")

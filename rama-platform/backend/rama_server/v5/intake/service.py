@@ -154,7 +154,7 @@ def _fetchable(rec: dict[str, Any]) -> bool:
             and str(rec.get("uri") or "").startswith(("http://", "https://")))
 
 
-def _fetch_public(res: "safe_fetch.SafeFetchResult") -> dict[str, Any]:
+def _fetch_public(res: safe_fetch.SafeFetchResult) -> dict[str, Any]:
     """Client-facing fetch provenance — URLs/chain/status only, never
     filesystem details."""
     return {"fetch_status": res.status,
@@ -301,7 +301,7 @@ class SourceIntakeService:
             raise IntakeError(str(exc), 422) from None
 
     def _url_fetch_or_error(self, url: str,
-                            dest_dir: Path) -> "safe_fetch.SafeFetchResult":
+                            dest_dir: Path) -> safe_fetch.SafeFetchResult:
         """Fetch ``url`` through the OWIS-hardened path (``safe_fetch``).
 
         Only a complete ``fetched`` result yields snapshot bytes. Every
@@ -1016,10 +1016,10 @@ class SourceIntakeService:
             snapshot_version=(snap or {}).get("version"))
 
     # ------------------------------------------------- shared singleton -----
-    _CACHE: dict[str, "SourceIntakeService"] = {}
+    _CACHE: dict[str, SourceIntakeService] = {}
 
     @classmethod
-    def shared(cls, settings: Settings) -> "SourceIntakeService":
+    def shared(cls, settings: Settings) -> SourceIntakeService:
         key = str(settings.data_root.resolve())
         svc = cls._CACHE.get(key)
         if svc is None:

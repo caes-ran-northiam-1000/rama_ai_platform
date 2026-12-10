@@ -3,6 +3,21 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import SourceDocumentWorkspace from './SourceDocumentWorkspace'
 
+vi.mock('../shelf/RichTextEditor', () => ({
+  default: ({ content, onChange, onEdit, onSave, editing }: {
+    content: string
+    onChange: (html: string, text: string) => void
+    onEdit?: () => void
+    onSave?: () => void
+    editing: boolean
+  }) => <div>
+    <textarea aria-label="Edit source text" value={content}
+      onChange={event => onChange(event.target.value, event.target.value)} />
+    {!editing && onEdit && <button type="button" onClick={onEdit}>Edit record</button>}
+    {editing && onSave && <button type="button" onClick={onSave}>Save and reindex</button>}
+  </div>,
+}))
+
 describe('SourceDocumentWorkspace', () => {
   it('fills a page and lets the user edit and save text', () => {
     const save = vi.fn()

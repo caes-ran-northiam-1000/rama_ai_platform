@@ -25,7 +25,8 @@ import sqlite3
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from ...sydney.core_rag.sydney_conflicts import ConflictDetector
 from ...sydney.core_rag.sydney_retrieval import RetrievedRecord
@@ -54,11 +55,7 @@ _NEGATIVE_RE = re.compile(
     re.IGNORECASE)
 _TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_\-]{2,}")
 _STOPWORDS = frozenset(
-    "the a an and or of to in is are was were be been for on with as at by "
-    "from that this it its into over under between during before after "
-    "not no yes can could should would will shall may might must do does did "
-    "have has had i you he she we they them his her their our your my me "
-    "what which who whom when where why how".split()
+    ["the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "was", "were", "be", "been", "for", "on", "with", "as", "at", "by", "from", "that", "this", "it", "its", "into", "over", "under", "between", "during", "before", "after", "not", "no", "yes", "can", "could", "should", "would", "will", "shall", "may", "might", "must", "do", "does", "did", "have", "has", "had", "i", "you", "he", "she", "we", "they", "them", "his", "her", "their", "our", "your", "my", "me", "what", "which", "who", "whom", "when", "where", "why", "how"]
 )
 
 

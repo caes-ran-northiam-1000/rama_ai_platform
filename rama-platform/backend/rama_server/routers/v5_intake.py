@@ -182,7 +182,6 @@ async def upload_source(request: Request, file: UploadFile = File(...),
     if visibility != "private":
         raise HTTPException(422, "Only private visibility is supported "
                             "for source uploads in this release.")
-    import hashlib
     import secrets as _secrets
     from pathlib import Path
     from ..rag.parsers import kind_for, ParseError, SUPPORTED_EXTENSIONS

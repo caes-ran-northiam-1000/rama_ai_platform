@@ -21,9 +21,6 @@ from rama_server.sydney.platform_hardening.sydney_workers import (
 )
 from rama_server.v5.agents import (
     AgentHandoff,
-    AgentSupervisor,
-    CatalogService,
-    DEFAULT_PROFILES,
     HandoffStatus,
     RESEARCHER,
     TaskRunState,
@@ -211,7 +208,6 @@ def test_cancelled_task_noops(store, runtime, handler):
 
     submission = _submission(task_id="task-c")
     node = submission.node
-    import json as _json
     payload = {
         "schema": "v5.job_payload/1",
         "adapter": "v5.job_adapter/1",
@@ -333,7 +329,7 @@ def test_actor_propagates_submission_to_payload():
     """MissionContext.actor -> TaskSubmission.actor -> top-level payload
     field (adapter-owned, outside task_payload)."""
     from rama_server.v5.execution.coordinator import (
-        DispatchPlan, MissionContext, TaskSubmission)
+        TaskSubmission)
     from rama_server.v5.execution.job_adapter import SydneyJobAdapter
     from rama_server.v5.execution.task_handler import parse_job_payload
 

@@ -17,7 +17,8 @@ from collections.abc import AsyncIterator
 
 from ..legacy import communication as comm
 from ..legacy import retrieval as lr
-from ..llm.base import BackendError, ChatMessage, GenParams
+from ..llm.base import (ChatMessage, GenParams, ImagePart,
+                        TextPart, message_text, message_images)
 from ..llm.manager import ModelManager
 from ..aib.telemetry import BUS, traced_stage
 from .index import KnowledgeIndex
@@ -51,6 +52,10 @@ class AnswerRequest:
     generation: dict[str, Any] = field(default_factory=dict)
     memories: list[str] = field(default_factory=list)
     attachments_text: str = ""
+    image_attachments: list[dict[str, str]] = field(default_factory=list)
+    image_token_estimate: int = 768
+    vision_helper_description: str = ""
+    vision_helper_model_id: str = ""
     project_instructions: str = ""
     # Rich-output capabilities advertised by the client (v5 webapp). ``None``
     # means the request did not come through /api/chat/stream and the format
@@ -432,10 +437,12 @@ def _canned_reply(question: str) -> str | None:
 
 
 def _est_tokens(messages: list[ChatMessage]) -> int:
-    return sum(len(m.content) for m in messages) // CHARS_PER_TOKEN + 1
+    return (sum(len(message_text(m)) for m in messages) // CHARS_PER_TOKEN
+            + sum(max(1, image.token_estimate) for m in messages
+                  for image in message_images(m)) + 1)
 
 
-def fit_prompt(build, records: list[dict], req: "AnswerRequest", history_context: str,
+def fit_prompt(build, records: list[dict], req: AnswerRequest, history_context: str,
                budget_tokens: int):
     """Shrink prompt inputs in a fixed order until the estimate fits the budget.
 
@@ -463,7 +470,7 @@ def fit_prompt(build, records: list[dict], req: "AnswerRequest", history_context
         messages = build(recs, rq, hist)
     if _est_tokens(messages) > budget_tokens:
         system = messages[0].content
-        other_chars = sum(len(message.content) for message in messages[1:])
+        other_chars = sum(len(message_text(message)) for message in messages[1:])
         system_budget = max(0, (budget_tokens - 1) * CHARS_PER_TOKEN - other_chars)
         messages[0] = ChatMessage("system", system[:system_budget])
         steps.append("system_truncated")
@@ -534,6 +541,14 @@ def _structured_dump(record: dict) -> bool:
 def build_messages(system_prompt: str, contract: str, records: list[dict],
                    req: AnswerRequest, history_context: str = "") -> list[ChatMessage]:
     parts = [system_prompt.strip()]
+    if req.vision_helper_description:
+        parts.append(
+            "LOCAL VISION HELPER OBSERVATION — authoritative visual evidence from "
+            f"{req.vision_helper_model_id or 'the local vision helper'}:\n"
+            f"{req.vision_helper_description[:4000]}\n"
+            "Answer image-specific questions using this observation. Do not guess "
+            "visual facts that it does not establish. Tell the user that the answer "
+            "is based on the local vision helper's description, not direct visual access.")
     visual_request = bool(_VISUAL_INTENT_RE.search(req.question))
     if visual_request:
         parts.append(_ARTIFACT_PROMPT + _live_capabilities())
@@ -601,7 +616,13 @@ def build_messages(system_prompt: str, contract: str, records: list[dict],
               "flows, mindmap for outlines, mathplot for function plots, "
               "map for geography, mol3d for molecules, pivot for grids, "
               "pdf/audio for media. Valid JSON only.]")
-    msgs.append(ChatMessage("user", q))
+    user_content: str | list = q
+    if req.image_attachments:
+        user_content = [TextPart("text", q)] + [
+            ImagePart("image", item["mime_type"], item["data"], item.get("attachment_id"),
+                      token_estimate=req.image_token_estimate)
+            for item in req.image_attachments]
+    msgs.append(ChatMessage("user", user_content))
     return msgs
 
 
@@ -742,7 +763,7 @@ async def follow_up_suggestions(models, question: str, answer: str, records: lis
     try:
         proposed = await asyncio.wait_for(
             _ai_follow_ups(models, question, answer, history, []), timeout=10)
-    except (asyncio.TimeoutError, Exception):
+    except (TimeoutError, Exception):
         return []
     corpus = _corpus_text(records)
     out = [s for s in proposed if not _echoes_corpus(s, corpus)]
@@ -1063,8 +1084,8 @@ class AnswerPipeline:
                               ui_capabilities=None)
         # casual prompts get a minimal persona — the configured
         # philosophical-companion prompt turns "hi" into an essay
-            sys_prompt = ("You are Rama, a helpful assistant. Answer briefly "
-                      "and naturally." + _FOLLOWUP_SUGGESTIONS_RULES
+        sys_prompt = (("You are Rama, a helpful assistant. Answer briefly "
+                       "and naturally." + _FOLLOWUP_SUGGESTIONS_RULES)
                       if casual else self.system_prompt)
         ctx_budget = int(params.context_length or 4096)
         reserve_out = min(params.max_new_tokens, max(256, ctx_budget // 2))
@@ -1085,7 +1106,7 @@ class AnswerPipeline:
                        "error": "The prompt leaves too little room for an answer. Shorten it and retry."}
                 return
             params.max_new_tokens = min(params.max_new_tokens, available_output)
-            chars = sum(len(m.content) for m in messages)
+            chars = sum(len(message_text(m)) for m in messages)
             prompt_stage.update({"message_count": len(messages), "prompt_chars": chars,
                                  "estimated_prompt_tokens": max(1, chars // 4),
                                  "fit_steps": fit_steps, "prompt_budget_tokens": prompt_budget})

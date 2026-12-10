@@ -20,7 +20,8 @@ Design contract (honest, advisory-only):
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 # Each rule: (kind, severity, compiled regex). Applied to a bounded excerpt
 # of each scanned text; first match per kind wins.

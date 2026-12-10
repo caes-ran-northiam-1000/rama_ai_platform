@@ -11,7 +11,7 @@ when the caller left them unset (explicit user locale always wins).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional
+from typing import Any
 
 from .detect import LanguageDetection, detect_language
 from .normalize import NormalizedQuery, normalize_query
@@ -37,9 +37,9 @@ class LangContext:
 
     detection: LanguageDetection
     normalized: NormalizedQuery
-    language: Optional[str]          # resolved ISO-639-1 code (or None)
-    region: Optional[str]            # ISO-3166 alpha-2 or None
-    locale: Optional[LocaleInfo]
+    language: str | None          # resolved ISO-639-1 code (or None)
+    region: str | None            # ISO-3166 alpha-2 or None
+    locale: LocaleInfo | None
     provider_params: dict[str, dict[str, str]] = field(default_factory=dict)
     explicit: bool = False           # True when caller supplied language
 
@@ -47,12 +47,12 @@ class LangContext:
         """Provider-specific params, e.g. ``params_for("brave")``."""
         return self.provider_params.get(provider, {})
 
-    def request_fields(self) -> dict[str, Optional[str]]:
+    def request_fields(self) -> dict[str, str | None]:
         """``{language, region}`` suitable for SearchRequest/QueryPlan."""
         return {"language": self.language, "region": self.region}
 
     def ranking_reasons(
-        self, result_language: Optional[str], intent: Optional[str] = None
+        self, result_language: str | None, intent: str | None = None
     ) -> list[str]:
         return language_reasons(self.language, result_language,
                                 intent=intent)
@@ -81,12 +81,12 @@ class LangService:
     def __init__(
         self,
         *,
-        default_language: Optional[str] = None,
+        default_language: str | None = None,
         fold_diacritics: bool = True,
         segment_cjk: bool = True,
         bidi_wrap: bool = False,
         strip_diacritics: bool = True,
-        providers: Optional[list[str]] = None,
+        providers: list[str] | None = None,
     ) -> None:
         self.default_language = default_language
         self.fold_diacritics = fold_diacritics
@@ -130,18 +130,18 @@ class LangService:
     def normalize(self, text: str, **kwargs: Any) -> NormalizedQuery:
         return normalize_query(text, **kwargs)
 
-    def params_for(self, language: Optional[str],
+    def params_for(self, language: str | None,
                    provider: str) -> dict[str, str]:
         return provider_params(language, provider)
 
     # -- orchestrator adapter -------------------------------------------------
     def prepare_request(
         self,
-        request: "SearchRequest",
+        request: SearchRequest,
         *,
         override: bool = False,
         use_detected_query: bool = False,
-    ) -> tuple["SearchRequest", LangContext]:
+    ) -> tuple[SearchRequest, LangContext]:
         """Return ``(new_request, context)`` for the OWIS orchestrator.
 
         - ``request.language``/``region`` are filled from detection only when
@@ -167,7 +167,7 @@ class LangService:
         return request, ctx
 
     def context_for_request(
-        self, request: "SearchRequest"
+        self, request: SearchRequest
     ) -> LangContext:
         """Build a LangContext honoring an explicit ``request.language``."""
         if request.language:
@@ -194,13 +194,13 @@ class LangService:
 
     # -- ranking helpers (delegates) ------------------------------------------
     @staticmethod
-    def match(query_lang: Optional[str],
-              result_lang: Optional[str]) -> str:
+    def match(query_lang: str | None,
+              result_lang: str | None) -> str:
         return language_match(query_lang, result_lang)
 
-    def reasons(self, query_lang: Optional[str],
-                result_lang: Optional[str],
-                intent: Optional[str] = None) -> list[str]:
+    def reasons(self, query_lang: str | None,
+                result_lang: str | None,
+                intent: str | None = None) -> list[str]:
         return language_reasons(query_lang, result_lang, intent=intent)
 
 

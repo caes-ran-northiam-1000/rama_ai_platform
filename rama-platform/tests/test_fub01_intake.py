@@ -22,7 +22,6 @@ import json
 import time
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from conftest import User, register

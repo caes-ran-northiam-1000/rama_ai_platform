@@ -18,7 +18,8 @@ Mapping notes:
 """
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from .manifest import PluginManifest, validate_manifest
 

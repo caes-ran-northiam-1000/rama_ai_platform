@@ -16,4 +16,30 @@ describe('rescueAll kinds', () => {
     const src = '```json\n{"title":"T","data":[{"year":2020,"v":1},{"year":2021,"v":2}]}\n```'
     expect(rescueAll(src)).toContain('plotly')
   })
+  it('bare native Plotly figure -> plotly artifact', () => {
+    const src = '```json\n{"data":[{"type":"scatter","mode":"lines","x":[0,1],"y":[1,2]}],"layout":{"title":{" text ":"Trend"}}}\n```'
+    const out = rescueAll(src)
+    expect(out).toContain('```artifact')
+    expect(out).toContain('"text":"Trend"')
+  })
+  it('unwraps a valid artifact nested in a failed JSON fence', () => {
+    const payload = {
+      artifact: 't',
+      fence: {
+        type: 'plotly', id: 'a1', title: 'Quadratic', summary: 'y = x squared',
+        spec: { data: [{ type: 'scatter', mode: 'lines+markers', x: [-2, 0, 2], y: [4, 0, 4] }] },
+      },
+    }
+    const src = '```failed json\n' + JSON.stringify(payload) + '\n```'
+    const out = rescueAll(src)
+    expect(out).toContain('```artifact')
+    expect(out).toContain('"type":"plotly"')
+    expect(out).not.toContain('failed json')
+  })
+  it('object-row table -> normalized table artifact', () => {
+    const src = '[artifact:table {"columns":["City","Score"],"rows":[{"City":"A","Score":8}]}]'
+    const out = rescueAll(src)
+    expect(out).toContain('["City","Score"]')
+    expect(out).toContain('["A",8]')
+  })
 })

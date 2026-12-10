@@ -133,9 +133,15 @@ async def retrieval(body: RetrievalBody, request: Request, p: Principal = Depend
         m = retrieval_metrics(records, case.relevant, body.k)
         for key in agg:
             agg[key] += m[key]
-        details.append({"question": case.question, **m, "backend": info.get("backend"),
-                        "top": [{"record_id": r.get("record_id"), "document_name": r.get("document_name"),
-                                 "snippet": r.get("text", "")[:160]} for r in records[: body.k]]})
+        details.append({"question": case.question, "relevant": case.relevant, **m,
+                        "backend": info.get("backend"),
+                        "top": [{"rank": rank, "record_id": r.get("record_id"),
+                                 "document_name": r.get("document_name"),
+                                 "score": r.get("score", r.get("relevance",
+                                      r.get("rrf_score", r.get("vector_score", r.get("similarity"))))),
+                                 "target_match": _is_hit(r, case.relevant),
+                                 "snippet": r.get("text", "")[:4000]}
+                                for rank, r in enumerate(records[: body.k], start=1)]})
     n = len(cases)
     summary: dict[str, Any] = {f"{k}@{body.k}" if k in {"precision", "ndcg"} else k: round(v / n, 4)
                                for k, v in agg.items()}
@@ -159,7 +165,8 @@ async def answers(body: AnswerBody, request: Request, p: Principal = Depends(req
                 final = ev
             elif ev["type"] == "sources":
                 sources = ev["records"]
-        row = {"question": case.question, "answer": final.get("answer", "")[:4000], "error": final.get("error"),
+        row = {"question": case.question, "expected_answer": case.expected_answer,
+               "answer": final.get("answer", "")[:20000], "error": final.get("error"),
                "latency_ms": final.get("timings", {}).get("total_ms"), "words": final.get("word_count"),
                "citations": len(final.get("citations") or []), "invalid_citations": len(final.get("invalid_citations") or []),
                "contract_passed": bool((final.get("evaluation") or {}).get("passed")), "sources": len(sources),

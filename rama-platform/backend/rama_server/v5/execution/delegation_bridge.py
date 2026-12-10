@@ -34,7 +34,8 @@ Boundaries preserved:
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ..agents.context import AgentTaskContext
 from ..agents.delegation import DelegationAuthority, DelegationRequest

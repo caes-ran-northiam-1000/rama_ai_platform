@@ -15,8 +15,9 @@ describe('chat activity events', () => {
     expect(activityEventFromStream({ type: 'token', text: 'answer text' })).toBeNull()
     expect(activityEventFromStream({ type: 'v5', event: { type: 'done' } }))
       .toEqual({ type: 'final' })
-    expect(activityEventFromStream({ type: 'sydney_shadow' }))
-      .toMatchObject({ type: 'status', id: 'source-check', status: 'complete' })
+    // Shadow evaluation is advisory metadata with no verified result; it must
+    // not fabricate a completed activity item.
+    expect(activityEventFromStream({ type: 'sydney_shadow' })).toBeNull()
   })
 
   it('creates safe high-level summaries and records elapsed time without plan text', () => {

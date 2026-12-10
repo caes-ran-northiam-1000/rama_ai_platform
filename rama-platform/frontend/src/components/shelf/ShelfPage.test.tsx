@@ -27,6 +27,13 @@ vi.mock('../../lib/store/AppStore', () => ({
   useAppState: (pick: (s: { user: null }) => unknown) => pick({ user: null }),
   useAppSelector: (sel: (s: { user: null }) => unknown) => sel({ user: null }),
 }))
+vi.mock('./RichTextEditor', () => ({
+  default: ({ content, onChange, placeholder }: {
+    content: string; onChange: (html: string, text: string) => void; placeholder?: string
+  }) => <textarea aria-label={placeholder} placeholder={placeholder}
+    value={content.replace(/<[^>]*>/g, '')}
+    onChange={e => onChange(e.target.value, e.target.value)} />,
+}))
 
 const api = mocks.shelfNotes
 
@@ -83,8 +90,15 @@ describe('ShelfPage', () => {
 
   it('creates a draft and selects it', async () => {
     api.create.mockResolvedValue({ ok: true, value: NOTE })
-    render(<ShelfPage />)
+    const { container } = render(<ShelfPage />)
     await waitFor(() => expect(api.list).toHaveBeenCalled())
+    const navigation = container.querySelector('.shelf-layout-items')
+    expect(navigation?.children[0]).toHaveClass('shelf-folders')
+    expect(navigation?.children[1]).toHaveClass('shelf-notes-pane')
+    expect(screen.getByLabelText('Note title').closest('.shelf-create-note-panel'))
+      .toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'New note' }))
+    expect(document.activeElement).toBe(screen.getByLabelText('Note title'))
     fireEvent.change(screen.getByLabelText('Note title'),
       { target: { value: 'New note' } })
     fireEvent.click(screen.getByText('Save draft'))
@@ -92,6 +106,19 @@ describe('ShelfPage', () => {
       expect.objectContaining({ title: 'New note' })))
     await waitFor(() => expect(
       screen.getByText(/saved as draft/i)).toBeInTheDocument())
+  })
+
+  it('uses the first body line as the title when the title field is blank', async () => {
+    api.create.mockResolvedValue({ ok: true, value: NOTE })
+    render(<ShelfPage />)
+    await waitFor(() => expect(api.list).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByPlaceholderText('Write your note here...'),
+      { target: { value: 'First line title\nBody continues' } })
+
+    fireEvent.click(screen.getByText('Save draft'))
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'First line title' })))
   })
 
   it('save sends expected_revision and surfaces a 409 conflict', async () => {

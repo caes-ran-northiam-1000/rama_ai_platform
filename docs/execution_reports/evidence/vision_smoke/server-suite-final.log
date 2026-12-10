@@ -1,0 +1,9 @@
+0.00.004.417 I srv  llama_server: initializing ...
+0.00.620.812 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.625.589 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.630.383 I srv    load_model: loading model 'default_vision/default.gguf'
+0.01.007.595 I cmn          init: llama threadpool init, n_threads = 4
+0.01.538.887 I srv    load_model: loaded multimodal model, 'default_vision/default.mmproj'
+0.01.552.377 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 2048, kv_unified = 'true'
+0.01.611.589 I srv  server_run_i: model loaded
+0.01.612.787 I srv  server_on_li: listening on http://127.0.0.1:8080

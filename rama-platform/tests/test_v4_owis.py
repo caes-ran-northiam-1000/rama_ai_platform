@@ -18,7 +18,7 @@ and ``import_v4("owis.policy")`` resolve directly.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
@@ -126,7 +126,7 @@ def _web_source(**over):
     base = dict(
         id="ws-1", workspace_id="w-1",
         canonical_url="https://example.com/article",
-        retrieved_at=datetime.now(timezone.utc),
+        retrieved_at=datetime.now(UTC),
         provenance={"collector": "test"},
     )
     base.update(over)
@@ -176,13 +176,13 @@ def test_search_request_bounds():
 def test_search_hit_and_datapoint_shapes():
     if SearchHit := getattr(contracts, "SearchHit", None):
         hit = SearchHit(provider="rss", title="t", url="https://x",
-                        snippet=None, retrieved_at=datetime.now(timezone.utc))
+                        snippet=None, retrieved_at=datetime.now(UTC))
         assert hit.provider == "rss"
     if DataPoint is None:
         pytest.skip("DataPoint not landed")
     dp = DataPoint(subject="AUD", metric="cash_rate", value="4.35",
                    unit="percent", source="rba", retrieved_at=datetime.now(
-                       timezone.utc))
+                       UTC))
     assert dp.stale is False
 
 

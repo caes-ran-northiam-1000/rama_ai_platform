@@ -75,7 +75,11 @@ def test_feedback_legacy_tsv_migrates_to_jsonl(tmp_path):
     saved = store.append({"question": "Multi\nline\tquestion", "correct_answer": "Answer", "feedback_type": "correction",
                           "tags": ["a", "b"], "rating": 4}, "u1")
     persisted = [json.loads(line) for line in store.path.read_text(encoding="utf-8").splitlines()]
-    assert all(set(r) == set(FEEDBACK_FIELDS) for r in persisted)
+    canonical_keys = {
+        "schema", "schema_version", "record_id", "title", "collection",
+        "parent_record_id", "kind", "tags", "extensions", "feedback",
+    }
+    assert all(set(r) == canonical_keys for r in persisted)
     rows = store.read_all()
     assert len(rows) == len(before) + 1
     new = next(r for r in rows if r["feedback_id"] == saved["feedback_id"])
@@ -98,7 +102,7 @@ def test_feedback_alternate_answers_roundtrip_and_legacy_rows(tmp_path):
 
     legacy = store.read_all()[0]
     assert legacy["correct_answer"] == "Legacy answer"
-    assert legacy["alternate_answers"] == ""
+    assert json.loads(legacy["alternate_answers"]) == [{"answer": "Legacy answer", "rating": ""}]
     assert legacy["reasoning"] == ""
 
     saved = store.append({
@@ -106,6 +110,7 @@ def test_feedback_alternate_answers_roundtrip_and_legacy_rows(tmp_path):
         "question": "Test question",
         "original_answer": "Original response",
         "original_rating": 2,
+        "rating_scale": {"min": 0, "max": 5},
         "reasoning": "Line one explains the rating.\nLine two explains both alternatives.",
         "alternate_answers": [
             {"answer": "First acceptable answer", "rating": 5},
@@ -123,7 +128,7 @@ def test_feedback_alternate_answers_roundtrip_and_legacy_rows(tmp_path):
         {"answer": "First acceptable answer", "rating": "5"},
         {"answer": "Second acceptable answer", "rating": "0"},
     ]
-    store.set_review(saved["feedback_id"], "accuracy", 4, 3)
+    store.set_review(saved["feedback_id"], "accuracy", 80, 60)
     reviewed = next(row for row in store.read_all()
                     if row["feedback_id"] == saved["feedback_id"])
     assert reviewed["corrected_rating"] == "3"
@@ -171,7 +176,9 @@ def test_legacy_corpus_imported_and_eval_benchmark(tmp_path):
     corpus = tmp_path / "corpus"
     corpus.mkdir()
     shutil.copy(FIX / "knowledge_source_architecture.jsonl", corpus)
-    with TestClient(create_app(make_settings(tmp_path), frontend_dist=tmp_path / "nodist")) as c:
+    settings = make_settings(tmp_path)
+    settings.knowledge_paths = [corpus]
+    with TestClient(create_app(settings, frontend_dist=tmp_path / "nodist", import_corpus=True)) as c:
         admin = register(c, "admin")
         cols = admin.req("GET", "/api/knowledge/collections").json()
         rama = next(x for x in cols if x["name"] == "Rama corpus")
@@ -180,16 +187,28 @@ def test_legacy_corpus_imported_and_eval_benchmark(tmp_path):
         assert r.status_code == 200, r.text
         s = r.json()["summary"]
         assert s["cases"] > 0 and 0 <= s["mrr"] <= 1 and s["hit"] >= 0.5
+        retrieval_detail = admin.req("GET", f"/api/eval/runs/{r.json()['run_id']}").json()["details"]["cases"][0]
+        assert retrieval_detail["relevant"]
+        assert retrieval_detail["top"][0]["rank"] == 1
+        assert "score" in retrieval_detail["top"][0]
+        assert "target_match" in retrieval_detail["top"][0]
+        assert len(retrieval_detail["top"][0]["snippet"]) <= 4000
         r = admin.req("POST", "/api/eval/answers", json={"collection_ids": [rama["collection_id"]],
-                                                        "cases": [{"question": "How did Gothic architecture differ from classical?"}]})
+                                                        "cases": [{"question": "How did Gothic architecture differ from classical?",
+                                                                   "expected_answer": "Gothic architecture emphasized pointed arches."}]})
         assert r.status_code == 200, r.text
+        answer_detail = admin.req("GET", f"/api/eval/runs/{r.json()['run_id']}").json()["details"]["cases"][0]
+        assert answer_detail["expected_answer"] == "Gothic architecture emphasized pointed arches."
+        assert isinstance(answer_detail["answer"], str)
         assert len(admin.req("GET", "/api/eval/runs").json()) == 2
         m = admin.req("GET", "/api/eval/metrics").json()
         assert "requests" in m and "feedback" in m
+        assert "grounded_samples" in m["requests"] and "contract_samples" in m["requests"]
+        assert "contract_passes" in m["requests"] and "contract_failures" in m["requests"]
         bob = register(c, "bob")
         assert bob.req("GET", "/api/eval/metrics").status_code == 403
     # restart: import is idempotent
-    with TestClient(create_app(make_settings(tmp_path), frontend_dist=tmp_path / "nodist")) as c:
+    with TestClient(create_app(settings, frontend_dist=tmp_path / "nodist", import_corpus=True)) as c:
         c.post("/api/auth/login", json={"username": "admin", "password": PASSWORD})
         cols = [x for x in c.get("/api/knowledge/collections").json() if x["name"] == "Rama corpus"]
         assert len(cols) == 1 and cols[0]["documents"] == 1

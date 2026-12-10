@@ -11,8 +11,9 @@ Auth: ``secret_ref`` resolved through ``v4.secrets`` (``env:``/``settings:``/
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
-from typing import Any, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 
 import httpx
 
@@ -25,7 +26,7 @@ _DEFAULT_UA = "rama-owis-tavily/1.0"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _resolve_secret(secret_ref: str | None, vault: Any) -> str | None:
@@ -44,10 +45,10 @@ def _parse_dt(value: Any) -> datetime | None:
         return None
     try:
         if isinstance(value, (int, float)):
-            return datetime.fromtimestamp(value, tz=timezone.utc)
+            return datetime.fromtimestamp(value, tz=UTC)
         s = str(value).replace("Z", "+00:00")
         dt = datetime.fromisoformat(s)
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
     except Exception:  # noqa: BLE001
         return None
 

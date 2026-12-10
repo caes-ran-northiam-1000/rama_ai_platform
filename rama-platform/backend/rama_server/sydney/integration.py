@@ -16,8 +16,8 @@ import threading
 import time
 from contextlib import closing
 from dataclasses import replace as dc_replace
-from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from .core_rag.sydney_citations import CitationValidator
 from .core_rag.sydney_conflicts import ConflictDetector

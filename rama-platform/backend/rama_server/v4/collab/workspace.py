@@ -50,7 +50,7 @@ class WorkspaceService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "WorkspaceService":
+    def __enter__(self) -> WorkspaceService:
         return self
 
     def __exit__(self, *exc: object) -> None:

@@ -19,15 +19,12 @@ Security model:
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
 import threading
-import time
-import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -39,7 +36,7 @@ log = logging.getLogger(__name__)
 STORE_FILENAME = "connectors.json"
 
 # Per-data-root ConnectorStore cache (shared_store).
-_STORE_CACHE: dict[str, "ConnectorStore"] = {}
+_STORE_CACHE: dict[str, ConnectorStore] = {}
 _STORE_CACHE_LOCK = threading.Lock()
 
 # content-type -> filename suffix used when the URL/headers give no usable ext.
@@ -450,7 +447,7 @@ def fetch_url_content(url: str, dest_dir: Path, *,
             "size": res.size, "sha256": res.sha256 or "",
             "content_type": content_type}
 
-def shared_store(data_root: Path) -> "ConnectorStore":
+def shared_store(data_root: Path) -> ConnectorStore:
     """Return the shared ConnectorStore for ``data_root`` (created lazily)."""
     key = str(Path(data_root).resolve())
     with _STORE_CACHE_LOCK:
@@ -542,7 +539,7 @@ class ConnectorStore:
         if entry is None:
             raise ConnectorError(f"Unknown connector type '{connector_key}'.")
         normalized = validate_config(connector_key, config, settings)
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         record = {
             "id": f"conn_{uuid.uuid4().hex[:16]}",
             "connector_key": connector_key,
@@ -577,7 +574,7 @@ class ConnectorStore:
             if config is not None:
                 record["config"] = validate_config(record["connector_key"], config, settings)
                 record["last_test"] = None  # config changed -> stale test result
-            record["updated_at"] = datetime.now(timezone.utc).isoformat()
+            record["updated_at"] = datetime.now(UTC).isoformat()
             self._save()
             return self._public(record)
 
@@ -598,7 +595,7 @@ class ConnectorStore:
                 return
             record["last_test"] = {"ok": bool(result.get("ok")),
                                    "detail": str(result.get("detail", ""))[:500],
-                                   "at": datetime.now(timezone.utc).isoformat()}
+                                   "at": datetime.now(UTC).isoformat()}
             record["updated_at"] = record["last_test"]["at"]
             self._save()
 

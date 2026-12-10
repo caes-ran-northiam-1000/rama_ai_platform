@@ -1,0 +1,29 @@
+0.00.003.307 I srv  llama_server: initializing ...
+0.00.354.608 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.357.853 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.363.163 I srv    load_model: loading model '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.gguf'
+0.00.726.557 I cmn          init: llama threadpool init, n_threads = 4
+0.01.012.623 I srv    load_model: loaded multimodal model, '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.mmproj'
+0.01.026.385 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 2048, kv_unified = 'true'
+0.01.035.568 I srv  server_run_i: model loaded
+0.01.036.015 I srv  server_on_li: listening on http://127.0.0.1:8080
+0.02.039.327 I srv    operator(): operator(): cleaning up before exit...
+0.00.002.030 I srv  llama_server: initializing ...
+0.00.464.927 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.470.432 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.474.103 I srv    load_model: loading model '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.gguf'
+0.00.787.965 I cmn          init: llama threadpool init, n_threads = 4
+0.01.000.272 I srv    load_model: loaded multimodal model, '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.mmproj'
+0.01.012.945 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 2048, kv_unified = 'true'
+0.01.019.253 I srv  server_run_i: model loaded
+0.01.019.317 I srv  server_on_li: listening on http://127.0.0.1:8080
+0.13.283.226 I srv    operator(): operator(): cleaning up before exit...
+0.00.002.997 I srv  llama_server: initializing ...
+0.00.376.284 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.381.494 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.386.220 I srv    load_model: loading model '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.gguf'
+0.00.686.979 I cmn          init: llama threadpool init, n_threads = 4
+0.00.933.818 I srv    load_model: loaded multimodal model, '/Users/northiamran/Desktop/rama_ai_platform/default_vision/default.mmproj'
+0.00.948.177 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 2048, kv_unified = 'true'
+0.00.956.379 I srv  server_run_i: model loaded
+0.00.956.447 I srv  server_on_li: listening on http://127.0.0.1:8080

@@ -22,7 +22,8 @@ this module holds only the typed vocabulary + ranking/prompt helpers.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 SCHEMA_VERSION = "v5.context/1"
 

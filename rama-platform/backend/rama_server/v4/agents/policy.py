@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -30,7 +30,7 @@ class ToolGrant:
     requires_approval: bool = False
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "ToolGrant":
+    def from_dict(cls, raw: dict[str, Any]) -> ToolGrant:
         if isinstance(raw, str):
             return cls(tool_id=raw)
         scopes = raw.get("scopes") or raw.get("data_scopes") or ()
@@ -62,7 +62,7 @@ class ApprovalToken:
     def issue(cls, *, token_id: str, tool_id: str, scope: str,
               payload: Any = None, granted_by: str | None = None,
               ttl_seconds: float | None = None,
-              now: float | None = None) -> "ApprovalToken":
+              now: float | None = None) -> ApprovalToken:
         payload_hash = None
         if payload is not None:
             payload_hash = hashlib.sha256(

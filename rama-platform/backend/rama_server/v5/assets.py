@@ -17,7 +17,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from contextlib import contextmanager
-from typing import Any, Iterable, Iterator
+from typing import Any
+from collections.abc import Iterable, Iterator
 
 SCHEMA_VERSION = "v5.assets/1"
 MAX_ASSET_BYTES = 8 * 1024 * 1024          # 8 MiB per asset

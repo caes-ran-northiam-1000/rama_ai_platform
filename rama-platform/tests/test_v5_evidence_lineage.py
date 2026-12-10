@@ -10,15 +10,12 @@ codes.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from rama_server.rag.index import KnowledgeIndex
-from rama_server.settings import load_settings
 from rama_server.v5.evidence import (ClaimLedgerService, DOMAIN_PERSONAL,
                                      DOMAIN_RESEARCH, EvidenceAuditor,
                                      EvidenceResolutionError,

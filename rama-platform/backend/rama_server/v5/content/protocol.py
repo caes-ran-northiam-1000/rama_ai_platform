@@ -11,11 +11,11 @@ protocol so legacy clients keep working during migration.
 """
 from __future__ import annotations
 
-import re
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 SCHEMA_VERSION = "v5.content/1"
 
@@ -101,7 +101,7 @@ class ContentBlock:
         }
 
     @classmethod
-    def from_dict(cls, d: Mapping[str, Any]) -> "ContentBlock":
+    def from_dict(cls, d: Mapping[str, Any]) -> ContentBlock:
         return cls(
             block_id=str(d.get("block_id") or uuid.uuid4().hex[:12]),
             type=str(d.get("type") or "unknown"),
@@ -146,7 +146,7 @@ class StreamEvent:
                 "ts": self.ts}
 
     @classmethod
-    def from_dict(cls, d: Mapping[str, Any]) -> "StreamEvent":
+    def from_dict(cls, d: Mapping[str, Any]) -> StreamEvent:
         return cls(
             type=str(d.get("type") or "legacy"),
             seq=int(d.get("seq") or 0),
@@ -319,7 +319,7 @@ class BlockReducer:
                 type=str((prev.type if prev else None)
                          or "markdown"),
                 state="error",
-                text=str((prev.text if prev else ""))[:self._max_text],
+                text=str(prev.text if prev else "")[:self._max_text],
                 truncated=bid in self._overflowed,
                 data={**dict((prev.data if prev else {}) or {}),
                       "error": str(ev.data.get("error") or "")})

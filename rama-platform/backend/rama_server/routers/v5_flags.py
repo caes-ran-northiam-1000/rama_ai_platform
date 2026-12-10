@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..security import Principal, require_user
 from ..v5.flags import effective_flags, flag_enabled
-from ..v5.contracts import parse_urn, ResourceType
+from ..v5.contracts import parse_urn
 
 router = APIRouter(tags=["v5-flags"])
 

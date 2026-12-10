@@ -1,0 +1,274 @@
+
+> atlas-thinking-workspace@9.0.0 build
+> npm run typecheck && node scripts/prepare-renderer-vendors.mjs && vite build
+
+
+> atlas-thinking-workspace@9.0.0 typecheck
+> tsc --noEmit
+
+vite v5.4.21 building for production...
+transforming...
+node_modules/zod/v4/core/regexes.js (74:0): A comment
+
+"/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+ * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+ * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+
+in "node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+node_modules/zod/v4/core/util.js (400:0): A comment
+
+"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+
+in "node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:url" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:fs" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:fs/promises" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:vm" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:path" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:crypto" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:child_process" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:path" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin:vite:resolve] [plugin vite:resolve] Module "node:url" has been externalized for browser compatibility, imported by "/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/node_modules/pyodide/pyodide.mjs". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+node_modules/zod/v4/core/util.js (400:0): A comment
+
+"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+
+in "node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+node_modules/zod/v4/core/regexes.js (74:0): A comment
+
+"/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+ * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+ * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+
+in "node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+✓ 3195 modules transformed.
+rendering chunks...
+[plugin:vite:reporter] [plugin vite:reporter] 
+(!) /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/lib/localRendererScript.ts is dynamically imported by /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/fences.ts but also statically imported by /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/blocks/MermaidBlock.tsx, /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/renderers/MermaidView.tsx, /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/renderers/MolViewer.tsx, /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/renderers/PlotlyChart.tsx, dynamic import will not move module into another chunk.
+
+computing gzip size...
+dist/assets/__vite-browser-external-9wXp6ZBx.js           0.03 kB
+dist/assets/pyodide.worker-DJtB7jiu.js                    0.56 kB
+dist/index.html                                           1.80 kB │ gzip:   0.82 kB
+dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff             4.42 kB
+dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2            4.93 kB
+dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2            5.21 kB
+dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2            5.47 kB
+dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff             5.98 kB
+dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff             6.19 kB
+dist/assets/KaTeX_Size1-Regular-C195tn64.woff             6.50 kB
+dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2      6.91 kB
+dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2         6.91 kB
+dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf              7.59 kB
+dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff       7.66 kB
+dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff          7.72 kB
+dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2           9.64 kB
+dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2       10.34 kB
+dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf             10.36 kB
+dist/assets/KaTeX_Script-Regular-D5yQViql.woff           10.59 kB
+dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2         11.32 kB
+dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2            11.35 kB
+dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf             11.51 kB
+dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2        12.03 kB
+dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2          12.22 kB
+dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf             12.23 kB
+dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff        12.32 kB
+dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf       12.34 kB
+dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf          12.37 kB
+dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff          13.21 kB
+dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff             13.30 kB
+dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2      13.57 kB
+dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff         14.11 kB
+dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff           14.41 kB
+dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff       16.03 kB
+dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2         16.40 kB
+dist/assets/KaTeX_Math-Italic-t53AETM-.woff2             16.44 kB
+dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf            16.65 kB
+dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2         16.78 kB
+dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2             16.99 kB
+dist/assets/pyodide-CNZFuwjx.js                          18.07 kB
+dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff          18.67 kB
+dist/assets/KaTeX_Math-Italic-DA0__PXp.woff              18.75 kB
+dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff          19.41 kB
+dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf         19.44 kB
+dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf           19.57 kB
+dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf              19.58 kB
+dist/assets/KaTeX_Main-Italic-BMLOBm91.woff              19.68 kB
+dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf          22.36 kB
+dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf            24.50 kB
+dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2               25.32 kB
+dist/assets/KaTeX_Main-Regular-B22Nviop.woff2            26.27 kB
+dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf        27.56 kB
+dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2             28.08 kB
+dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff                29.91 kB
+dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff             30.77 kB
+dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf           31.20 kB
+dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf               31.31 kB
+dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf           32.97 kB
+dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff              33.52 kB
+dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf               33.58 kB
+dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf                 51.34 kB
+dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf              53.58 kB
+dist/.vite/manifest.json                                 61.14 kB │ gzip:   7.28 kB
+dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf               63.63 kB
+dist/assets/diff.worker-mp930UgA.js                      75.03 kB
+dist/assets/index.es-CsgL8SlT.js                        150.82 kB
+dist/assets/resources-D5ymtJwZ.json                   1,351.96 kB │ gzip: 466.51 kB
+dist/assets/pdf.worker.min-GB3t0DcA.mjs               1,369.81 kB
+dist/assets/exportWorker-B7UaUL-E.js                  1,559.51 kB
+dist/assets/welcome-questions-zrMCilPR.json           5,769.45 kB │ gzip: 483.52 kB
+dist/assets/ArtifactStudio-0DRRfVhA.css                   8.78 kB │ gzip:   1.78 kB
+dist/assets/PdfViewer-C4bqb6rh.css                        9.14 kB │ gzip:   2.00 kB
+dist/assets/documents-jFLLpTsT.css                       12.32 kB │ gzip:   3.42 kB
+dist/assets/FlowDiagram-CGuSgA2m.css                     15.14 kB │ gzip:   2.76 kB
+dist/assets/ChatView-4-rPyDXT.css                        18.03 kB │ gzip:   3.53 kB
+dist/assets/ArtifactWorkspace-C9JGblZi.css               19.55 kB │ gzip:   4.25 kB
+dist/assets/TimelineView-lG7zfUUF.css                    19.63 kB │ gzip:   3.55 kB
+dist/assets/katex-C-EwFotM.css                           30.25 kB │ gzip:   8.09 kB
+dist/assets/maplibre-Y3Rwdjno.css                        71.55 kB │ gzip:  10.18 kB
+dist/assets/perspective-DLrvJ5tI.css                    200.80 kB │ gzip:  45.09 kB
+dist/assets/index-DxFHivYC.css                          227.87 kB │ gzip:  42.99 kB
+dist/assets/__vite-browser-external-BIHI7g3E.js           0.03 kB │ gzip:   0.05 kB
+dist/assets/VegaChart-BTsNQoHP.js                         0.16 kB │ gzip:   0.15 kB
+dist/assets/MonacoDiff-CzVK-jxl.js                        0.36 kB │ gzip:   0.28 kB
+dist/assets/clipboard-0KKlhEWC.js                         0.36 kB │ gzip:   0.27 kB
+dist/assets/tiny-invariant-BCXflckp.js                    0.45 kB │ gzip:   0.28 kB
+dist/assets/json-unC8z3UW.js                              0.52 kB │ gzip:   0.32 kB
+dist/assets/diff-BLTryEFx.js                              0.58 kB │ gzip:   0.31 kB
+dist/assets/r-C3cUB5Zv.js                                 0.59 kB │ gzip:   0.44 kB
+dist/assets/json-DdsocbVI.js                              0.60 kB │ gzip:   0.42 kB
+dist/assets/lua-DkSH5e9Z.js                               0.66 kB │ gzip:   0.46 kB
+dist/assets/diff-DU2I1BEy.js                              0.67 kB │ gzip:   0.45 kB
+dist/assets/ini-DeUbYg71.js                               0.67 kB │ gzip:   0.32 kB
+dist/assets/useWorkerLease-Cm3EdoPH.js                    0.69 kB │ gzip:   0.43 kB
+dist/assets/MathView-_ZvkjImf.js                          0.73 kB │ gzip:   0.46 kB
+dist/assets/clike-BF_vhPOR.js                             0.78 kB │ gzip:   0.49 kB
+dist/assets/less-DRLW25Ni.js                              0.79 kB │ gzip:   0.44 kB
+dist/assets/time-T3SzHjO2.js                              0.82 kB │ gzip:   0.44 kB
+dist/assets/objectivec-C86xFqEx.js                        0.82 kB │ gzip:   0.55 kB
+dist/assets/admin-CeJTZWyC.js                             0.84 kB │ gzip:   0.54 kB
+dist/assets/makefile-BQ0VlwQL.js                          1.01 kB │ gzip:   0.60 kB
+dist/assets/go-xWYv4r-F.js                                1.07 kB │ gzip:   0.70 kB
+dist/assets/SandboxedPreview-DRTNgq5S.js                  1.16 kB │ gzip:   0.72 kB
+dist/assets/useWebglLease-BNnC2t74.js                     1.17 kB │ gzip:   0.68 kB
+dist/assets/markup-templating-DBaZ9pD9.js                 1.19 kB │ gzip:   0.63 kB
+dist/assets/sass-SngKNQWT.js                              1.20 kB │ gzip:   0.53 kB
+dist/assets/images-D8Fkmou7.js                            1.23 kB │ gzip:   0.66 kB
+dist/assets/css-B-uKvPiS.js                               1.33 kB │ gzip:   0.66 kB
+dist/assets/MermaidView-BhbehxdY.js                       1.33 kB │ gzip:   0.82 kB
+dist/assets/regex-DfYL9OeF.js                             1.37 kB │ gzip:   0.66 kB
+dist/assets/SharedArtifact-ZOkjiiVF.js                    1.38 kB │ gzip:   0.73 kB
+dist/assets/PromptDialog-CdbvCpVr.js                      1.39 kB │ gzip:   0.73 kB
+dist/assets/scss-B7E2Cygf.js                              1.43 kB │ gzip:   0.70 kB
+dist/assets/go-4VmnRw3R.js                                1.45 kB │ gzip:   0.71 kB
+dist/assets/typescript-ByO-ha0F.js                        1.45 kB │ gzip:   0.68 kB
+dist/assets/CytoscapeGraph-fHzWxQvR.js                    1.47 kB │ gzip:   0.84 kB
+dist/assets/PlotlyChart-DA1CoRTv.js                       1.56 kB │ gzip:   0.86 kB
+dist/assets/GeoMap-CLeBS6Mx.js                            1.58 kB │ gzip:   0.80 kB
+dist/assets/CodeEditor-DEdS7LyI.js                        1.68 kB │ gzip:   0.84 kB
+dist/assets/MolViewer-4mhXllZ7.js                         1.69 kB │ gzip:   0.99 kB
+dist/assets/PerspectiveTable-BQU3qr32.js                  1.79 kB │ gzip:   0.90 kB
+dist/assets/vbnet-DfXcBIcZ.js                             1.84 kB │ gzip:   1.11 kB
+dist/assets/yaml-drsDnIKT.js                              1.85 kB │ gzip:   0.83 kB
+dist/assets/xml-FcirFJJ2.js                               1.87 kB │ gzip:   0.77 kB
+dist/assets/basic-Dv_zySWb.js                             1.90 kB │ gzip:   1.19 kB
+dist/assets/c-XQKAasRE.js                                 1.97 kB │ gzip:   1.04 kB
+dist/assets/yaml-JfT7KDqq.js                              2.01 kB │ gzip:   0.91 kB
+dist/assets/kotlin-D8-DXHYr.js                            2.05 kB │ gzip:   1.03 kB
+dist/assets/markdown-fzgiUVUV.js                          2.10 kB │ gzip:   0.90 kB
+dist/assets/python-3xaErVbm.js                            2.17 kB │ gzip:   1.14 kB
+dist/assets/perl-bCxz9luI.js                              2.30 kB │ gzip:   1.06 kB
+dist/assets/chartBlock-DXMFa2Vp.js                        2.31 kB │ gzip:   1.11 kB
+dist/assets/PyodideRunner-C8XFUpE_.js                     2.33 kB │ gzip:   1.05 kB
+dist/assets/InteractiveTable-VOvmOMhF.js                  2.34 kB │ gzip:   1.12 kB
+dist/assets/rust-Dc-T0lHc.js                              2.55 kB │ gzip:   1.23 kB
+dist/assets/intake-Cb9OZFor.js                            2.63 kB │ gzip:   0.88 kB
+dist/assets/java-DUnkFH8J.js                              2.71 kB │ gzip:   1.23 kB
+dist/assets/cpp-BuBgU4ZA.js                               2.76 kB │ gzip:   1.30 kB
+dist/assets/markup-BHKKUsMC.js                            2.88 kB │ gzip:   1.13 kB
+dist/assets/missions-BLtWh7YB.js                          2.89 kB │ gzip:   1.18 kB
+dist/assets/java-BZ9mwHVw.js                              2.92 kB │ gzip:   1.29 kB
+dist/assets/rust-DsMvwcVK.js                              2.94 kB │ gzip:   1.44 kB
+dist/assets/swift-CbdPJeH2.js                             3.08 kB │ gzip:   1.37 kB
+dist/assets/bash-I8pq0VWm.js                              3.16 kB │ gzip:   1.57 kB
+dist/assets/sql-KgLHHO9i.js                               3.33 kB │ gzip:   1.91 kB
+dist/assets/python-CXf-_D6G.js                            3.53 kB │ gzip:   1.51 kB
+dist/assets/ruby-zb9B6mm0.js                              3.68 kB │ gzip:   1.56 kB
+dist/assets/arduino-BBNUJDvA.js                           4.09 kB │ gzip:   2.02 kB
+dist/assets/c-D87IyN5J.js                                 4.67 kB │ gzip:   2.05 kB
+dist/assets/javascript-CEvf9hWA.js                        4.77 kB │ gzip:   1.73 kB
+dist/assets/markdown-K7dAfYyi.js                          5.03 kB │ gzip:   1.91 kB
+dist/assets/StreamingMarkdown-B3y9RoHn.js                 5.86 kB │ gzip:   2.44 kB
+dist/assets/MafsPlot-C26Yvpvk.js                          5.96 kB │ gzip:   2.74 kB
+dist/assets/cpp-BFCWVspj.js                               6.05 kB │ gzip:   2.55 kB
+dist/assets/OpsPage-Csn2zkdm.js                           6.06 kB │ gzip:   1.86 kB
+dist/assets/bash-CG6S6Dwl.js                              6.22 kB │ gzip:   3.09 kB
+dist/assets/php-B-k-GCl2.js                               6.49 kB │ gzip:   2.09 kB
+dist/assets/sql-BC88IN-V.js                               6.49 kB │ gzip:   2.42 kB
+dist/assets/javascript-DUNaicwC.js                        6.50 kB │ gzip:   2.63 kB
+dist/assets/FindPage-By6SCv7y.js                          6.61 kB │ gzip:   2.19 kB
+dist/assets/csharp-CIQ22zFb.js                            6.62 kB │ gzip:   2.58 kB
+dist/assets/typescript-5pldp2kO.js                        7.78 kB │ gzip:   3.08 kB
+dist/assets/plotly-ApWrgbas.js                            8.42 kB │ gzip:   3.06 kB
+dist/assets/HomePage-HUF0lIrw.js                          8.82 kB │ gzip:   2.74 kB
+dist/assets/SankeyChart-BdDrTLBU.js                      10.26 kB │ gzip:   3.62 kB
+dist/assets/css-AVCICof-.js                              13.46 kB │ gzip:   4.38 kB
+dist/assets/es-6sdqbm2o.js                               13.75 kB │ gzip:   5.42 kB
+dist/assets/monaco-C_f-8lQF.js                           14.90 kB │ gzip:   5.13 kB
+dist/assets/ArtifactStudio-CUa4XvFw.js                   15.70 kB │ gzip:   4.75 kB
+dist/assets/documents-3TWkKtSV.js                        18.68 kB │ gzip:   6.44 kB
+dist/assets/StudioPage-DIfBpt9V.js                       20.31 kB │ gzip:   5.89 kB
+dist/assets/core-C_uL2PjX.js                             20.90 kB │ gzip:   8.43 kB
+dist/assets/EngineeringPage-DEJ1fn9f.js                  21.11 kB │ gzip:   5.89 kB
+dist/assets/index-DOkwT6aG.js                            21.48 kB │ gzip:   7.48 kB
+dist/assets/ProjectsPage-JQ8njSTo.js                     21.95 kB │ gzip:   6.02 kB
+dist/assets/PdfViewer-DtTfNE8d.js                        24.76 kB │ gzip:   8.92 kB
+dist/assets/ComputePage-C2ia5k4i.js                      26.57 kB │ gzip:   7.90 kB
+dist/assets/RightPanel-B9S90WBp.js                       27.94 kB │ gzip:   8.12 kB
+dist/assets/ModelsPage-BA5grmb5.js                       28.30 kB │ gzip:   8.03 kB
+dist/assets/SettingsPage-DDY-IL2E.js                     30.15 kB │ gzip:   8.61 kB
+dist/assets/purify.es-BKvm9NlY.js                        31.55 kB │ gzip:  12.23 kB
+dist/assets/EvalPage-BT8A_eDS.js                         33.21 kB │ gzip:   9.37 kB
+dist/assets/AdminPage-DYjqSlpy.js                        35.10 kB │ gzip:   9.32 kB
+dist/assets/Composer-B6cxKhIC.js                         36.80 kB │ gzip:  12.49 kB
+dist/assets/d3-zoom-CihJKz_V.js                          36.89 kB │ gzip:  11.27 kB
+dist/assets/MissionsPage-mfEu4HND.js                     37.05 kB │ gzip:  11.18 kB
+dist/assets/RichEditor-fpIcVHKt.js                       37.56 kB │ gzip:  12.60 kB
+dist/assets/ResearchPage-BF5FsbL5.js                     48.42 kB │ gzip:  14.06 kB
+dist/assets/DataTable-D9BNXY9x.js                        52.35 kB │ gzip:  14.20 kB
+dist/assets/SourcesPage-DwLmqmsj.js                      53.29 kB │ gzip:  16.10 kB
+dist/assets/AudioWave-DGGeh8VO.js                        54.69 kB │ gzip:  16.20 kB
+dist/assets/ChartImpl-Cl6S-tvN.js                        57.79 kB │ gzip:  17.58 kB
+dist/assets/markdown-C1fIzOdA.js                         60.71 kB │ gzip:  19.02 kB
+dist/assets/ShelfPage-BukTxc9M.js                        65.55 kB │ gzip:  18.16 kB
+dist/assets/workerBundle-DmFacrdf.js                     71.55 kB │ gzip:  24.60 kB
+dist/assets/ChatView-D7gRklOc.js                         73.82 kB │ gzip:  23.98 kB
+dist/assets/fromSelection-fEjAjgu6.js                    86.27 kB │ gzip:  26.74 kB
+dist/assets/perspective-Dtpa04bQ.js                      89.80 kB │ gzip:  22.59 kB
+dist/assets/index-DP9oHJwc.js                            94.11 kB │ gzip:  46.96 kB
+dist/assets/TextDiff-C595AIY1.js                        140.02 kB │ gzip:  47.96 kB
+dist/assets/index.es-bQ5fJ2e6.js                        150.90 kB │ gzip:  51.63 kB
+dist/assets/artifactRegistry-CVtiy1HK.js                162.77 kB │ gzip:  54.85 kB
+dist/assets/FlowDiagram-C44vzbvL.js                     196.31 kB │ gzip:  68.37 kB
+dist/assets/html2canvas.esm-CBrSDip1.js                 201.42 kB │ gzip:  48.03 kB
+dist/assets/katex-DFbIS0RS.js                           259.26 kB │ gzip:  77.96 kB
+dist/assets/pdfjs-CmeM45AN.js                           349.53 kB │ gzip: 103.03 kB
+dist/assets/BarChart-B7aGaXdT.js                        395.47 kB │ gzip: 109.62 kB
+dist/assets/index-CD2ZpZVH.js                           428.24 kB │ gzip: 135.70 kB
+dist/assets/Markdown-q-785qWl.js                        439.52 kB │ gzip: 133.63 kB
+dist/assets/cytoscape-Di_ihNId.js                       451.13 kB │ gzip: 144.49 kB
+dist/assets/MindMap-DkLb3iLm.js                         509.27 kB │ gzip: 171.93 kB
+dist/assets/index-CjLGuIQ6.js                           522.71 kB │ gzip: 163.80 kB
+dist/assets/codemirror-DVf_MzFU.js                      611.64 kB │ gzip: 216.61 kB
+dist/assets/TimelineView-Cs5ujZwh.js                    669.14 kB │ gzip: 203.68 kB
+dist/assets/document-export-D3pALMti.js                 765.09 kB │ gzip: 254.84 kB
+dist/assets/ArtifactWorkspace-oNBQQIs0.js               797.70 kB │ gzip: 291.55 kB
+dist/assets/vega-BsfaWoGS.js                            887.53 kB │ gzip: 306.36 kB
+dist/assets/openchemlib-pmv_Jv5t.js                   1,095.05 kB │ gzip: 337.92 kB
+dist/assets/maplibre-CK5Q1Ew6.js                      1,096.81 kB │ gzip: 304.36 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 35.20s

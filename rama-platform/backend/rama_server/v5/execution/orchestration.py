@@ -17,8 +17,9 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Protocol
+from dataclasses import dataclass
+from typing import Any, Protocol
+from collections.abc import Callable, Mapping
 
 log = logging.getLogger(__name__)
 
@@ -172,7 +173,6 @@ class PipelineOrchestrationEvaluator:
             round=ctx.round, outcomes=outcomes, handoffs=handoffs)
         from ..agents.implementations import (
             ResearcherImplementation as _R)
-        import asyncio
         req = _AnswerRequest_min(prompt)
         cancel = threading.Event()
         try:

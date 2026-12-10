@@ -1,6 +1,3 @@
-import json
-import tempfile
-from pathlib import Path
 
 from sydney_retrieval import RetrievedRecord, SydneyRetriever
 from sydney_reranker import SydneyReranker

@@ -465,9 +465,7 @@ def plan_response(
         depth = "detailed"
     elif "critical_evaluation" in intent_hits or "historical_context" in intent_hits:
         depth = "expanded"
-    elif "analysis" in intent_hits or "comparison" in intent_hits:
-        depth = "detailed"
-    elif (
+    elif "analysis" in intent_hits or "comparison" in intent_hits or (
         "explanation" in intent_hits
         and _has(r"\b(?:explain|clarify|describe|elucidate|explicate|expound|interpret)\b", text)
         and not _has(r"\b(?:explain|define)\s+(?:the\s+)?word\b", text)
@@ -815,9 +813,7 @@ def format_response_contract(plan: ResponsePlan) -> str:
         directions.append("Use a compact table only where it improves comparison or scanning.")
     elif plan.response_format == "essay":
         directions.append("Use a coherent thesis-led essay structure with connected reasoning.")
-    if plan.ambiguity == "high-impact":
-        directions.append(plan.clarification_hint)
-    elif plan.ambiguity == "moderate":
+    if plan.ambiguity == "high-impact" or plan.ambiguity == "moderate":
         directions.append(plan.clarification_hint)
     if plan.repair:
         directions.append(_REPAIR_INSTRUCTION)
@@ -862,9 +858,7 @@ def evaluate_response(
         )
     if "Do not use a table." in plan.constraints:
         checks["no_table"] = not bool(re.search(r"(?m)^\s*\|.*\|\s*$", answer))
-    if "examples" in plan.intents and not (
-        "Do not include examples." in plan.constraints
-    ):
+    if "examples" in plan.intents and "Do not include examples." not in plan.constraints:
         checks["requested_examples"] = bool(re.search(
             r"\b(?:for example|for instance|e\.g\.|one example|consider)\b", answer, re.I,
         ))

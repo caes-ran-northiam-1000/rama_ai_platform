@@ -174,7 +174,7 @@ class SafeTabularExecutor:
         dataset_id = m.group(1)
         try:
             resolved = self._dataset_resolver(dataset_id, owner_id)
-        except Exception as exc:  # resolver must fail closed, not crash
+        except Exception:  # resolver must fail closed, not crash
             log.warning("dataset resolve failed for %s", dataset_id,
                         exc_info=True)
             resolved = None

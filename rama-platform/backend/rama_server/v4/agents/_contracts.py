@@ -12,13 +12,13 @@ keyword surface used here (``event_type``, ``actor``, ``object_type``,
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Literal
 from uuid import uuid4
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 try:  # pragma: no cover - depends on the parallel contracts package
@@ -52,7 +52,7 @@ except Exception:  # noqa: BLE001 - contracts package not present yet
         def create(cls, *, event_type: str, actor: Actor, object_type: str,
                    object_id: str, correlation_id: str,
                    payload: dict[str, Any] | None = None,
-                   idempotency_key: str | None = None) -> "DomainEvent":
+                   idempotency_key: str | None = None) -> DomainEvent:
             return cls(
                 event_id=str(uuid4()), event_type=event_type, event_version=1,
                 occurred_at=utcnow(), actor=actor, object_type=object_type,

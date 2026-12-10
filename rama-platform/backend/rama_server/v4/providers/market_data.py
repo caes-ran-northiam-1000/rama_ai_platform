@@ -31,8 +31,9 @@ import logging
 import threading
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Iterable, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .base import ProviderError, utcnow
 
@@ -84,9 +85,9 @@ class DataPoint:
         now = now or utcnow()
         observed = self.observed_at
         if observed.tzinfo is None:
-            observed = observed.replace(tzinfo=timezone.utc)
+            observed = observed.replace(tzinfo=UTC)
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         return max(0.0, (now - observed).total_seconds())
 
 

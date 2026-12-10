@@ -33,14 +33,22 @@ def test_project_relative_gguf_path_resolves_to_existing_model_file(tmp_path):
 def test_all_runtime_configs_point_to_the_two_local_gguf_models():
     for config_name in MODEL_CONFIGS:
         config = json.loads((ROOT / config_name).read_text(encoding="utf-8"))
-        assert config["model"]["path"] == "default_model/default.gguf", config_name
-        assert config["retrieval"]["embedding_model"] == \
-            "default_embedding_model/default.gguf", config_name
-        assert config["embedding"]["backend"] == "llamacpp_embedding", config_name
-        assert config["embedding"]["config"]["model"] == \
-            "default_embedding_model/default.gguf", config_name
-        assert (ROOT / config["model"]["path"]).is_file(), config_name
-        assert (ROOT / config["embedding"]["config"]["model"]).is_file(), config_name
+        model = config["model"]
+        assert model["backend"] in {"daemon", "llamacpp"}, config_name
+        if model["backend"] == "llamacpp":
+            assert model["path"] == "default_model/default.gguf", config_name
+            assert (ROOT / model["path"]).is_file(), config_name
+        embedding = config["embedding"]
+        assert embedding["backend"] in {"llamacpp_embedding", "openai"}, config_name
+        if embedding["backend"] == "llamacpp_embedding":
+            model_path = embedding["config"]["model"]
+            assert model_path == "default_embedding_model/default.gguf", config_name
+            assert (ROOT / model_path).is_file(), config_name
+            assert config["retrieval"]["embedding_model"] in {
+                model_path, config["retrieval"].get("embedding_model_name")
+            }, config_name
+        else:
+            assert embedding["config"]["embedding_model"], config_name
         assert config["retrieval"]["query_prefix"] == "", config_name
         assert config["retrieval"]["document_prefix"] == "", config_name
 

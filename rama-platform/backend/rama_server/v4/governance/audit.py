@@ -25,7 +25,8 @@ import csv
 import io
 import json
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ._common import (
     GovernanceError,
@@ -67,7 +68,7 @@ class AuditService:
     # construction
     # ------------------------------------------------------------------
     @classmethod
-    def for_data_root(cls, data_root: Any) -> "AuditService":
+    def for_data_root(cls, data_root: Any) -> AuditService:
         """Wire the conventional ``data_root`` layout.
 
         ``platform.sqlite3`` supplies both ``v4_domain_events`` and

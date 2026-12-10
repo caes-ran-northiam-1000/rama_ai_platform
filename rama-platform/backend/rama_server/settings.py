@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import secrets
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,13 @@ class Settings:
     session_absolute_seconds: int = 30 * 86400   # absolute max lifetime
     generation_concurrency: int = 2
     allowed_model_hosts: list[str] = field(default_factory=lambda: ["127.0.0.1", "localhost"])
+    vision_enabled: bool = True
+    vision_url: str = "http://127.0.0.1:8080"
+    vision_model: str = "local-vision"
+    vision_helper_model_id: str | None = None
+    vision_model_path: Path | None = None
+    vision_projector_path: Path | None = None
+    vision_port: int = 8080
     secret_key: str = ""
 
     @property
@@ -204,6 +212,16 @@ def load_settings(config_path: str | Path | None = None, project_root: str | Pat
     s.host = os.environ.get("RAMA_HOST", server.get("host", s.host))
     s.port = int(os.environ.get("RAMA_PORT", server.get("port", s.port)))
     s.public_url = os.environ.get("RAMA_PUBLIC_URL", server.get("public_url", "")).rstrip("/")
+    vision = raw.get("vision") if isinstance(raw.get("vision"), dict) else {}
+    vision_helper = vision.get("helper") if isinstance(vision.get("helper"), dict) else {}
+    s.vision_enabled = _env_bool("RAMA_VISION_ENABLED", bool(vision.get("enabled", True)))
+    s.vision_url = os.environ.get("RAMA_VISION_URL", str(vision_helper.get("url", vision.get("url", "http://127.0.0.1:8080")))).rstrip("/")
+    s.vision_model = os.environ.get("RAMA_VISION_MODEL", str(vision_helper.get("model", vision.get("model", "local-vision"))))
+    s.vision_helper_model_id = str(vision.get("helper_model_id") or "") or None
+    s.vision_port = int(os.environ.get("RAMA_VISION_PORT", str(vision.get("port") or urlparse(s.vision_url).port or 8080)))
+    default_vision = root / "default_vision"
+    s.vision_model_path = _resolve(root, os.environ.get("RAMA_VISION_MODEL_PATH") or vision_helper.get("model_path") or vision.get("model_path"), str(default_vision / "default.gguf"))
+    s.vision_projector_path = _resolve(root, os.environ.get("RAMA_VISION_PROJECTOR_PATH") or vision_helper.get("projector_path") or vision.get("projector_path"), str(default_vision / "default.mmproj"))
     s.allowed_hosts = _env_list("RAMA_ALLOWED_HOSTS", server.get("allowed_hosts", s.allowed_hosts))
     s.cors_origins = _env_list("RAMA_CORS_ORIGINS", server.get("cors_origins", []))
     s.trusted_proxies = _env_list("RAMA_TRUSTED_PROXIES", server.get("trusted_proxies", []))
@@ -228,7 +246,6 @@ def load_settings(config_path: str | Path | None = None, project_root: str | Pat
         "RAMA_ALLOWED_MODEL_HOSTS", server.get("allowed_model_hosts", s.allowed_model_hosts))
     s.cookie_secure = _env_bool("RAMA_COOKIE_SECURE", server.get("cookie_secure", s.is_https))
     if s.public_url:
-        from urllib.parse import urlparse
         host = urlparse(s.public_url).hostname
         if host and host not in s.allowed_hosts:
             s.allowed_hosts.append(host)

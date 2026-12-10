@@ -15,7 +15,7 @@ produce new instances.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 import re
 from typing import Any
@@ -27,7 +27,7 @@ from .enums import FetchStatus
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _new_id() -> str:
@@ -144,7 +144,7 @@ class DomainEvent(BaseModel):
         policy_context_ref: str | None = None,
         payload: dict[str, Any] | None = None,
         event_version: int = 1,
-    ) -> "DomainEvent":
+    ) -> DomainEvent:
         """Build an envelope: fresh ``event_id``/``occurred_at``, scope from actor."""
         if object is None:
             if object_type is None or object_id is None:

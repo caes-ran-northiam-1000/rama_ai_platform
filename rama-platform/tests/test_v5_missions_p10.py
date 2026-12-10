@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import sqlite3
 
-import pytest
 
 from rama_server.v5.execution.mission_service import MissionExecutionService
 from rama_server.v5.execution.coordinator import MissionContext
 from rama_server.v5.execution.graph import TaskNode
+from rama_server.v5.execution.policy import ExecutionLimits
 
 
 class _FakeRuntime:
@@ -52,6 +52,37 @@ def test_list_personal_only_for_owner(tmp_path):
     assert [i["mission_id"] for i in mine["items"]] == ["m-a"]
     other = svc.list_missions(owner_user_id="u2", project_ids=[])
     assert [i["mission_id"] for i in other["items"]] == ["m-b"]
+
+
+def test_snapshot_projects_task_plan_and_task_detail_is_scoped(tmp_path):
+    runtime = _FakeRuntime()
+    svc = MissionExecutionService(tmp_path / "m.sqlite3", runtime)
+    ctx = MissionContext(
+        mission_id="m-detail", run_id="r-m-detail", scope="user:u1",
+        actor={"user_id": "u1"},
+        limits=ExecutionLimits(max_concurrency=3, max_attempts_per_task=2))
+    svc.start([_node("t1")], ctx, owner_user_id="u1")
+    task = svc.status("m-detail")["tasks"][0]
+    assert task["objective"] == "do t1"
+    assert task["capability_ref"] is None
+    assert task["job_id"] == "job-1"
+    assert svc.status("m-detail")["limits"] == {
+        "max_concurrency": 3, "max_attempts_per_task": 2,
+    }
+
+    runtime.jobs["job-1"] = {
+        "state": "succeeded", "attempts": 2, "max_attempts": 4,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:01:00Z",
+        "stage": "complete", "progress": 1,
+        "result": {"answer": "done"}, "error": None,
+    }
+    detail = svc.task_detail("m-detail", "t1")
+    assert detail is not None
+    assert detail["attempts"] == 2
+    assert detail["output"] == {"answer": "done"}
+    assert svc.task_detail("m-detail", "missing") is None
+    svc.close()
 
 
 def test_list_project_missions_by_authorized_ids(tmp_path):
@@ -280,7 +311,7 @@ def test_failed_task_surfaces_job_error(tmp_path):
 
 def test_last_error_survives_legacy_db(tmp_path):
     """Additive migration: pre-Plan-13 task tables gain last_error."""
-    import json, sqlite3
+    import sqlite3
     path = tmp_path / "legacy2.sqlite3"
     conn = sqlite3.connect(path)
     conn.execute(

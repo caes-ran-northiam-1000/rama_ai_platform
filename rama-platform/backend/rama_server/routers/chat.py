@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from ..data_paths import layout_path
 import asyncio
 import json
+import logging
 from collections import OrderedDict
 import re
 import threading
@@ -14,12 +14,25 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..data_paths import layout_path
 from .. import quotas
 from ..legacy.accounts import ConversationConflict
+from ..llm.base import BackendError
 from ..rag.pipeline import AnswerRequest
 from ..security import Principal, client_ip, optional_principal, require_user, require_verified
+from ..llm.vision_routing import select_image_path
 
 router = APIRouter(tags=["chat"])
+log = logging.getLogger(__name__)
+
+
+@router.get("/api/media/vision-health")
+async def vision_health(request: Request, p: Principal = Depends(require_verified)):
+    if not request.app.state.settings.vision_enabled:
+        return {"available": False, "enabled": False}
+    provider = getattr(request.app.state, "vision", None)
+    health = await provider.health() if provider is not None else {"ok": False, "error": "provider unavailable"}
+    return {"available": bool(health.get("ok")), "enabled": True, "error": health.get("error")}
 
 
 class ChatBody(BaseModel):
@@ -33,6 +46,7 @@ class ChatBody(BaseModel):
     generation: dict[str, Any] = Field(default_factory=dict)
     assistant_instructions: str = Field(default="", max_length=8000)
     attachments_text: str = Field(default="", max_length=20000)
+    image_attachments: list[dict[str, str]] = Field(default_factory=list, max_length=16)
     title: str | None = Field(default=None, max_length=200)
     save: bool = True
     project_id: str | None = Field(default=None, max_length=64)
@@ -147,7 +161,7 @@ _DATA_ROOT: contextvars.ContextVar = contextvars.ContextVar(
     "rama_data_root", default=None)
 
 
-_EVENT_HANDLES: "OrderedDict[str, Any]" = OrderedDict()
+_EVENT_HANDLES: OrderedDict[str, Any] = OrderedDict()
 _EVENT_HANDLES_MAX = 32
 _EVENT_HANDLES_LOCK = threading.Lock()
 
@@ -176,7 +190,6 @@ def _v5_event_file(rid: str):
     root = _DATA_ROOT.get()
     if not root:
         return None
-    from pathlib import Path
     d = layout_path(root, "v5/events", "v5_events")
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{rid}.jsonl"
@@ -345,6 +358,11 @@ def delete_conversation(conversation_id: str, request: Request, p: Principal = D
 @router.post("/api/chat/stream")
 async def chat_stream(body: ChatBody, request: Request, p: Principal | None = Depends(optional_principal)):
     s = request.app.state.settings
+    vision_context: list[str] = []
+    vision_descriptions: list[str] = []
+    vision = getattr(request.app.state, "vision", None)
+    image_route = None
+    image_parts: list[dict[str, str]] = []
     if p is None:
         if not s.guest_chat:
             raise HTTPException(401, "Authentication required.")
@@ -402,6 +420,54 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                 body.model_profile_id, provider, model_config)
         except BackendError as exc:
             raise HTTPException(503, f"Selected model could not be loaded: {exc}") from None
+
+    if body.image_attachments:
+        helper_health = await vision.health() if vision is not None else {"ok": False}
+        configured_vision = s.section("vision")
+        vision_config = {"vision": {
+            "native_enabled": configured_vision.get("native_enabled", True),
+            "helper_model_id": configured_vision.get("helper_model_id") or
+                               (s.vision_helper_model_id if s.vision_enabled else None),
+        }}
+        chat_model = dict(model_config) if body.model_profile_id else s.section("model")
+        chat_model["supports_images"] = bool(chat_model.get("supports_images", False))
+        image_route = select_image_path(chat_model, body.image_attachments,
+                                        vision_config, bool(helper_health.get("ok")))
+        if image_route.path == "unsupported_too_many":
+            raise HTTPException(422, image_route.reason)
+        if image_route.path == "native":
+            import base64
+            for item in body.image_attachments:
+                mime = item.get("mime_type", "")
+                if mime not in {"image/png", "image/jpeg", "image/webp"}:
+                    raise HTTPException(415, f"Unsupported image type: {mime or 'unknown'}")
+                try:
+                    raw = base64.b64decode(item.get("data", ""), validate=True)
+                except ValueError:
+                    raise HTTPException(422, "Image attachment data is malformed.") from None
+                if len(raw) > int(chat_model.get("max_image_bytes") or 4 * 1024 * 1024):
+                    raise HTTPException(413, "Image exceeds the selected model's size limit.")
+                image_parts.append({**item, "attachment_id": item.get("attachment_id", "")})
+        elif image_route.path == "helper":
+            for item in body.image_attachments:
+                try:
+                    import base64
+                    raw = base64.b64decode(item.get("data", ""), validate=True)
+                    if len(raw) > 4 * 1024 * 1024:
+                        raise ValueError("Image exceeds 4 MiB vision limit.")
+                    answer = await vision.analyze(raw, item.get("mime_type", ""),
+                                                  body.question.strip() or "Describe this image.")
+                    vision_descriptions.append(answer)
+                    vision_context.append(
+                        f"--- {item.get('name', 'image')} (local vision helper: {s.vision_model}) ---\n"
+                        "Image description from the local vision helper (SmolVLM). "
+                        "This answer is based on that description, not the image itself.\n" + answer)
+                except Exception as exc:  # noqa: BLE001 - preview/OCR remains available on helper failure
+                    log.warning("vision analysis failed for %s: %s", item.get("name", "image"), exc)
+                    image_route = type(image_route)("preview", f"Local vision helper failed: {exc}")
+                    break
+        if vision_context:
+            body.attachments_text = "\n\n".join(filter(None, [body.attachments_text, *vision_context]))[:20000]
 
     store = request.app.state.accounts
     conv: dict = {"messages": []}
@@ -507,7 +573,9 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                   or conv.get("project_id")},
         "request": {"use_knowledge": eff_use_knowledge, "depth": body.depth,
                     "response_format": body.response_format,
-                    "comprehensive": body.comprehensive},
+                    "comprehensive": body.comprehensive,
+                    "image_path": image_route.path if image_route else None,
+                    "image_source": s.vision_model if image_route and image_route.path == "helper" else None},
         "history_turns": sum(1 for m in path_msgs
                              if isinstance(m, dict) and m.get("role") == "user"),
         "memory_items": len(memories),
@@ -518,6 +586,15 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     }
     project_instructions = _project_instructions(
         request, p, syd, body.project_id or stored_scope.get("project_id"), conv_id, conv)
+    if image_route and image_route.path == "helper" and vision_context:
+        project_instructions = "\n\n".join(filter(None, [
+            project_instructions,
+            "This turn includes a labeled answer from the configured local vision helper. "
+            "For image-specific questions, use that helper result as the source of truth. "
+            "Do not substitute a guess based on the image filename or general priors. "
+            "Keep the answer consistent with the helper result and explicitly say it is "
+            "based on the local vision helper's description, not direct visual access.",
+        ]))
     if body.assistant_instructions.strip():
         project_instructions = "\n\n".join(filter(None, [
             project_instructions,
@@ -536,6 +613,10 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                          response_format=body.response_format, comprehensive=body.comprehensive,
                          generation=body.generation, memories=memories,
                          attachments_text=body.attachments_text,
+                         image_attachments=image_parts,
+                         image_token_estimate=int((model_config if body.model_profile_id else s.section("model")).get("image_token_estimate") or 768),
+                         vision_helper_description="\n\n".join(vision_descriptions),
+                         vision_helper_model_id=s.vision_model,
                          project_instructions=project_instructions,
                          ui_capabilities=body.ui_capabilities,
                          context=context)
@@ -586,18 +667,14 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                  "user_id": getattr(p, "user_id", "")})
         except Exception as _pf_exc:  # noqa: BLE001
             mm_img_fut = None
-            try:
-                with open("/tmp/rama_mm_debug.log", "a") as _f:
-                    _f.write(f"prefetch_image: {_pf_exc}\n")
-            except Exception:  # noqa: BLE001
-                pass
+            log.debug("image prefetch unavailable: %s", _pf_exc)
         plan: dict = {}
         retrieval_info: dict = {}
         # RG-00.2 canonical protocol: monotonic seq + stable block ids,
         # emitted as ``v5`` SSE events only when the client opted in.
         rich = bool(getattr(body, "rich_stream", False))
         v5_seq = 0
-        from ..v5.content import BlockProducer, ContentBlock, StreamEvent
+        from ..v5.content import BlockProducer, ContentBlock
         # RG-00.3: typed producer replaces the single-answer-block path —
         # tokens feed an incremental Markdown→block parser emitting real
         # block.start/delta/complete events; the canonical sequence holds
@@ -1492,13 +1569,17 @@ def _artifact_block_events(arts: list, project_root, question: str = "",
                     f"Chart artifact `{rid}` matched but its series data " \
                     "could not be parsed for rendering."
         elif kind == "table":
-            td = _arts.table_data(project_root, art)
+            try:
+                td = _arts.table_data(project_root, art)
+            except _arts.TableParseError as exc:
+                td = None
+                table_error = str(exc)
+            else:
+                table_error = "Table file could not be read."
             if td:
                 btype, data = "table", td
             else:
-                btype, text = "callout", \
-                    f"Table artifact `{rid}` matched but its rows could " \
-                    "not be parsed for rendering."
+                btype, text = "callout", f"Table artifact `{rid}`: {table_error}"
         elif kind == "image":
             items = _arts.image_items(project_root, art)
             btype = "gallery" if len(items) > 1 else "image"
@@ -1667,7 +1748,7 @@ async def media_ocr(request: Request, p: Principal = Depends(require_verified)) 
     upload = form.get("file")
     if upload is None or not hasattr(upload, "read"):
         raise HTTPException(422, "Multipart field 'file' is required.")
-    data = await upload.read(MAX_UPLOAD_BYTES_CHECK := 26 * 1024 * 1024 + 1)
+    data = await upload.read(26 * 1024 * 1024 + 1)
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
     return ocr_image(data, getattr(upload, "filename", "") or "image.png")
@@ -1697,7 +1778,6 @@ def media_asset(request: Request, path: str,
     Path must resolve inside ``<project_root>/rama_data_room`` and be an
     image type — no traversal, no arbitrary file reads.
     """
-    from pathlib import Path
     from fastapi.responses import FileResponse
     root = (request.app.state.settings.project_root / "rama_data_room").resolve()
     try:

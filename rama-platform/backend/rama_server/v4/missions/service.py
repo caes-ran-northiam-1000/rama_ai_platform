@@ -89,7 +89,7 @@ _FIELD_COLUMNS = {
 class MissionService:
     """Mission CRUD/lifecycle over ``v4_missions``."""
 
-    def __init__(self, db: sqlite3.Connection | str | "Path"):
+    def __init__(self, db: sqlite3.Connection | str | Path):
         from pathlib import Path as _P
 
         self._owns_conn = isinstance(db, (str, _P))
@@ -101,7 +101,7 @@ class MissionService:
         if self._owns_conn:
             self.conn.close()
 
-    def __enter__(self) -> "MissionService":
+    def __enter__(self) -> MissionService:
         return self
 
     def __exit__(self, *exc: object) -> None:

@@ -22,10 +22,10 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 # ---------------------------------------------------------------- registry
 
@@ -1197,7 +1197,7 @@ def _store_artifact(ctx, data: bytes, fmt: str, filename: str,
     """Persist bytes through the canonical AssetStore — same store, same
     authorized /api/v5/assets/{id} delivery as every other asset."""
     try:
-        from .assets import AssetStore, AssetRecord, _mime
+        from .assets import AssetStore, AssetRecord
         store = AssetStore(ctx["settings"].data_root)
         media = {"md": "text/markdown", "txt": "text/plain",
                  "csv": "text/csv", "json": "application/json",

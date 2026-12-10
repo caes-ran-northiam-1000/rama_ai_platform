@@ -67,11 +67,11 @@ def test_done_event_carries_stage_timings(client):
     events = _grounded_chat(u, cid)
     done = next(e for e in events if e["type"] == "done")
     timings = done["timings"]
-    assert TIMING_KEYS <= set(timings), timings
+    assert set(timings) >= TIMING_KEYS, timings
     for key in TIMING_KEYS:
         assert isinstance(timings[key], (int, float)) and timings[key] >= 0, (key, timings[key])
     stage = done["telemetry"]["stage_ms"]
-    assert STAGE_KEYS <= set(stage), stage
+    assert set(stage) >= STAGE_KEYS, stage
     # embed is a sub-stage of retrieval, reported for diagnosis only
     assert stage["embed"] <= stage["retrieval"] + 1.0
 
@@ -87,7 +87,7 @@ def test_request_metrics_records_stage_ms(client):
             "ORDER BY id DESC LIMIT 1").fetchone()
     assert row is not None and row["stage_ms"]
     stage = json.loads(row["stage_ms"])
-    assert TIMING_KEYS <= set(stage), stage
+    assert set(stage) >= TIMING_KEYS, stage
 
 
 def _sydney_settings(tmp_path: Path, flags: dict):

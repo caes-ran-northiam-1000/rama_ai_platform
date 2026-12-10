@@ -7,7 +7,6 @@ from rama_server.v5.agents.catalog import CatalogService
 from rama_server.v5.agents.default_profiles import DEFAULT_PROFILES
 from rama_server.v5.agents.profiles import AgentProfile
 from rama_server.v5.agents.scheduler import (
-    AdmissionResult,
     AgentScheduler,
     MissionBudget,
     ScheduleRequest,

@@ -16,7 +16,7 @@ from typing import Any
 
 SCHEMA_VERSION = "v5.policy/1"
 
-RETRYABLE_CLASSES: frozenset["FailureClass"] = frozenset({
+RETRYABLE_CLASSES: frozenset[FailureClass] = frozenset({
     "transient", "rate_limited", "timeout"})
 
 

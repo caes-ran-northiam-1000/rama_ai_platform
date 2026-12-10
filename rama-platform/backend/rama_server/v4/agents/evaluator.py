@@ -42,7 +42,8 @@ import sqlite3
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping
 
 from ... import dbutil
 from ._contracts import utcnow
@@ -95,7 +96,7 @@ class EvalReport:
         }
 
     @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> "EvalReport":
+    def from_dict(cls, raw: Mapping[str, Any]) -> EvalReport:
         checks = [EvalCheck(**{k: c.get(k, "") for k in ("name", "passed", "detail")})
                   if isinstance(c, Mapping) else EvalCheck(str(c), False, "malformed")
                   for c in raw.get("checks") or []]

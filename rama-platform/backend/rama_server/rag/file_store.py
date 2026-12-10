@@ -1,7 +1,6 @@
 """File-backed knowledge vectors and their explicit manual generation path."""
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import logging
@@ -11,7 +10,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 import numpy as np
 

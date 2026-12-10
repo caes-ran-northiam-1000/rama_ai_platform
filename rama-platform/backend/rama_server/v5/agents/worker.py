@@ -33,7 +33,8 @@ the enforced shape today.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+from collections.abc import Callable, Mapping
 
 from .catalog import CatalogService, UnknownAgentError
 from .context import AgentTaskContext, build_task_context

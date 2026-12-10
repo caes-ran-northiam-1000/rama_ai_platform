@@ -31,8 +31,7 @@ import inspect
 import logging
 import threading
 import uuid
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime, UTC
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -446,12 +445,7 @@ def _record_search(state: dict[str, Any], p: Principal,
             status, error = "denied", next(
                 (n for n in response.notes
                  if str(n).startswith("policy_denied")), None)
-        elif response.degraded:
-            status = "partial"
-            error = "; ".join(
-                f"{f.provider}:{f.error.kind.value}"
-                for f in response.failures)[:2000] or None
-        elif response.failures:
+        elif response.degraded or response.failures:
             status = "partial"
             error = "; ".join(
                 f"{f.provider}:{f.error.kind.value}"
@@ -468,7 +462,7 @@ def _record_search(state: dict[str, Any], p: Principal,
             status=status,
             result_count=len(response.results),
             error=error,
-            completed_at=datetime.now(timezone.utc).isoformat(),
+            completed_at=datetime.now(UTC).isoformat(),
         )
     except Exception:  # noqa: BLE001 - history is best-effort
         log.warning("owis search history record failed", exc_info=True)

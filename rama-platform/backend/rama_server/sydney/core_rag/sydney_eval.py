@@ -8,9 +8,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from collections.abc import Iterable
 
-from sydney_retrieval import RetrievedRecord
 
 
 @dataclass(frozen=True)
@@ -19,7 +18,7 @@ class EvalCase:
     relevant_ids: set[str]
 
     @classmethod
-    def from_row(cls, row: dict) -> "EvalCase":
+    def from_row(cls, row: dict) -> EvalCase:
         relevant = row.get("relevant_ids") or row.get("relevant_id") or []
         if isinstance(relevant, str):
             relevant = [relevant]

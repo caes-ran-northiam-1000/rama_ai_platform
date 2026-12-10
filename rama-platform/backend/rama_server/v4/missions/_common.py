@@ -17,8 +17,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -171,14 +171,14 @@ class Principal:
 
 
 def utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:20]}"
 
 
-def connect(db: "sqlite3.Connection | str | Path", *,
+def connect(db: sqlite3.Connection | str | Path, *,
             check_same_thread: bool = True) -> sqlite3.Connection:
     """Accept an existing connection or a filesystem path; return a Connection."""
     if isinstance(db, sqlite3.Connection):
@@ -316,4 +316,4 @@ def decode_cursor(cursor: str | None) -> tuple[str, str] | None:
 def encode_cursor(updated_at: str, object_id: str) -> str:
     import base64
 
-    return base64.urlsafe_b64encode(f"{updated_at}|{object_id}".encode("utf-8")).decode("ascii")
+    return base64.urlsafe_b64encode(f"{updated_at}|{object_id}".encode()).decode("ascii")

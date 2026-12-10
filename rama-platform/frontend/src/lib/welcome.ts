@@ -337,6 +337,8 @@ export const INLINE_BANK: Record<string, string[]> = {
   // __NEXT__
 }
 
+import welcomeQuestionsUrl from './welcome-questions.json?url'
+
 export interface WelcomeBank {
   questionBank: Record<string, string[]>
   topics: string[]
@@ -345,7 +347,9 @@ export interface WelcomeBank {
 // Keep the generated multi-megabyte question bank out of the chat bundle.
 // The welcome screen asks for it only when it is actually displayed.
 export async function loadWelcomeBank(): Promise<WelcomeBank> {
-  const { default: questionData } = await import('./welcome-questions.json')
+  const response = await fetch(welcomeQuestionsUrl)
+  if (!response.ok) throw new Error(`Welcome question bank could not be loaded (${response.status}).`)
+  const questionData = await response.json() as Record<string, string[]>
   const bank: Record<string, string[]> = {}
   for (const [subject, questions] of Object.entries(questionData as Record<string, string[]>))
     bank[subject] = [...questions]

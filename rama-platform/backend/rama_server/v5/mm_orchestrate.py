@@ -17,7 +17,6 @@ land (Workstream C).
 from __future__ import annotations
 
 import re
-from typing import Any
 
 _EXPORT_RE = re.compile(
     r"\b(export|download|save|give me|create|generate|produce|make)\b"
@@ -90,7 +89,7 @@ _PLOT_RE = re.compile(
 
 
 def prefetch_plot(question: str, sources: list[dict], ctx: dict,
-                  project_root) -> "object | None":
+                  project_root) -> object | None:
     """Start artifact.plot on a worker thread as soon as sources exist —
     parallel production while the answer still streams. Returns a
     concurrent.futures.Future resolving to the image block dict|None."""

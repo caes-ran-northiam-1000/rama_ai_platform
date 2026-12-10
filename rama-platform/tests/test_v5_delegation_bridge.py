@@ -248,11 +248,10 @@ def test_add_task_rejects_terminal_mission(tmp_path):
 # ------------------------------------------- Plan 14 continuation tests
 
 from rama_server.v5.execution.delegation_bridge import (
-    _payload_for, _node_from_stored, ensure_parent_registered,
+    _payload_for, ensure_parent_registered,
     delegate_child_task as _dct,
 )
 from rama_server.v5.execution.task_handler import parse_job_payload
-from rama_server.v5.agents.delegation_engine import DelegationError
 
 
 def _delegated(tmp_path):
@@ -431,8 +430,6 @@ from rama_server.v5.execution.task_handler import (
     build_v5_agent_runtime, make_v5_task_handler)
 from rama_server.v5.agents.worker import AgentWorkerAdapter
 from rama_server.v5.agents.supervisor import AgentSupervisor
-from rama_server.v5.agents.delegation_store_sqlite import (
-    SqliteDelegationStore as _SDS)
 
 
 def test_real_handler_receives_narrowed_grant(tmp_path):
@@ -458,7 +455,6 @@ def test_real_handler_receives_narrowed_grant(tmp_path):
                 parent_task_id=context.parent_task_id)
 
     # build runtime pieces the handler needs
-    from rama_server.v5.agents.catalog import CatalogService as _CS
     from rama_server.v5.agents.supervisor import SQLiteAgentStore
     cat = make_catalog()
     sup = AgentSupervisor(SQLiteAgentStore(tmp_path / "sup.sqlite3"))

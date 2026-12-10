@@ -10,7 +10,7 @@ from ...data_paths import store_path
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ DEFAULT_DB_NAME = "v4_evidence.sqlite3"
 
 
 def utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def canonical_json(value: Any) -> str:

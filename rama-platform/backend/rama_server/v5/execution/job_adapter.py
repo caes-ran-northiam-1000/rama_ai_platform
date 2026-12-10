@@ -64,7 +64,8 @@ Known gaps (honest, not faked)
 from __future__ import annotations
 
 import uuid
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from rama_server.sydney.platform_hardening.sydney_jobs import JobStore
 

@@ -13,9 +13,6 @@ CONFIG = os.path.join(ROOT, "deploy", "config.mac.json")
 SCRIPT = os.path.join(ROOT, "deploy", "mac", "start_llama_servers.sh")
 CHECKER = os.path.join(ROOT, "deploy", "mac", "check_stack.py")
 BACKEND = os.path.join(ROOT, "backend")
-INDEX_TAG = "/Users/northiamran/Desktop/code/rama_main_2026_002/default_embedding_model/default.gguf"
-
-
 def _config():
     with open(CONFIG, encoding="utf-8") as fh:
         return json.load(fh)
@@ -26,10 +23,10 @@ def _script() -> str:
         return fh.read()
 
 
-def test_chat_model_uses_local_openai_compatible_endpoint():
+def test_chat_model_uses_local_runtime_daemon():
     model = _config()["model"]
-    assert model["backend"] == "openai"
-    assert model["base_url"].startswith("http://127.0.0.1:8080")
+    assert model["backend"] == "daemon"
+    assert model.get("socket", "runtime/rama-runtime.sock") == "runtime/rama-runtime.sock"
     assert model["model"] == "rama-chat"
 
 
@@ -42,13 +39,14 @@ def test_embedding_is_a_separate_local_endpoint():
 
 def test_lookup_tag_matches_existing_embedding_index():
     cfg = _config()
-    assert cfg["retrieval"]["embedding_model_name"] == INDEX_TAG
+    assert cfg["retrieval"]["embedding_model_name"] == "rama-embed"
+    assert cfg["embedding"]["config"]["embedding_model"] == "rama-embed"
 
 
 def test_script_aliases_match_config_model_names():
     script = _script()
     cfg = _config()
-    assert f'--alias "$CHAT_ALIAS"' in script and 'CHAT_ALIAS="rama-chat"' in script
+    assert '--alias "$CHAT_ALIAS"' in script and 'CHAT_ALIAS="rama-chat"' in script
     assert cfg["model"]["model"] == "rama-chat"
     assert 'EMBED_ALIAS="rama-embed"' in script
     assert cfg["embedding"]["config"]["embedding_model"] == "rama-embed"
@@ -104,8 +102,8 @@ def test_backend_builds_from_the_mac_profile():
     chat = build_backend(cfg["model"]["backend"], cfg["model"], settings.allowed_model_hosts, Path(ROOT))
     emb = build_backend(cfg["embedding"]["backend"], cfg["embedding"]["config"],
                         settings.allowed_model_hosts, Path(ROOT))
-    assert chat.name == "openai"
-    assert chat.base_url == "http://127.0.0.1:8080/v1"
+    assert chat.name == "daemon"
+    assert chat.sock_path == cfg["model"].get("socket", "runtime/rama-runtime.sock")
     assert emb.supports_embeddings
 
 
@@ -132,7 +130,8 @@ def test_explicit_openai_profile_is_not_overridden_by_a_running_daemon(monkeypat
     manager = ModelManager(Path(ROOT), ["127.0.0.1", "localhost"])
     monkeypatch.setattr(manager_module, "DaemonBackend", ReadyDaemon)
     monkeypatch.setattr(manager, "activate", activate)
-    config = _config()["model"]
+    config = {**_config()["model"], "backend": "openai",
+              "base_url": "http://127.0.0.1:8080/v1"}
 
     asyncio.run(manager.activate_from_config(config))
 

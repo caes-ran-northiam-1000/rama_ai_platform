@@ -37,7 +37,8 @@ import json
 import logging
 import threading
 import uuid
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 from ...rag.pipeline import AnswerRequest
 from ..contracts import ResourceRef, ResourceType

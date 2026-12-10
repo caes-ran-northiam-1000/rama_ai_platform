@@ -49,7 +49,8 @@ import hashlib
 import importlib
 import json
 import sqlite3
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from . import _common as C
 from . import bundle as B
@@ -323,7 +324,7 @@ def _rename_value(old: Any, section: str, store: str,
     base = str(old)
     digest = hashlib.sha256(
         f"{tenant_id}|{workspace_id}|{section}|{store}|{base}"
-        .encode("utf-8")).hexdigest()[:10]
+        .encode()).hexdigest()[:10]
     return f"{base}~{digest}"
 
 

@@ -14,7 +14,8 @@ import io
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 MAX_FILE_BYTES = 64 * 1024 * 1024      # 64 MiB hard cap per input
 MAX_ROWS = 100_000                     # rows per input

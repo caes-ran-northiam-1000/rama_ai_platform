@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
   shelfNotes,
   flushOutbox,
@@ -16,10 +16,11 @@ import PersonalContextPanel from './PersonalContextPanel'
 import RichTextEditor from './RichTextEditor'
 import NoteCollabPanel from './NoteCollabPanel'
 import PromptDialog from '../common/PromptDialog'
-import CytoscapeGraph from '../chat/renderers/CytoscapeGraph'
 import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
 import Icon from '../common/Icon'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+
+const CytoscapeGraph = lazy(() => import('../chat/renderers/CytoscapeGraph'))
 
 // Extra Prompt 03 — Shelf: personal knowledge notes (V5 shelf_notes).
 // All state is backend truth via the shelfNotes ApiResult boundary —
@@ -59,6 +60,16 @@ function stripHtml(html: string): string {
   const tmp = document.createElement('div')
   tmp.innerHTML = html
   return tmp.textContent || tmp.innerText || ''
+}
+
+function bodyTextLines(html: string): string {
+  const tmp = document.createElement('div')
+  tmp.innerHTML = html
+  const blocks = Array.from(tmp.querySelectorAll(
+    'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre'))
+    .map(block => block.textContent?.trim() ?? '')
+    .filter(Boolean)
+  return blocks.length ? blocks.join('\n') : stripHtml(html)
 }
 
 // deterministic tag → chip color (hash → hue)
@@ -315,7 +326,6 @@ export default function ShelfPage() {
   const [newBodyText, setNewBodyText] = useState('')
   const [newTags, setNewTags] = useState('')
   const [newFolderId, setNewFolderId] = useState('')
-  const [showNewNote, setShowNewNote] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
@@ -489,8 +499,13 @@ export default function ShelfPage() {
   }, [load, refreshDetail])
 
   const doCreate = async () => {
-    const title = newTitle.trim()
-    if (!title) { setActionErr('Title is required.'); return }
+    const firstLine = (newBodyText || bodyTextLines(newBodyHtml))
+      .split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? ''
+    const title = (newTitle.trim() || firstLine).slice(0, 500).trim()
+    if (!title) {
+      setActionErr('Add a title or write a first line in the note body.')
+      return
+    }
     setBusy('create'); setActionErr(null); setNotice(null)
     const res = await shelfNotes.create({
       title,
@@ -506,7 +521,6 @@ export default function ShelfPage() {
     }
     setNewTitle(''); setNewBodyHtml(''); setNewBodyText(''); setNewTags('')
     setNewFolderId(''); setNewIcon(''); setNewTemplate('')
-    setShowNewNote(false)
     await load()
     await loadFolders()
     await select(res.value)   // select() clears transient notices — set after
@@ -1192,63 +1206,60 @@ export default function ShelfPage() {
         </div>}
       </div>
       <div className="shelf-layout-items">
+        <div className="sources-list-panel shelf-folders">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <h3 className="panel-title-sm" style={{ margin: 0 }}>Folders</h3>
+            <button type="button" className="text-button" onClick={() => void doCreateFolder(null)}>+ New folder</button>
+          </div>
+          <ul className="src-list" style={{ marginBottom: 8 }}>
+            <li>
+              <button type="button"
+                className={`src-item ${selectedFolder === null ? 'active' : ''}`}
+                onClick={() => setSelectedFolder(null)}>
+                <span className="src-item-name">All Notes</span>
+              </button>
+            </li>
+            {folderEdit?.mode === 'create' && (
+              <li className="shelf-folder-new">
+                <input className="input" autoFocus
+                  placeholder="Folder name…"
+                  value={folderEdit.name}
+                  onChange={e => setFolderEdit(fe =>
+                    fe ? { ...fe, name: e.target.value } : fe)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') { e.preventDefault(); void commitFolderEdit() }
+                    if (e.key === 'Escape') setFolderEdit(null)
+                  }}
+                  onBlur={() => void commitFolderEdit()}
+                  aria-label="New folder name" />
+              </li>
+            )}
+            {rootFolders.map(f => (
+              <FolderNode key={f.folder_id} folder={f}
+                childrenOf={childrenOf} depth={0} selectedId={selectedFolder}
+                expanded={expandedFolders} busy={!!busy}
+                onToggle={toggleFolder} onSelect={setSelectedFolder}
+                onNewSub={f2 => doCreateFolder(f2.folder_id)}
+                onRename={doRenameFolder} onDelete={doDeleteFolder}
+                editing={folderEdit?.mode === 'rename' &&
+                  folderEdit.folderId === f.folder_id}
+                editValue={folderEdit?.name}
+                onEditValue={v => setFolderEdit(fe =>
+                  fe ? { ...fe, name: v } : fe)}
+                onEditCommit={() => void commitFolderEdit()}
+                onEditCancel={() => setFolderEdit(null)} />
+            ))}
+          </ul>
+        </div>
+
         <div className="sources-list-panel shelf-notes-pane">
           <div className="shelf-notes-pane-header">
             <h3 className="panel-title-sm">Notes</h3>
             <button type="button" className="text-button"
-              aria-expanded={showNewNote}
-              onClick={() => setShowNewNote(open => !open)}>
-              {showNewNote ? 'Close new note' : 'New note'}
+              onClick={() => titleRef.current?.focus()}>
+              New note
             </button>
           </div>
-          {showNewNote && <form className="src-register shelf-create-note-form"
-            onSubmit={e => { e.preventDefault(); void doCreate() }}>
-            <h2 className="panel-title-sm">New note</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" placeholder="Title"
-                ref={titleRef}
-                value={newTitle} onChange={e => setNewTitle(e.target.value)}
-                aria-label="Note title" style={{ flex: 1 }} />
-              <input className="input" placeholder="icon" maxLength={8}
-                value={newIcon} onChange={e => setNewIcon(e.target.value)}
-                aria-label="Note icon" title="Note icon (emoji)"
-                style={{ width: 56 }} />
-            </div>
-            <select className="input" value={newTemplate}
-              onChange={e => {
-                setNewTemplate(e.target.value)
-                const t = NOTE_TEMPLATES.find(x => x.name === e.target.value)
-                if (t) { setNewBodyHtml(t.body); setNewTags(t.tags) }
-              }}
-              aria-label="Template" style={{ marginTop: 8 }}>
-              <option value="">Template: blank</option>
-              {NOTE_TEMPLATES.slice(1).map(t =>
-                <option key={t.name} value={t.name}>{t.name}</option>)}
-            </select>
-            <RichTextEditor
-              defaultPreview
-              content={newBodyHtml}
-              onChange={(html, text) => { setNewBodyHtml(html); setNewBodyText(text) }}
-              onWikiLink={t => void openNoteByTitle(t)}
-              placeholder="Write your note here..."
-            />
-            <input className="input" placeholder="Tags (comma separated)"
-              value={newTags} onChange={e => setNewTags(e.target.value)}
-              aria-label="Note tags" style={{ marginTop: 8 }} />
-            {flatFolders.length > 0 &&
-              <select className="input" value={newFolderId}
-                onChange={e => setNewFolderId(e.target.value)}
-                aria-label="Folder" style={{ marginTop: 8 }}>
-                <option value="">No folder</option>
-                {flatFolders.map(f =>
-                  <option key={f.folder_id} value={f.folder_id}>
-                    {'— '.repeat(folderDepth(f, folders))}{f.name}
-                  </option>)}
-              </select>}
-            <button className="btn primary" type="submit"
-              disabled={busy === 'create'} style={{ marginTop: 8 }}>
-              {busy === 'create' ? 'Saving…' : 'Save draft'}</button>
-          </form>}
     {notes === null && !listErr && <p className="muted">Loading notes…</p>}
     {notes !== null && visible.length === 0 && !listErr &&
       <div className="empty-inline"><strong>No notes yet.</strong>
@@ -1324,51 +1335,63 @@ export default function ShelfPage() {
     </ul>
         </div>
 
-        <div className="sources-list-panel shelf-folders">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <h3 className="panel-title-sm" style={{ margin: 0 }}>Folders</h3>
-            <button type="button" className="text-button" onClick={() => void doCreateFolder(null)}>+ New folder</button>
-          </div>
-          <ul className="src-list" style={{ marginBottom: 8 }}>
-            <li>
-              <button type="button"
-                className={`src-item ${selectedFolder === null ? 'active' : ''}`}
-                onClick={() => setSelectedFolder(null)}>
-                <span className="src-item-name">All Notes</span>
-              </button>
-            </li>
-            {folderEdit?.mode === 'create' && (
-              <li className="shelf-folder-new">
-                <input className="input" autoFocus
-                  placeholder="Folder name…"
-                  value={folderEdit.name}
-                  onChange={e => setFolderEdit(fe =>
-                    fe ? { ...fe, name: e.target.value } : fe)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') { e.preventDefault(); void commitFolderEdit() }
-                    if (e.key === 'Escape') setFolderEdit(null)
-                  }}
-                  onBlur={() => void commitFolderEdit()}
-                  aria-label="New folder name" />
-              </li>
-            )}
-            {rootFolders.map(f => (
-              <FolderNode key={f.folder_id} folder={f}
-                childrenOf={childrenOf} depth={0} selectedId={selectedFolder}
-                expanded={expandedFolders} busy={!!busy}
-                onToggle={toggleFolder} onSelect={setSelectedFolder}
-                onNewSub={f2 => doCreateFolder(f2.folder_id)}
-                onRename={doRenameFolder} onDelete={doDeleteFolder}
-                editing={folderEdit?.mode === 'rename' &&
-                  folderEdit.folderId === f.folder_id}
-                editValue={folderEdit?.name}
-                onEditValue={v => setFolderEdit(fe =>
-                  fe ? { ...fe, name: v } : fe)}
-                onEditCommit={() => void commitFolderEdit()}
-                onEditCancel={() => setFolderEdit(null)} />
-            ))}
-          </ul>
+      </div>
+
+      <div className="sources-list-panel shelf-create-note-panel">
+        <div className="shelf-notes-pane-header">
+          <h2 className="panel-title-sm">New note</h2>
         </div>
+        <form className="src-register shelf-create-note-form"
+          onSubmit={e => { e.preventDefault(); void doCreate() }}>
+          <button className="btn primary" type="submit"
+            disabled={busy === 'create'} style={{ marginBottom: 8 }}>
+            {busy === 'create' ? 'Saving…' : 'Save draft'}</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input className="input" placeholder="Optional title — defaults to first line"
+              ref={titleRef}
+              value={newTitle} onChange={e => setNewTitle(e.target.value)}
+              aria-label="Note title" maxLength={500} style={{ flex: 1 }} />
+            <input className="input" placeholder="icon" maxLength={8}
+              value={newIcon} onChange={e => setNewIcon(e.target.value)}
+              aria-label="Note icon" title="Note icon (emoji)"
+              style={{ width: 56 }} />
+          </div>
+          <select className="input" value={newTemplate}
+            onChange={e => {
+              setNewTemplate(e.target.value)
+              const t = NOTE_TEMPLATES.find(x => x.name === e.target.value)
+              if (t) {
+                setNewBodyHtml(t.body)
+                setNewBodyText(bodyTextLines(t.body))
+                setNewTags(t.tags)
+              }
+            }}
+            aria-label="Template" style={{ marginTop: 8 }}>
+            <option value="">Template: blank</option>
+            {NOTE_TEMPLATES.slice(1).map(t =>
+              <option key={t.name} value={t.name}>{t.name}</option>)}
+          </select>
+          <RichTextEditor
+            defaultPreview
+            content={newBodyHtml}
+            onChange={(html, text) => { setNewBodyHtml(html); setNewBodyText(text) }}
+            onWikiLink={t => void openNoteByTitle(t)}
+            placeholder="Write your note here..."
+          />
+          <input className="input" placeholder="Tags (comma separated)"
+            value={newTags} onChange={e => setNewTags(e.target.value)}
+            aria-label="Note tags" style={{ marginTop: 8 }} />
+          {flatFolders.length > 0 &&
+            <select className="input" value={newFolderId}
+              onChange={e => setNewFolderId(e.target.value)}
+              aria-label="Folder" style={{ marginTop: 8 }}>
+              <option value="">No folder</option>
+              {flatFolders.map(f =>
+                <option key={f.folder_id} value={f.folder_id}>
+                  {'— '.repeat(folderDepth(f, folders))}{f.name}
+                </option>)}
+            </select>}
+        </form>
       </div>
 
       <div className={`sources-detail-panel${editorExpanded ? ' shelf-detail-expanded' : ''}`}>
@@ -1575,12 +1598,12 @@ export default function ShelfPage() {
                   {graph && (graph.nodes.length === 0
                     ? <p className="muted">No notes yet — the graph appears once
                         notes exist. Use [[note-title]] to link notes.</p>
-                    : <CytoscapeGraph
+                    : <Suspense fallback={<p className="muted">Loading graph renderer…</p>}><CytoscapeGraph
                         nodes={graph.nodes.map(n => ({
                           id: n.id, label: n.title, group: n.status }))}
                         edges={graph.edges.map(e => ({
                           source: e.from, target: e.to, label: e.type }))}
-                        onNodeClick={id => void openNoteId(id)} />)}
+                        onNodeClick={id => void openNoteId(id)} /></Suspense>)}
                   <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
                     Click a node to open the note. Edges are [[wiki-links]].
                   </p>

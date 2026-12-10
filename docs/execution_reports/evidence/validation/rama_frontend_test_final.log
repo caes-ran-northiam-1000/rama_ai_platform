@@ -1,0 +1,76 @@
+
+> atlas-thinking-workspace@9.0.0 test
+> vitest run --reporter=dot --maxWorkers=1 --minWorkers=1
+
+
+ RUN  v2.1.9 /Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend
+
+ ✓ src/lib/chat/canvas.test.ts (45 tests) 25ms
+ ✓ src/lib/api/chatKit.test.ts (8 tests) 16ms
+ ✓ src/components/compute/ComputePage.test.tsx (10 tests) 308ms
+(node:9738) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/components/shelf/ShelfPage.test.tsx (9 tests) 321ms
+ ✓ src/components/composer/Composer.test.tsx (18 tests) 84ms
+ ✓ src/lib/export/__tests__/core.test.ts (24 tests) 67ms
+ ✓ src/components/engineering/EngineeringPage.test.tsx (7 tests) 168ms
+ ✓ src/components/composer/utils.test.ts (37 tests) 5ms
+ ✓ src/lib/store/AppStore.storage.test.tsx (5 tests) 110ms
+(node:9784) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/components/missions/MissionsPage.test.tsx (5 tests) 285ms
+ ✓ src/components/research/ResearchPage.test.tsx (4 tests) 172ms
+ ✓ src/lib/export/__tests__/pandoc.test.ts (12 tests) 1647ms
+   ✓ handlePandocExport > converts a bundle through pandoc and returns the file 1051ms
+   ✓ handlePandocExport > reports a pandoc failure with its message 579ms
+ ✓ src/lib/export/__tests__/htmlMarkdown.test.ts (9 tests) 51ms
+ ✓ src/lib/export/__tests__/pipeline.test.ts (10 tests) 57ms
+ ✓ src/lib/export/__tests__/exportJob.test.ts (9 tests) 100ms
+ ✓ src/lib/chat/goldenSpecs.test.ts (30 tests) 10ms
+ ✓ src/lib/chat/activity.test.ts (6 tests) 3ms
+ ✓ src/components/eval/EvalPage.test.tsx (4 tests) 204ms
+ ✓ src/lib/export/__tests__/docx.test.ts (7 tests) 143ms
+ ✓ src/lib/export/__tests__/slides.test.ts (7 tests) 79ms
+ ✓ src/components/missions/HandoffReview.test.tsx (8 tests) 51ms
+ ✓ src/components/chat/ActivityPanel.test.tsx (3 tests) 66ms
+ ✓ src/components/composer/useComposerContext.test.ts (7 tests) 10ms
+ ✓ src/lib/chat/golden.test.ts (8 tests) 3ms
+ ✓ src/components/chat/FeedbackPanel.test.tsx (1 test) 71ms
+ ✓ src/lib/export/__tests__/exportArtifact.test.ts (5 tests) 15ms
+ ✓ src/components/chat/FeedbackAnswersEditor.test.tsx (2 tests) 62ms
+ ✓ src/lib/api/sse.test.ts (10 tests) 2ms
+ ✓ src/lib/chat/thinkFilter.test.ts (5 tests) 2ms
+ ✓ src/lib/chat/streamDraft.test.ts (2 tests) 2ms
+ ✓ src/components/chat/renderers/rendererSmoke.test.tsx (17 tests) 46ms
+ ✓ src/lib/export/__tests__/richEditor.test.ts (6 tests) 2ms
+ ✓ src/components/sources/SourceDocumentWorkspace.test.tsx (1 test) 40ms
+ ✓ src/components/eval/evalUtils.test.ts (3 tests) 2ms
+ ✓ src/lib/export/__tests__/fromSelection.test.ts (5 tests) 26ms
+stderr | src/components/chat/ArtifactWidget.test.tsx > ArtifactWidget > options menu offers download/copy actions and closes on Escape
+Warning: An update to ArtifactWidget inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactWidget (/Users/northiamran/Desktop/rama_ai_platform/rama-platform/frontend/src/components/chat/ArtifactWidget.tsx:42:3)
+
+ ✓ src/components/chat/ArtifactWidget.test.tsx (4 tests) 40ms
+ ✓ src/components/sources/SourceDocumentAction.test.tsx (2 tests) 41ms
+ ✓ src/artifacts/rescue.test.ts (5 tests) 2ms
+ ✓ src/lib/knowledge/markdownPreview.test.ts (2 tests) 80ms
+ ✓ src/components/chat/StepsTrail.test.tsx (1 test) 30ms
+ ✓ src/lib/navigation/routes.test.ts (3 tests) 1ms
+ ✓ src/lib/lazyRetry.test.ts (2 tests) 1ms
+ ✓ src/components/shelf/RichTextEditor.test.tsx (1 test) 41ms
+ ✓ src/lib/export/__tests__/pdf.test.ts (6 tests) 130ms
+
+ Test Files  44 passed (44)
+      Tests  375 passed (375)
+   Start at  11:38:43
+   Duration  31.71s (transform 1.52s, setup 3.17s, collect 4.40s, tests 4.62s, environment 12.39s, prepare 1.44s)
+

@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 
 # ------------------------------------------------------------------ enums ---
@@ -143,7 +144,7 @@ class PluginManifest:
     # -- validation ---------------------------------------------------------
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "PluginManifest":
+    def from_dict(cls, raw: dict[str, Any]) -> PluginManifest:
         """Validate ``raw`` and return a :class:`PluginManifest`.
 
         Raises :class:`ManifestError` with *all* issues collected.

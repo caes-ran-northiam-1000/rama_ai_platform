@@ -59,6 +59,7 @@ from ... import dbutil
 from .. import events as v5_events
 from . import repo_intel
 from . import worktrees
+from datetime import UTC
 
 log = logging.getLogger("rama.v5.eng.patches")
 
@@ -1178,9 +1179,9 @@ class PatchStore:
         if not updated_at:
             return float("inf")
         try:
-            from datetime import datetime, timezone
+            from datetime import datetime
             ts = datetime.strptime(updated_at, "%Y-%m-%dT%H:%M:%SZ") \
-                .replace(tzinfo=timezone.utc).timestamp()
+                .replace(tzinfo=UTC).timestamp()
             return max(0.0, now - ts)
         except (ValueError, TypeError):
             return float("inf")

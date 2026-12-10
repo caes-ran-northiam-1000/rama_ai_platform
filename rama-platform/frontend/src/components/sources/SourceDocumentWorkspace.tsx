@@ -66,6 +66,7 @@ export default function SourceDocumentWorkspace({
         onEdit={canEdit && !loading && !saving ? onEdit : undefined}
         onCancel={editing ? onCancel : undefined}
         editing={editing}
+        editorLabel="Edit source text"
         saving={saving}
         placeholder="Edit this library document…"
       />

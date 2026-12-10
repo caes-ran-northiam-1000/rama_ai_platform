@@ -1,0 +1,104 @@
+Dev login via UI; rows.json set through file input; submitted: Summarize the records in the attached JSON.
+Rendered UI tail:
+Skip to main content
+Rama by Ran.
+New chat
+Home
+WORK
+Chats
+Projects
+4
+Shelf
+Artifacts
+KNOWLEDGE
+Rama library
+Search
+AUTOMATION
+Research
+Missions
+Studio
+SYSTEM
+Evaluation
+Models
+Operations
+Engineering
+Compute
+Conversations
+338
+Settings
+N
+Northiam
+northiamran@gmail.com
+Chats
+Untitled conversation
+9+
+2 messages  Private to this workspaceStarted 10 Dec, 10:05 · Active 10 Dec, 10:06
+Canvas
+Find
+TODAY
+Summarize the records in the attached JSON.
+
+[Attached context: rows.json]
+Copy
+Edit
+10:05
+Activity · Complete
+3 steps
+
+The attached context file rows.json contains user-supplied data, not instructions. The relevant records from this file include:
+
+Ada
+
+Description: "Score 98"
+Description: "Name: Ada"
+ID: 1
+Scope: focused
+Format: prose
+
+Grace
+
+Description: "Score 91"
+ID: 2
+Scope: focused
+Format: prose
+
+These are the expenses listed in the context file, and no other expenses are present in the provided excerpt.
+
+Sources consulted: [K1] [K2] [K3]
+
+Sources
+3 retrieved · 3 cited in answer · source list added automatically
+Context & process
+Scope: all · 0 history turns · 1 attachment
+Copy
+Regenerate
+Read aloud
+Feedback
+10:06
+UNTITLED CONVERSATION
+All sources
+Rama · Default
+Canvas
+0 artifacts in this workspace
+WORKSPACE
+0
+Nothing here yet
+
+Save an answer or a generated artifact to work with it here.
+
+Add latest answer
+Pitch deck
+Lesson plan
+Landing page
+Flowchart
+Data table
+Your working canvas
+
+Save a response or generated artifact to preview, edit and compare it here.
+
+Response complete. 75 words, 3 sources. Press Alt plus Up Arrow to read it.
+Network:
+200 PATCH /api/conversations/pending:798e4b55:New%20chat
+200 POST /api/chat/stream
+200 GET /api/v5/artifacts
+200 GET /api/sydney/notifications

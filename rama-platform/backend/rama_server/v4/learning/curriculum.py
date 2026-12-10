@@ -25,7 +25,8 @@ pre-resolved ``documents``/``web_sources`` directly.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from ._common import (LearningService, WRITER_ROLES, actor_id, dumps, loads,
                       new_id, utcnow)

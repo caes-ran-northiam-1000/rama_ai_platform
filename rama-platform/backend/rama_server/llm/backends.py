@@ -24,7 +24,8 @@ from urllib.parse import urlparse
 import httpx
 
 from .base import (BackendError, ModelBackend, iterate_in_thread,
-                   render_chat_template)
+                   render_chat_template, message_text, openai_content,
+                   anthropic_content, gemini_content)
 
 
 # ---------------------------------------------------------------------------
@@ -79,8 +80,8 @@ class EchoBackend(ModelBackend):
                 "note": "Development backend. Configure Ollama, an OpenAI-compatible server, or a GGUF model for real answers."}
 
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
-        system = "\n".join(m.content for m in messages if m.role == "system")
-        question = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        system = "\n".join(message_text(m) for m in messages if m.role == "system")
+        question = next((message_text(m) for m in reversed(messages) if m.role == "user"), "")
         ids = re.findall(r"\[(K\d+|F\d+|D\d+)\]", system)
         if ids:
             text = (f"Based on the supplied records, here is what they say about: {question.strip()[:200]}\n\n"
@@ -155,7 +156,7 @@ class OllamaBackend(ModelBackend):
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
         payload = {
             "model": self.model, "stream": True, "keep_alive": self.keep_alive,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [{"role": m.role, "content": openai_content(m)} for m in messages],
             "options": {"temperature": params.temperature, "top_p": params.top_p, "top_k": params.top_k,
                         "repeat_penalty": params.repetition_penalty, "num_predict": params.max_new_tokens,
                         "num_ctx": params.context_length, **({"seed": params.seed} if params.seed is not None else {}),
@@ -231,7 +232,7 @@ class OpenAICompatBackend(ModelBackend):
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
         payload: dict[str, Any] = {
             "model": self.model, "stream": True,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [{"role": m.role, "content": openai_content(m)} for m in messages],
             "temperature": params.temperature, "top_p": params.top_p, "max_tokens": params.max_new_tokens,
         }
         if params.stop:
@@ -310,8 +311,8 @@ class NativeProviderBackend(ModelBackend):
                     "error": f"{self.name.title()} request failed: {exc}"}
 
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
-        system = "\n\n".join(m.content for m in messages if m.role == "system")
-        conversation = [{"role": m.role, "content": m.content}
+        system = "\n\n".join(message_text(m) for m in messages if m.role == "system")
+        conversation = [{"role": m.role, "content": (anthropic_content(m) if self.name == "anthropic" else m.content)}
                         for m in messages if m.role in {"user", "assistant"}]
         try:
             if self.name == "anthropic":
@@ -333,8 +334,9 @@ class NativeProviderBackend(ModelBackend):
             else:
                 gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
                                else f"{self.base_url}/v1beta")
-                contents = [{"role": "model" if m["role"] == "assistant" else "user",
-                             "parts": [{"text": m["content"]}]} for m in conversation]
+                contents = [{"role": "model" if m.role == "assistant" else "user",
+                             "parts": gemini_content(m)} for m in messages
+                            if m.role in {"user", "assistant"}]
                 if system:
                     payload = {"systemInstruction": {"parts": [{"text": system}]},
                                "contents": contents,
@@ -424,7 +426,7 @@ class LlamaCppBackend(ModelBackend):
         def factory():
             with self._lock:
                 for part in self.llm.create_chat_completion(
-                    messages=[{"role": m.role, "content": m.content} for m in messages], stream=True,
+                    messages=[{"role": m.role, "content": openai_content(m)} for m in messages], stream=True,
                     temperature=params.temperature, top_p=params.top_p, top_k=params.top_k,
                     repeat_penalty=params.repetition_penalty, max_tokens=params.max_new_tokens,
                     stop=params.stop or None, seed=params.seed if params.seed is not None else -1,
@@ -706,7 +708,7 @@ class DaemonBackend(ModelBackend):
         def factory():
             cfg = {"max_new_tokens": params.max_new_tokens,
                    "temperature": params.temperature, "top_p": params.top_p,
-                   "messages": [{"role": m.role, "content": m.content} for m in messages]}
+                   "messages": [{"role": m.role, "content": message_text(m)} for m in messages]}
             s = None
             try:
                 s = self._call({"cmd": "generate_stream", "id": rid,

@@ -9,7 +9,7 @@ API key without ``knowledge:read``), list + detail payloads.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -19,12 +19,9 @@ from conftest import register
 from rama_server.app import create_app
 from rama_server.settings import load_settings
 from rama_server.v5.agents.catalog import (
-    CatalogService,
-    DuplicateAgentError,
     UnknownAgentError,
 )
 from rama_server.v5.agents.default_profiles import (
-    DEFAULT_PROFILES,
     iter_default_profiles,
 )
 from rama_server.v5.agents.profiles import AgentProfile
@@ -34,10 +31,8 @@ from rama_server.v5.agents.registry import (
     RegistryState,
 )
 from rama_server.v5.agents.supervisor import (
-    AgentHealth,
     AgentSupervisor,
     SQLiteAgentStore,
-    TaskRunState,
 )
 
 
@@ -182,7 +177,7 @@ def test_state_busy_with_load():
 
 
 def test_state_degraded_and_unhealthy():
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     clock = {"t": now}
     reg = AgentRegistry(
         profile_sources=[iter_default_profiles],

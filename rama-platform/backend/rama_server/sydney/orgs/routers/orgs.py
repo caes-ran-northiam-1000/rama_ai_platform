@@ -9,7 +9,6 @@ workspace router/service.
 from __future__ import annotations
 
 from ....data_paths import store_path
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field

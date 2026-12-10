@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import { Extension } from '@tiptap/core'
+import { Markdown } from 'tiptap-markdown'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -11,8 +12,11 @@ import PromptDialog from '../common/PromptDialog'
 
 interface RichTextEditorProps {
   content: string
-  onChange: (html: string, text: string) => void
+  onChange: (content: string, text: string) => void
+  /** Content format used by the caller. Shelf notes default to HTML. */
+  contentFormat?: 'html' | 'markdown'
   placeholder?: string
+  autoFocus?: boolean
   readOnly?: boolean
   /** Called when the user clicks a rendered [[wiki-link]]. */
   onWikiLink?: (title: string) => void
@@ -28,6 +32,7 @@ interface RichTextEditorProps {
   onEdit?: () => void
   onCancel?: () => void
   editing?: boolean
+  editorLabel?: string
 }
 
 const WIKI_RE = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g
@@ -58,7 +63,7 @@ const WikiLinkDecorations = Extension.create({
   },
 })
 
-export default function RichTextEditor({ content, onChange, placeholder = 'Start writing...', readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, onEdit, onCancel, editing = false }: RichTextEditorProps) {
+export default function RichTextEditor({ content, onChange, contentFormat = 'html', placeholder = 'Start writing...', autoFocus = false, readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, onEdit, onCancel, editing = false, editorLabel }: RichTextEditorProps) {
   const [preview, setPreview] = useState(defaultPreview)
   const editor = useEditor({
     extensions: [
@@ -75,27 +80,45 @@ export default function RichTextEditor({ content, onChange, placeholder = 'Start
         placeholder,
       }),
       WikiLinkDecorations,
+      ...(contentFormat === 'markdown' ? [
+        Markdown.configure({
+          html: false,
+          tightLists: true,
+          linkify: true,
+          breaks: false,
+          transformPastedText: true,
+          transformCopiedText: true,
+        }),
+      ] : []),
     ],
     content,
+    autofocus: autoFocus,
     editable: !readOnly && !preview,
     editorProps: {
       attributes: {
         class: 'shelf-editor-content',
+        ...(editorLabel ? { 'aria-label': editorLabel } : {}),
       },
     },
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML(), editor.getText())
+      const value = contentFormat === 'markdown'
+        ? (editor.storage as unknown as { markdown: { getMarkdown: () => string } }).markdown.getMarkdown()
+        : editor.getHTML()
+      onChange(value, editor.getText())
     },
   })
 
   useEffect(() => {
-    if (editor && content !== editor.getHTML() && document.activeElement?.closest('.shelf-editor-content') == null) {
+    const currentContent = editor && contentFormat === 'markdown'
+      ? (editor.storage as unknown as { markdown: { getMarkdown: () => string } }).markdown.getMarkdown()
+      : editor?.getHTML()
+    if (editor && content !== currentContent && document.activeElement?.closest('.shelf-editor-content') == null) {
       // emitUpdate:false — programmatic content sync must not look like a
       // user edit (would mark the note dirty / trigger auto-save).
       editor.commands.setContent(content, { emitUpdate: false })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content])
+  }, [content, contentFormat])
 
   useEffect(() => {
     // emitUpdate=false — toggling editable must not look like a content edit
@@ -405,7 +428,7 @@ export default function RichTextEditor({ content, onChange, placeholder = 'Start
         <div className="shelf-editor-preview shelf-editor-content"
           dangerouslySetInnerHTML={{ __html: content || '<p class="muted">Nothing to preview.</p>' }} />
       ) : (
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} aria-label={editorLabel} />
       )}
       {promptDlg && (
         <PromptDialog

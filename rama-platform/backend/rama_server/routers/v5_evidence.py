@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from ..data_paths import store_path
 import json
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request

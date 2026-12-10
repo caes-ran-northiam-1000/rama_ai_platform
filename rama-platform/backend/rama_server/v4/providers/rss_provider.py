@@ -22,8 +22,9 @@ import email.utils
 import logging
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
-from typing import Any, Iterable
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Iterable
 from urllib.parse import urlparse
 
 from .base import (ProviderError, SearchHit, SearchRequest, fetch_url_bytes,
@@ -72,7 +73,7 @@ def _parse_date(raw: str | None) -> datetime | None:
         parsed = email.utils.parsedate_to_datetime(raw)
         if parsed is not None:
             if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
+                parsed = parsed.replace(tzinfo=UTC)
             return parsed
     except (TypeError, ValueError):
         pass

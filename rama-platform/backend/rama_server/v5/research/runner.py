@@ -26,10 +26,10 @@ the runner only requires the ``execute(request, on_step)`` contract.
 """
 from __future__ import annotations
 
-import asyncio
 import inspect
 import logging
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any
+from collections.abc import Awaitable, Callable, Mapping
 
 from ...v4.missions._common import Principal
 from ...v4.research.pipeline import ResearchRequest

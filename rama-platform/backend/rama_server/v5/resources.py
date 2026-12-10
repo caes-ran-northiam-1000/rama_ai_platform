@@ -11,7 +11,8 @@ from __future__ import annotations
 from ..data_paths import store_path
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from .contracts import (ResourceEnvelope, ResourceRef, ResourceScope,
                         ResourceState, ResourceType, parse_urn)
@@ -132,7 +133,6 @@ def _shelf_note_adapter(request: Any, note_id: str, principal: Any) -> dict | No
     """
     svc = getattr(request.app.state, "v5_shelf_note_service", None)
     if svc is None:
-        from pathlib import Path
         from .shelf_notes import ShelfNoteService
         svc = ShelfNoteService(
             store_path(request.app.state.settings.data_root, "v5", "v5_shelf_notes.sqlite3"))

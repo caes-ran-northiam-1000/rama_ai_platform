@@ -28,7 +28,8 @@ import sqlite3
 import threading
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from .coordinator import (
     DispatchPlan,
@@ -39,6 +40,7 @@ from .coordinator import (
 )
 from .graph import GraphPlan, TaskNode, validate_graph
 from ..agents.scheduler import ScheduleRequest, UnknownTaskError
+from datetime import UTC
 
 log = logging.getLogger(__name__)
 
@@ -1228,6 +1230,13 @@ class MissionExecutionService:
     # ------------------------------------------------------------ snapshot
 
     def _snapshot(self, row: sqlite3.Row) -> dict[str, Any]:
+        try:
+            context_data = json.loads(row["context_json"])
+            if not isinstance(context_data, dict):
+                context_data = {}
+        except (TypeError, ValueError):
+            context_data = {}
+        limits = context_data.get("limits") or {}
         tasks = []
         counts: dict[str, int] = {}
         for t in self._task_rows(row["mission_id"]):
@@ -1237,6 +1246,10 @@ class MissionExecutionService:
                           if isinstance(node.payload, dict) else None)
             tasks.append({
                 "task_id": t["task_id"],
+                "objective": node.payload.get("objective")
+                    if isinstance(node.payload, dict) else None,
+                "capability_ref": node.payload.get("capability_ref")
+                    if isinstance(node.payload, dict) else None,
                 "last_error": (t["last_error"]
                                if "last_error" in t.keys() else None),
                 "kind": t["kind"],
@@ -1315,10 +1328,7 @@ class MissionExecutionService:
         # NOT the actor TEXT column which holds str(context.actor) —
         # reading it raw would return a repr string like
         # "{'user_id': '...'}" and break ownership checks.
-        try:
-            actor = json.loads(row["context_json"]).get("actor")
-        except Exception:  # noqa: BLE001
-            actor = row["actor"]
+        actor = context_data.get("actor", row["actor"])
         keys = set(row.keys())
 
         def _col(name: str) -> Any:
@@ -1342,6 +1352,11 @@ class MissionExecutionService:
             "objective": _col("objective"),
             "project_id": _col("project_id"),
             "scope_type": _col("scope_type") or "personal",
+            "limits": {
+                "max_concurrency": int(limits.get("max_concurrency", 0)),
+                "max_attempts_per_task":
+                    int(limits.get("max_attempts_per_task", 0)),
+            },
             "owner_user_id": owner,
             "created_by": _col("created_by"),
             "updated_by": _col("updated_by"),
@@ -1366,6 +1381,49 @@ class MissionExecutionService:
             if row is None:
                 raise KeyError(f"mission not found: {mission_id}")
             return self._snapshot(row)
+
+    def task_detail(self, mission_id: str, task_id: str) -> dict[str, Any] | None:
+        """Scoped task/job projection for a mission-authorized caller.
+
+        Never returns the durable job payload (which may contain private
+        execution context); only the task result and lifecycle metadata are
+        projected from the persisted job associated with this mission task.
+        """
+        with self._lock:
+            self._ensure_open()
+            task = self._conn.execute(
+                "SELECT task_id, job_id, state, last_error, updated_at "
+                "FROM v5_mission_tasks WHERE mission_id=? AND task_id=?",
+                (mission_id, str(task_id))).fetchone()
+            if task is None:
+                return None
+            result: dict[str, Any] = {
+                "task_id": task["task_id"],
+                "job_id": task["job_id"],
+                "state": task["state"],
+                "error": task["last_error"],
+                "updated_at": task["updated_at"],
+            }
+            if task["job_id"]:
+                getter = getattr(self._runtime, "get", None)
+                try:
+                    job = getter(task["job_id"]) if callable(getter) else \
+                        self._runtime.status(task["job_id"])
+                except (KeyError, LookupError):
+                    job = None
+                if job:
+                    result.update({
+                        "job_status": job.get("status") or job.get("state"),
+                        "attempts": job.get("attempts"),
+                        "max_attempts": job.get("max_attempts"),
+                        "created_at": job.get("created_at"),
+                        "job_updated_at": job.get("updated_at"),
+                        "stage": job.get("stage"),
+                        "progress": job.get("progress"),
+                        "output": job.get("result"),
+                        "error": job.get("error") or result["error"],
+                    })
+            return result
 
     def active_mission_ids(self) -> list[str]:
         """Mission ids in non-terminal states — the driver's work list."""
@@ -1570,7 +1628,7 @@ class MissionProgressDriver:
     ``cancel_requested``.
     """
 
-    def __init__(self, service: "MissionExecutionService",
+    def __init__(self, service: MissionExecutionService,
                  interval: float = 3.0) -> None:
         if interval is None or float(interval) <= 0:
             raise ValueError("interval must be a positive number of seconds")
@@ -1654,7 +1712,7 @@ class _HandoffStoreProxy:
         return store.list_for_task(task_id)
 
 
-def shared_mission_service(app_state: Any) -> "MissionExecutionService":
+def shared_mission_service(app_state: Any) -> MissionExecutionService:
     """Lazily build + cache the production mission service.
 
     Uses the LIVE ``app.state.sydney.jobs.store`` (SydneyJobRuntime's
@@ -1776,8 +1834,8 @@ def shared_mission_service(app_state: Any) -> "MissionExecutionService":
 
 
 def _utcnow() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
+    from datetime import datetime
+    return datetime.now(UTC).isoformat()
 
 
 __all__ = ["MissionExecutionService", "SCHEMA_VERSION", "MISSION_STATES"]

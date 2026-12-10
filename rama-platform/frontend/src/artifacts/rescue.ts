@@ -29,6 +29,21 @@ function toEnvelope(kind: string, spec: Record<string, unknown>): string | null 
   const data = Array.isArray(spec.data) ? spec.data as Record<string, unknown>[] : null
   const k = kind.toLowerCase()
 
+  // Models often emit native Plotly figure JSON (traces with x/y arrays)
+  // instead of the tabular chart shape used by the lightweight rescue path.
+  if ((k === 'chart' || k === 'plot' || k === 'graph' || k === 'plotly')
+      && data?.length && data.some(trace => Array.isArray(trace.x) && Array.isArray(trace.y))) {
+    const cleanKeys = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(cleanKeys)
+      if (value && typeof value === 'object') return Object.fromEntries(
+        Object.entries(value).map(([key, child]) => [key.trim(), cleanKeys(child)]),
+      )
+      return value
+    }
+    const figure = { ...spec, data: cleanKeys(data), layout: cleanKeys(spec.layout ?? {}) }
+    return env('plotly', figure)
+  }
+
   if ((k === 'chart' || k === 'plot' || k === 'graph') && data?.length) {
     const keys = Object.keys(data[0]).filter(key => data.every(r => typeof r[key] === 'number' || typeof r[key] === 'string'))
     const xk = keys.find(key => /year|x|time|date|name|label/i.test(key)) ?? keys[0]
@@ -54,7 +69,9 @@ function toEnvelope(kind: string, spec: Record<string, unknown>): string | null 
     const cols = Array.isArray(spec.columns) ? spec.columns as string[] : null
     const rows = Array.isArray(spec.rows) ? spec.rows : null
     if (cols?.length && rows?.length) {
-      return env('table', { rows: [cols, ...rows.slice(0, 1000)] })
+      const normalized = rows.map(row => Array.isArray(row) ? row :
+        row && typeof row === 'object' ? cols.map(col => (row as Record<string, unknown>)[col] ?? null) : [row])
+      return env('table', { rows: [cols, ...normalized.slice(0, 1000)] })
     }
     // objects array → infer columns
     if (data?.length) {
@@ -83,8 +100,19 @@ function toEnvelope(kind: string, spec: Record<string, unknown>): string | null 
   }
   // passthrough kinds — spec shapes already match the renderer contracts
   if ((k === 'cytoscape' || k === 'graph')
-      && Array.isArray(spec.nodes)) {
-    return env(k === 'graph' ? 'graph' : 'cytoscape', spec)
+      && (Array.isArray(spec.nodes) || Array.isArray((spec.elements as Record<string, unknown> | undefined)?.nodes))) {
+    const elements = spec.elements as { nodes?: Record<string, unknown>[]; edges?: Record<string, unknown>[] } | undefined
+    const unwrap = (items: Record<string, unknown>[] = []) => items.map(item => {
+      const d = (item.data && typeof item.data === 'object' ? item.data : item) as Record<string, unknown>
+      return d
+    })
+    const nodes = (Array.isArray(spec.nodes) ? spec.nodes : unwrap(elements?.nodes)) as Record<string, unknown>[]
+    const edges = (Array.isArray(spec.edges) ? spec.edges : unwrap(elements?.edges)) as Record<string, unknown>[]
+    const graph = {
+      nodes: nodes.map(n => ({ id: String(n.id ?? ''), label: String(n.label ?? n.id ?? ''), ...(n.group ? { group: String(n.group) } : {}) })).filter(n => n.id),
+      edges: edges.map(e => ({ source: String(e.source ?? ''), target: String(e.target ?? ''), ...(e.label ? { label: String(e.label) } : {}) })).filter(e => e.source && e.target),
+    }
+    if (graph.nodes.length) return env(k === 'graph' ? 'graph' : 'cytoscape', graph)
   }
   if (k === 'map' && (Array.isArray(spec.center) || spec.marker)) {
     return env('map', spec)
@@ -142,11 +170,33 @@ export function rescueArtifacts(source: string): string {
 /** Also rescue bare ```json fences whose object looks like chart data
  *  ({title, data:[{...}]}). Rewrites them as ```artifact vega fences. */
 export function rescueJsonCharts(source: string): string {
-  if (!source.includes('```json')) return source
-  const re = /```json\s*\n([\s\S]*?)```/g
+  // Some smaller models put a valid artifact wrapper inside a failed JSON
+  // fence (for example, ```failed json {"fence":{"type":"plotly",...}}).
+  // Recover only the nested, already-typed artifact shape; leave unrelated
+  // invalid JSON untouched so the existing error remains visible.
+  if (!/```(?:[a-z_-]+\s+)?json\b/i.test(source)) return source
+  const re = /```(?:[a-z_-]+\s+)?json\s*\n([\s\S]*?)```/gi
   return source.replace(re, (whole, body: string) => {
     let spec: Record<string, unknown>
     try { spec = JSON.parse(body) } catch { return whole }
+    const wrapped = spec.fence
+    if (wrapped && typeof wrapped === 'object' && !Array.isArray(wrapped)) {
+      const artifact = wrapped as Record<string, unknown>
+      const nested = artifact.spec
+      if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+        const kind = typeof artifact.type === 'string' ? artifact.type : ''
+        const payload = {
+          ...(nested as Record<string, unknown>),
+          title: artifact.title ?? (nested as Record<string, unknown>).title,
+          summary: artifact.summary ?? (nested as Record<string, unknown>).summary,
+        }
+        const recovered = toEnvelope(kind, payload)
+        if (recovered) return recovered
+      }
+    }
+    if (Array.isArray(spec.data) && (spec.data as Record<string, unknown>[]).some(
+      trace => Array.isArray(trace.x) && Array.isArray(trace.y),
+    )) return toEnvelope('plotly', spec) ?? whole
     const data = spec.data
     if (!Array.isArray(data) || !data.length || typeof data[0] !== 'object') return whole
     const row = data[0] as Record<string, unknown>

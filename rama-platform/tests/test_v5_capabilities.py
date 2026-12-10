@@ -19,8 +19,7 @@ from rama_server.app import create_app
 from rama_server.settings import load_settings
 from rama_server.v5.capabilities import (CapabilityKind, CapabilityStatus,
                                          build_capability_registry)
-from rama_server.v5.capabilities.registry import (ProviderRegistration,
-                                                 _locality_of)
+from rama_server.v5.capabilities.registry import (_locality_of)
 from rama_server.v5.compute.ops import OPS
 from rama_server.knowledge.connectors import CATALOG
 
@@ -166,7 +165,7 @@ def test_provider_registration_recorded():
 
 def test_duplicate_spec_rejected():
     from rama_server.v5.capabilities import CapabilityRegistry, CapabilitySpec, \
-        CapabilityKind, CapabilityStatus
+        CapabilityStatus
     from rama_server.v5.contracts import DataClass
     reg = CapabilityRegistry()
     spec = CapabilitySpec(
@@ -186,8 +185,7 @@ def test_duplicate_spec_rejected():
 
 
 def test_remote_spec_cannot_ceiling_restricted():
-    from rama_server.v5.capabilities import CapabilitySpec, CapabilityKind, \
-        CapabilityStatus
+    from rama_server.v5.capabilities import CapabilitySpec, CapabilityStatus
     from rama_server.v5.contracts import DataClass
     with pytest.raises(ValueError):
         CapabilitySpec(

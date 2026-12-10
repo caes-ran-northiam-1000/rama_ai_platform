@@ -10,7 +10,8 @@ dispatchers can schedule breadth-first without re-deriving ordering.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 SCHEMA_VERSION = "v5.graph/1"
 

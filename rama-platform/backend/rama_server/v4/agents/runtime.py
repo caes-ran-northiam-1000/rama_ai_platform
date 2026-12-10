@@ -39,7 +39,8 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
+from collections.abc import Callable, Iterator
 
 from ... import dbutil
 from ._contracts import Actor, DomainEvent, utcnow
@@ -207,7 +208,7 @@ class RunContext:
     policy on every call.
     """
 
-    def __init__(self, *, runner: "AgentRunner", run: "AgentRun",
+    def __init__(self, *, runner: AgentRunner, run: AgentRun,
                  manifest: AgentManifest, inputs: dict[str, Any],
                  approval_tokens: tuple[ApprovalToken, ...],
                  tool_ctx: ToolContext):

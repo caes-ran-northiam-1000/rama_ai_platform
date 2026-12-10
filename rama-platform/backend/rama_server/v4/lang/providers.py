@@ -16,7 +16,8 @@ The table is data-driven; unknown providers fall back to the generic
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 from .detect import LanguageDetection
 
@@ -28,8 +29,8 @@ class LocaleInfo:
     code: str            # ISO-639-1 primary subtag
     bcp47: str           # full BCP-47 tag, e.g. "pt-BR"
     primary: str         # primary language subtag, e.g. "pt"
-    country: Optional[str]   # ISO-3166 alpha-2, None when ambiguous
-    region: Optional[str]    # human region name fallback (rarely used)
+    country: str | None   # ISO-3166 alpha-2, None when ambiguous
+    region: str | None    # human region name fallback (rarely used)
 
 
 # ISO-639-1 -> locale defaults. ``country=None`` means "don't constrain
@@ -96,7 +97,7 @@ _PROVIDER_ALIASES: dict[str, str] = {
 }
 
 
-def locale_for(code: Optional[str]) -> Optional[LocaleInfo]:
+def locale_for(code: str | None) -> LocaleInfo | None:
     """Look up :class:`LocaleInfo` for an ISO-639-1 (or ``zh-TW``) code."""
     if not code:
         return None
@@ -158,10 +159,10 @@ _BUILDERS = {
 
 
 def provider_params(
-    language: Optional[str],
+    language: str | None,
     provider: str,
     *,
-    region: Optional[str] = None,
+    region: str | None = None,
 ) -> dict[str, str]:
     """Return provider-specific locale params for ``language``.
 
@@ -185,10 +186,10 @@ def provider_params(
 
 
 def all_provider_params(
-    language: Optional[str],
-    providers: Optional[Mapping[str, Any] | list[str]] = None,
+    language: str | None,
+    providers: Mapping[str, Any] | list[str] | None = None,
     *,
-    region: Optional[str] = None,
+    region: str | None = None,
 ) -> dict[str, dict[str, str]]:
     """Params for every known provider (or the given subset)."""
     names = list(providers) if providers else list(_BUILDERS)
@@ -197,9 +198,9 @@ def all_provider_params(
 
 
 def search_request_locale(
-    language: Optional[str],
-    region: Optional[str] = None,
-) -> dict[str, Optional[str]]:
+    language: str | None,
+    region: str | None = None,
+) -> dict[str, str | None]:
     """The generic ``language``/``region`` fields for SearchRequest/QueryPlan.
 
     ``language`` is normalized to the primary subtag unless the caller passed

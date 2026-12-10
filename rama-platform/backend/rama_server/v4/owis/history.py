@@ -38,8 +38,9 @@ import re
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Mapping
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 
 # ---------------------------------------------------------------------------
 # Sensitive-pattern detection
@@ -104,7 +105,7 @@ CREATE INDEX IF NOT EXISTS idx_v4_saved_searches_updated
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _new_id(prefix: str) -> str:

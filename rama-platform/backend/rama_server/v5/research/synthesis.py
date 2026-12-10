@@ -19,7 +19,8 @@ import hashlib
 import re
 import time
 import uuid
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 __all__ = [
     "build_synthesis_output",

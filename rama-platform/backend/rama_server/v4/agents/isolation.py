@@ -35,7 +35,8 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from ._contracts import utcnow
 
@@ -82,7 +83,7 @@ class CapabilityProfile:
     @classmethod
     def from_scopes(cls, scopes: Iterable[str], *,
                     file_roots: Iterable[str | Path] | None = None,
-                    allow_subprocess: bool = False) -> "CapabilityProfile":
+                    allow_subprocess: bool = False) -> CapabilityProfile:
         prefixes = {_scope_prefix(s) for s in scopes if str(s).strip()}
         roots = tuple(str(Path(r).resolve()) for r in (file_roots or ()))
         return cls(
@@ -136,7 +137,7 @@ class IsolationContext:
                    file_roots: Iterable[str | Path] | None = None,
                    base_env: Mapping[str, str] | None = None,
                    env_allow: Iterable[str] | None = None,
-                   allow_subprocess: bool = False) -> "IsolationContext":
+                   allow_subprocess: bool = False) -> IsolationContext:
         scope_set = frozenset(str(s) for s in scopes if str(s).strip())
         roots = list(file_roots or ())
         if file_root is not None:
@@ -157,7 +158,7 @@ class IsolationContext:
                      file_roots: Iterable[str | Path] | None = None,
                      base_env: Mapping[str, str] | None = None,
                      env_allow: Iterable[str] | None = None,
-                     allow_subprocess: bool = False) -> "IsolationContext":
+                     allow_subprocess: bool = False) -> IsolationContext:
         """Build a context from an ``AgentManifest`` (duck-typed)."""
         scopes = getattr(manifest, "effective_scopes", None)
         if scopes is None:

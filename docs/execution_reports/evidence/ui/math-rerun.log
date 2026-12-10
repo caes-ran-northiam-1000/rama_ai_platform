@@ -1,0 +1,1 @@
+Authenticated Rama UI run at 2026-12-10 11:26 Asia/Kathmandu. Prompt: Create a math plot artifact of y = x^2 for x from -2 to 2, type=mathplot, fn=x^2, xrange=[-2,2], yrange=[0,4]. Chat streamed a response, but renderer reported "failed json"; returned JSON used type plotly inside a malformed nested fence object instead of mathplot. This is a format/compliance failure.

@@ -32,7 +32,8 @@ Contract:
 from __future__ import annotations
 
 import math
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from .model import SCHEMA_VERSION, prompt_lines
 from .service import ContextService

@@ -14,9 +14,10 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from ... import dbutil
 
@@ -33,7 +34,7 @@ DEFAULT_STORE_FILES = {
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def utcnow_iso() -> str:
@@ -58,7 +59,7 @@ def iso_to_epoch(value: Any) -> float | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.timestamp()
 
 
@@ -67,15 +68,15 @@ def epoch_to_iso(value: Any) -> str | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).isoformat()
+        dt = value if value.tzinfo else value.replace(tzinfo=UTC)
+        return dt.astimezone(UTC).isoformat()
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(float(value), tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(float(value), tz=UTC).isoformat()
     text = str(value).strip()
     if not text:
         return None
     try:
-        return datetime.fromtimestamp(float(text), tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(float(text), tz=UTC).isoformat()
     except ValueError:
         pass
     try:
@@ -83,8 +84,8 @@ def epoch_to_iso(value: Any) -> str | None:
     except ValueError:
         return text
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat()
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat()
 
 
 def normalize_since(value: Any) -> str | None:
@@ -92,10 +93,10 @@ def normalize_since(value: Any) -> str | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).isoformat()
+        dt = value if value.tzinfo else value.replace(tzinfo=UTC)
+        return dt.astimezone(UTC).isoformat()
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(float(value), tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(float(value), tz=UTC).isoformat()
     text = str(value).strip()
     if not text:
         return None
@@ -106,7 +107,7 @@ def normalize_since(value: Any) -> str | None:
             float(text)
         except ValueError:
             return text
-        return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(epoch, tz=UTC).isoformat()
     return text
 
 
@@ -181,7 +182,7 @@ class _GovDB:
                 finally:
                     self._connection = None
 
-    def __enter__(self) -> "_GovDB":
+    def __enter__(self) -> _GovDB:
         return self
 
     def __exit__(self, *exc: Any) -> None:

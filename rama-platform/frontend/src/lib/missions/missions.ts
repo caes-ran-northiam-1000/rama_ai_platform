@@ -13,6 +13,8 @@ export const NONTERMINAL_MISSION_STATES: ReadonlySet<string> =
 
 export interface MissionTask {
   task_id: string
+  objective?: string
+  capability_ref?: string
   kind: string
   state: string
   job_id: string | null
@@ -36,6 +38,14 @@ export interface MissionTask {
     } | null
   } | null
   dependencies: string[]
+  created_at?: number | string | null
+  updated_at?: number | string | null
+  attempts?: number | null
+  max_attempts?: number | null
+  job_status?: string
+  output?: unknown
+  progress?: number | null
+  stage?: string | null
 }
 
 export interface MissionSummary {
@@ -65,12 +75,29 @@ export interface MissionDetail extends MissionSummary {
     completion_criteria?: string[]
     final_result?: { answer?: string; reason?: string } | null
   } | null
+  limits?: { max_concurrency?: number; max_attempts_per_task?: number }
 }
 
 export interface MissionListResponse {
   items: MissionSummary[]
   next_cursor: string | null
   has_more?: boolean
+}
+
+export interface MissionTaskDetail {
+  task_id: string
+  job_id?: string | null
+  state: string
+  job_status?: string
+  attempts?: number | null
+  max_attempts?: number | null
+  created_at?: number | string | null
+  job_updated_at?: number | string | null
+  updated_at?: string | null
+  stage?: string | null
+  progress?: number | null
+  output?: unknown
+  error?: string | null
 }
 
 export interface CapabilityItem {
@@ -87,6 +114,7 @@ export interface MissionCreateInput {
   objective: string
   scope: { type: 'personal' } | { type: 'project'; project_id: string }
   capability_ref?: string
+  limits?: { max_concurrency: number; max_attempts_per_task: number }
   tasks: Array<{
     id: string
     objective: string
@@ -120,6 +148,8 @@ function normHandoff(raw: unknown): MissionTask['handoff'] {
 function normTask(t: Record<string, unknown>): MissionTask {
   return {
     task_id: str(t.task_id ?? t.id),
+    objective: str(t.objective) || undefined,
+    capability_ref: str(t.capability_ref) || undefined,
     kind: str(t.kind) || 'task',
     state: str(t.state) || 'pending',
     job_id: strOrNull(t.job_id),
@@ -164,6 +194,7 @@ export function normMissionDetail(raw: Record<string, unknown>): MissionDetail {
     counts: raw.counts as Record<string, number> | undefined,
     tasks,
     orchestration: (raw.orchestration as MissionDetail['orchestration']) ?? null,
+    limits: raw.limits as MissionDetail['limits'],
   }
 }
 
@@ -204,10 +235,15 @@ export const missions = {
       scope: input.scope,
       capability_ref: input.capability_ref,
       tasks: input.tasks,
+      limits: input.limits,
     })).then(r => unwrap(r, normMissionDetail)),
 
   get: (id: string): Promise<ApiResult<MissionDetail>> =>
     callApi(() => api.missions.get(id)).then(r => unwrap(r, normMissionDetail)),
+
+  getTask: (id: string, taskId: string): Promise<ApiResult<MissionTaskDetail>> =>
+    callApi(() => api.missions.getTask(id, taskId)).then(r =>
+      unwrap(r, body => body.task as MissionTaskDetail)),
 
   advance: (id: string): Promise<ApiResult<MissionDetail>> =>
     callApi(() => api.missions.advance(id)).then(r => unwrap(r, normMissionDetail)),

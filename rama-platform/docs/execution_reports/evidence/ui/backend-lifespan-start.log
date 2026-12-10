@@ -1,0 +1,9 @@
+INFO:     Started server process [3077]
+INFO:     Waiting for application startup.
+2026-12-10 11:20:39,464 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 503 Service Unavailable"
+2026-12-10 11:20:40,483 INFO httpx: HTTP Request: GET http://127.0.0.1:8080/health "HTTP/1.1 200 OK"
+2026-12-10 11:20:40,502 INFO rama.models: model backend echo ready
+INFO:     Application startup complete.
+ERROR:    [Errno 48] error while attempting to bind on address ('127.0.0.1', 8798): address already in use
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.

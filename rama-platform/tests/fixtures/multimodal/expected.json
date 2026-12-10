@@ -1,0 +1,18 @@
+{
+  "known-image.png": {
+    "source": "Generated locally; synthetic image",
+    "expected_content": "A red square centered on a green background.",
+    "question": "What is the dominant color of the square? Answer with one color.",
+    "expected_answer": "red"
+  },
+  "real-photo-apple.jpg": {
+    "source": "Wikimedia Commons, Apple on table.jpg by Kim Siever, public domain",
+    "expected_content": "A red apple on a table.",
+    "question": "What fruit is shown?",
+    "expected_answer": "apple"
+  },
+  "ocr-text.png": {
+    "source": "Generated locally; synthetic OCR fixture",
+    "expected_content": "RAMA OCR TEST 2042"
+  }
+}
