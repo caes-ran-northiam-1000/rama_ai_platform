@@ -140,6 +140,13 @@ The active app starts and is healthy; authenticated text chat/retrieval, full Py
 
 Final current counts: focused backend 5 passed; frontend 266 passed; TypeScript pass; Python full suite and production build not rerun. Lint targets not achieved (frontend previously 319 warnings; backend previously 1,452 Ruff findings). Vision measured response: 0.763 s total; 10 output tokens; response correctly identified red as dominant color. **Audit exit conditions not met.**
 
+## Audio accuracy continuation — 2026-12-11 (Asia/Kathmandu)
+
+- Replayed the locally generated, ground-truth `speech-grounded.wav` through `v5.media.transcribe_audio` using installed `whisper-cli`, `ffmpeg`, and `ggml-base.en.bin`.
+- The returned transcript exactly matched `expected.json`: “Hello Rama. 1, 2, 3. The sky is blue.” The result reported `location: local` and `persisted: false`.
+- Added `tests/test_v5_media_acceptance.py`, an integration check that skips explicitly when the local binary or model is absent. Focused run: **1 passed**; Ruff passed for the media service and acceptance test.
+- This verifies one synthetic TTS sample and the local processing path. Accuracy on diverse human recordings, accents, noise, and other languages remains unverified.
+
 ## Later continuation — 2026-12-10 (Asia/Kathmandu)
 
 ### Product intent and routing decision

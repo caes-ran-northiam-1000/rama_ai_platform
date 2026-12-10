@@ -132,10 +132,11 @@ def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
             tsv = subprocess.run(
                 [st["tesseract"], tmp_path, "stdout", "tsv"],
                 capture_output=True, timeout=TESSERACT_TIMEOUT)
-            confs = [float(l.split("\t")[10]) for l in
+            confs = [float(line.split("\t")[10]) for line in
                      tsv.stdout.decode("utf-8", "replace").splitlines()[1:]
-                     if len(l.split("\t")) > 10 and l.split("\t")[10].strip().isdigit()
-                     and float(l.split("\t")[10]) >= 0]
+                     if len(line.split("\t")) > 10
+                     and line.split("\t")[10].strip().isdigit()
+                     and float(line.split("\t")[10]) >= 0]
             if confs:
                 conf = round(sum(confs) / len(confs), 1)
         except Exception:
