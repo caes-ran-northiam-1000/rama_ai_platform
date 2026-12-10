@@ -1,0 +1,6 @@
+# Core Sydney package has no mandatory third-party dependencies.
+# Optional production dependencies:
+# redis>=5.0          # distributed job queue backend
+# psycopg[binary]>=3.1 # PostgreSQL job queue backend
+# sentence-transformers>=3.0 # local cross-encoder reranking
+# opentelemetry-api>=1.25  # distributed tracing export

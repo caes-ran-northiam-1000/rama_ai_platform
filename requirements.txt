@@ -1,0 +1,18 @@
+# Rama monorepo — Python dependencies.
+#
+# Canonical web platform (FastAPI backend + rama_server package):
+#   pip install -e "rama-platform[gguf,transformers,epub,xlsx,dev]"
+# Frontend deps are npm-based: cd rama-platform/frontend && npm install
+-e rama-platform[gguf,transformers,epub,xlsx,dev]
+
+# V5 capability engines (lazy-loaded by rama_server/v5/capability_engines.py)
+diffusers>=0.30          # image.generate — models/sd-turbo
+pillow>=10               # image decode/encode across engines
+python-pptx>=1.0         # artifact.pptx
+fpdf2>=2.7               # PDF artifact export (also in platform deps)
+beautifulsoup4>=4.12     # HTML article extraction (also in platform deps)
+
+# Local ASR/OCR tooling is system-level, not pip:
+#   whisper.cpp binary + models/ggml-base.en.bin (speech-to-text)
+#   tesseract + ffmpeg (v5/media.py OCR/transcode)
+# See AGENTS.md "V5 capability ecosystem".

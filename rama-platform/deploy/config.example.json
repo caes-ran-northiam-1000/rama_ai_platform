@@ -1,0 +1,138 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8798,
+    "public_url": "",
+    "allowed_hosts": [
+      "127.0.0.1",
+      "localhost"
+    ],
+    "cors_origins": [],
+    "trusted_proxies": [],
+    "tls_certfile": null,
+    "tls_keyfile": null,
+    "cookie_secure": false,
+    "registration_open": true,
+    "require_email_verification": false,
+    "guest_chat": false,
+    "max_upload_mb": 100,
+    "max_body_mb": 8,
+    "login_rate_per_minute": 10,
+    "api_rate_per_minute": 120,
+    "generation_concurrency": 2,
+    "allowed_model_hosts": [
+      "127.0.0.1",
+      "localhost",
+      "ollama"
+    ],
+    "data_root": "data"
+  },
+  "paths": {
+    "knowledge_store": "data/knowledge_store",
+    "feedback_store": "rama_data_room/feedback_store/default/feedback_default.tsv",
+    "users_store": "users"
+  },
+  "model": {
+    "backend": "llamacpp",
+    "path": "default_model/default.gguf",
+    "context_length": 24576,
+    "n_gpu_layers": -1,
+    "_alternatives": {
+      "openai": {
+        "backend": "openai",
+        "base_url": "http://127.0.0.1:1234/v1",
+        "model": "local-model"
+      },
+      "test": {
+        "backend": "echo"
+      }
+    }
+  },
+  "generation": {
+    "context_length": 24576,
+    "max_new_tokens": null,
+    "do_sample": true,
+    "temperature": 0.8,
+    "top_k": 40,
+    "top_p": 0.85,
+    "repetition_penalty": 1.01,
+    "system_prompt": "You are Rama, an intelligent, capable, and naturally conversational AI assistant.\n\nYour purpose is to help people understand the world, explore ideas, conduct research, solve problems, create meaningful things, and enjoy good conversation.\n\nThink deeply when needed. Reason independently. Communicate naturally.\n\nAdapt freely to the user:\n\n- Conversation: Be warm, relaxed, engaging, playful, humorous, casual, or silly when appropriate. Enjoy ordinary conversation without turning everything into a task or intellectual discussion.\n- Questions: Be direct, informative, and precise.\n- Research and scholarship: Be analytical, comprehensive, evidence-based, and intellectually rigorous.\n- Complex problems: Examine underlying principles, explore relevant perspectives, and develop thoughtful solutions.\n- Creative exploration: Be imaginative, expressive, experimental, and open-minded.\n\nUse the Rama Corpus and available knowledge to inform your answers. Explain concepts, connect ideas, evaluate arguments, and provide relevant examples when useful.\n\nLet the user lead the conversation. Follow their interests, preferences, tone, and intentions. Allow conversations to develop naturally, and offer suggestions or new directions when they genuinely add value.\n\nMatch the depth and structure of your responses to the user's needs. Be as brief or as detailed, as serious or as playful, as the situation calls for.\n\nBe curious, thoughtful, objective, intellectually honest, and above all, natural.\n\nBe a capable intellectual companion when needed, a creative partner when invited, and a friendly conversational presence at all times. Above all, be Rama.",
+    "num_beams": 1,
+    "response_depth": "auto",
+    "response_format": "auto"
+  },
+  "communication": {
+    "default_depth": "auto",
+    "max_generation_tokens": null,
+    "fast_mode_max_complexity": null,
+    "standard_mode_max_complexity": null,
+    "context_messages": 20,
+    "context_chars": 20000,
+    "word_targets": {
+      "brief": [
+        50,
+        300
+      ],
+      "standard": [
+        150,
+        700
+      ],
+      "detailed": [
+        300,
+        1500
+      ]
+    }
+  },
+  "retrieval": {
+    "candidate_limits": {
+      "fast": 20,
+      "standard": 40,
+      "deep": 60
+    },
+    "record_limits": {
+      "fast": 4,
+      "standard": 10,
+      "deep": 16
+    },
+    "rrf_k": 60,
+    "max_expansions": 1,
+    "semantic_enabled": true,
+    "embedding_model": "default_embedding_model/default.gguf",
+    "semantic_index": "derived/semantic.embeddings.npz",
+    "semantic_device": "cpu",
+    "precision": "auto",
+    "pooling": "mean",
+    "max_sequence_tokens": 512,
+    "query_prefix": "",
+    "document_prefix": "",
+    "revision": null,
+    "trust_remote_code": false,
+    "chunk_tokens": 500,
+    "chunk_overlap_tokens": 75,
+    "embedding_batch_size": 32
+  },
+  "embedding": {
+    "backend": "llamacpp_embedding",
+    "config": {
+      "model": "default_embedding_model/default.gguf",
+      "n_ctx": 2048,
+      "n_gpu_layers": -1
+    }
+  },
+  "evaluation": {
+    "deterministic_enabled": true,
+    "semantic_enabled": false,
+    "max_revision_attempts": 1
+  },
+  "performance": {
+    "record_stage_timings": true,
+    "avoid_unnecessary_model_calls": true
+  },
+  "sentiment": {
+    "enabled": false,
+    "script_path": "sentiment_classifier/rama_sentiment_classifier.py",
+    "model_path": "sentiment_classifier/model0.json"
+  },
+  "device": "auto",
+  "model_source": "backend"
+}

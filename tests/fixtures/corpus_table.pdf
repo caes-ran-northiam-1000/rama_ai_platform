@@ -1,0 +1,65 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 60 >>
+stream
+BT /F1 11 Tf 50 750 Td (Model Params Quant VRAM Speed) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 60 >>
+stream
+BT /F1 11 Tf 50 750 Td (Llama-3 8B Q4_K_M 5.2GB 42tok) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 60 >>
+stream
+BT /F1 11 Tf 50 750 Td (Qwen2.5 7B Q5_K_M 5.8GB 38tok) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 58 >>
+stream
+BT /F1 11 Tf 50 750 Td (Mistral 7B Q6_K 6.1GB 35tok) Tj ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000000440 00000 n 
+0000000566 00000 n 
+0000000676 00000 n 
+0000000802 00000 n 
+0000000912 00000 n 
+0000001040 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1149
+%%EOF

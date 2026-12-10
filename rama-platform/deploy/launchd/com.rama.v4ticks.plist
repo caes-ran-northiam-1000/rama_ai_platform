@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.rama.v4ticks</string>
+<key>ProgramArguments</key><array>
+<string>@RAMA_PYTHON@</string>
+<string>@RAMA_ROOT@/scripts/v4_tick_enqueue.py</string>
+<string>ticks</string>
+</array>
+<key>WorkingDirectory</key><string>@RAMA_ROOT@</string>
+<key>StartInterval</key><integer>300</integer>
+<key>StandardOutPath</key><string>/tmp/rama_v4ticks.log</string>
+<key>StandardErrorPath</key><string>/tmp/rama_v4ticks.log</string>
+</dict></plist>

@@ -1,0 +1,5 @@
+.surface-error{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:55vh;padding:32px;text-align:center}
+.surface-error-icon{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
+.surface-error-title{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em}
+.surface-error p{margin:0;max-width:46ch}
+.surface-error-actions{display:flex;gap:8px;margin-top:10px}

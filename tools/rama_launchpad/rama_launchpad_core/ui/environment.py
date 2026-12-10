@@ -1,0 +1,76 @@
+"""Environment and path configuration for Rama Launchpad."""
+from __future__ import annotations
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from rama_launchpad_core.config import discover_project_root
+from rama_launchpad_core.ui.constants import BACKEND_URL
+from rama_launchpad_core.ui.utils import _find_executable
+
+
+# ── paths ─────────────────────────────────────────────────────────────────────
+ROOT = discover_project_root(__file__)
+for _p in (
+    ROOT,
+    ROOT / "rama-engine",
+    ROOT / "one_wireframe",
+    ROOT / "rama-intelligence" / "rms",
+):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+os.environ["PYTHONPATH"] = os.pathsep.join(
+    p for p in (str(ROOT / "rama-engine"), os.environ.get("PYTHONPATH", "")) if p)
+
+VENV_PY = ROOT / ".venv" / "bin" / "python"
+PY = str(VENV_PY if VENV_PY.exists() else Path(sys.executable))
+
+# The daemon and backend share the platform environment. Falling back to the
+# GUI/system Python can start a daemon without llama_cpp, leaving a live but
+# unusable socket that the backend cannot recover from.
+ENGINE_PY = str(ROOT / "rama-platform" / ".venv" / "bin" / "python")
+try:
+    _runtime_python = subprocess.run(
+        [ENGINE_PY, "-c", "import llama_cpp"],
+        capture_output=True, text=True, timeout=8, check=False)
+    ENGINE_PY_READY = _runtime_python.returncode == 0
+except (OSError, subprocess.TimeoutExpired):
+    ENGINE_PY_READY = False
+ENGINE_PY_PROBLEM = (None if ENGINE_PY_READY else
+                     "rama-platform/.venv is missing llama_cpp; run "
+                     "rama-platform/.venv/bin/pip install -e 'rama-platform[gguf]'")
+PLATFORM_SERVER = ROOT / "rama-platform" / ".venv" / "bin" / "rama-server"
+
+GUI_PY_CANDIDATES = [Path("/opt/anaconda3/bin/python3"), Path(sys.executable), Path(PY)]
+GUI_PY = str(next((p for p in GUI_PY_CANDIDATES if p.exists()), Path(PY)))
+
+NPM = _find_executable("npm")
+NODE = _find_executable("node")
+
+
+def _frontend_env() -> dict[str, str]:
+    """Build environment variables for the frontend development server."""
+    path_entries = [
+        str(Path(executable).parent)
+        for executable in (NPM, NODE)
+        if os.sep in executable
+    ]
+    path_entries.extend(os.environ.get("PATH", "").split(os.pathsep))
+    return {
+        "VITE_API_PROXY_TARGET": BACKEND_URL,
+        "PATH": os.pathsep.join(dict.fromkeys(path for path in path_entries if path)),
+    }
+
+
+def _runtime_env(root: Path = ROOT) -> dict[str, str]:
+    """Build environment variables for the runtime backend."""
+    root = root.expanduser().resolve()
+    config = Path(os.environ.get("RAMA_CONFIG") or root / "config" / "config.json").expanduser()
+    if not config.is_absolute():
+        config = root / config
+    return {
+        "RAMA_CONFIG": str(config.resolve()),
+        "RAMA_PROJECT_ROOT": str(root),
+        "RAMA_GENERATION_CONCURRENCY": os.environ.get("RAMA_GENERATION_CONCURRENCY", "2"),
+    }

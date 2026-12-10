@@ -1,0 +1,28 @@
+{
+  "id": "sydney.example.citation_checker",
+  "name": "Citation Checker",
+  "version": "1.0.0",
+  "description": "Checks that answer citations refer to supplied source IDs.",
+  "author": "Rama",
+  "permissions": [
+    "chat:read",
+    "document:read"
+  ],
+  "entrypoint": "sydney_plugins.citation_checker:Plugin",
+  "tools": [
+    {
+      "name": "citation.check",
+      "description": "Validate citations in a draft answer",
+      "permissions": [
+        "chat:read",
+        "document:read"
+      ],
+      "destructive": false,
+      "requires_approval": false
+    }
+  ],
+  "network": {
+    "allowed_hosts": [],
+    "requires_consent": false
+  }
+}

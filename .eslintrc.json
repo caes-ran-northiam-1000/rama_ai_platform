@@ -1,0 +1,13 @@
+{
+  "env": { "browser": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
+  "rules": {
+    "no-undef": "error",
+    "no-redeclare": "error",
+    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+    "no-dupe-keys": "error"
+  },
+  "globals": {
+    "RamaResponseRenderer": "readonly"
+  }
+}

@@ -1,0 +1,31 @@
+.sydney-sources-panel,
+.sydney-conflict-notice,
+.sydney-retrieval-debug {
+  margin-top: 0.75rem;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.sydney-sources-panel summary,
+.sydney-retrieval-debug summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sydney-source-score {
+  opacity: 0.75;
+  font-size: 0.85em;
+}
+
+.sydney-conflict-notice strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.sydney-conflict-notice ul,
+.sydney-retrieval-debug ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}

@@ -1,0 +1,9 @@
+include README.md CHANGELOG.md MIGRATION.md LICENSE
+include docs/API.md
+recursive-include src/rashell *.py *.pyi *.qss py.typed
+recursive-include tests *.py
+recursive-include scripts *.py
+global-exclude *.py[cod] .DS_Store
+prune src/rashell.egg-info
+prune build
+prune dist

@@ -1,0 +1,55 @@
+:root {
+  --sydney-bg: #f7f5f1;
+  --sydney-surface: #ffffff;
+  --sydney-text: #1f2937;
+  --sydney-muted: #6b7280;
+  --sydney-accent: #2563eb;
+  --sydney-success: #15803d;
+  --sydney-warning: #b45309;
+  --sydney-danger: #b91c1c;
+  --sydney-border: color-mix(in srgb, currentColor 15%, transparent);
+  --sydney-radius-sm: 6px;
+  --sydney-radius-md: 10px;
+  --sydney-radius-lg: 16px;
+  --sydney-space-1: 4px;
+  --sydney-space-2: 8px;
+  --sydney-space-3: 12px;
+  --sydney-space-4: 16px;
+  --sydney-space-6: 24px;
+  --sydney-font-size-sm: 0.875rem;
+  --sydney-font-size-md: 1rem;
+  --sydney-focus-ring: 0 0 0 3px color-mix(in srgb, var(--sydney-accent) 35%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sydney-bg: #101216;
+    --sydney-surface: #171a21;
+    --sydney-text: #e5e7eb;
+    --sydney-muted: #9ca3af;
+    --sydney-accent: #60a5fa;
+    --sydney-success: #4ade80;
+    --sydney-warning: #fbbf24;
+    --sydney-danger: #f87171;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.sydney-panel {
+  background: var(--sydney-surface);
+  color: var(--sydney-text);
+  border: 1px solid var(--sydney-border);
+  border-radius: var(--sydney-radius-lg);
+  padding: var(--sydney-space-4);
+}
+
+.sydney-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sydney-focus-ring);
+}

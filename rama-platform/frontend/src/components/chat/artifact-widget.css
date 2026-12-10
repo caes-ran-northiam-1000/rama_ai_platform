@@ -1,0 +1,72 @@
+/* ArtifactWidget — consistent chrome for generated artifacts */
+.aw {
+  margin: 0.75rem 0;
+  border: 1px solid var(--border, #e2e2e2);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  overflow: hidden;
+  max-width: 100%;
+}
+.aw-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--border, #eee);
+  background: var(--surface-2, #fafafa);
+  font-size: 0.82rem;
+}
+.aw-icon { font-size: 0.95rem; line-height: 1; }
+.aw-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-badges { display: flex; gap: 0.3rem; flex-shrink: 0; }
+.aw-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--accent-soft, #eef);
+  color: var(--accent, #446);
+}
+.aw-size { background: transparent; color: var(--muted, #888); font-weight: 500; }
+.aw-menu { position: relative; flex-shrink: 0; }
+.aw-menu-btn {
+  border: none; background: transparent; cursor: pointer;
+  font-size: 1rem; line-height: 1; padding: 0.15rem 0.4rem;
+  border-radius: 6px; color: var(--muted, #888);
+}
+.aw-menu-btn:hover, .aw-menu-btn[aria-expanded="true"] {
+  background: var(--hover, #eee); color: var(--text, #222);
+}
+.aw-menu-pop {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  min-width: 9rem;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.12);
+  padding: 0.25rem;
+}
+.aw-menu-pop button {
+  display: block; width: 100%; text-align: left;
+  border: none; background: transparent; cursor: pointer;
+  padding: 0.4rem 0.6rem; font-size: 0.82rem; border-radius: 6px;
+  color: var(--text, #222);
+}
+.aw-menu-pop button:hover { background: var(--hover, #f0f0f0); }
+.aw-body { padding: 0.6rem; }
+.aw-body > :first-child { margin-top: 0; }
+
+/* type accents */
+.aw-pdf .aw-icon { /* keep emoji, no extra styling needed */ }
+
+@media (prefers-reduced-motion: reduce) {
+  .aw, .aw-menu-pop { transition: none !important; animation: none !important; }
+}

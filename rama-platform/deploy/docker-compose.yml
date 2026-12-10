@@ -1,0 +1,47 @@
+# Production stack: Rama behind Caddy (automatic HTTPS), optional Ollama.
+#   cp deploy/.env.example deploy/.env   # set RAMA_DOMAIN etc.
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml --profile ollama up -d   # also run a local Ollama
+name: rama
+services:
+  rama:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RAMA_HOST: 0.0.0.0
+      RAMA_PUBLIC_URL: https://${RAMA_DOMAIN:?set RAMA_DOMAIN in deploy/.env}
+      RAMA_ALLOWED_HOSTS: ${RAMA_DOMAIN}
+      # only Caddy (on the internal network) may set X-Forwarded-For
+      RAMA_TRUSTED_PROXIES: 172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
+      RAMA_COOKIE_SECURE: "true"
+    volumes:
+      - rama-data:/srv/rama            # users/, data/, config.json, rama_data_room/
+    expose: ["8767"]
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [rama]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      RAMA_DOMAIN: ${RAMA_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    restart: unless-stopped
+    volumes: [ollama:/root/.ollama]
+    expose: ["11434"]
+    networks: [internal]
+    # GPU: uncomment on hosts with the NVIDIA container toolkit
+    # deploy: { resources: { reservations: { devices: [{ capabilities: [gpu] }] } } }
+
+volumes: { rama-data: {}, caddy-data: {}, caddy-config: {}, ollama: {} }
+networks: { internal: {} }

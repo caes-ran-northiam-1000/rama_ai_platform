@@ -1,0 +1,33 @@
+# systemd unit for Linux servers.
+#   sudo useradd --system --home /srv/rama --create-home rama
+#   sudo -u rama python3.14 -m venv /srv/rama/.venv && sudo -u rama /srv/rama/.venv/bin/pip install /path/to/rama-platform
+#   sudo cp deploy/rama.service /etc/systemd/system/ && sudo systemctl enable --now rama
+[Unit]
+Description=Rama research server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rama
+Group=rama
+WorkingDirectory=/srv/rama
+EnvironmentFile=-/srv/rama/.env
+Environment=RAMA_PROJECT_ROOT=/srv/rama
+ExecStart=/srv/rama/.venv/bin/rama-server serve
+Restart=on-failure
+RestartSec=3
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/rama
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

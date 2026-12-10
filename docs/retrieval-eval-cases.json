@@ -1,0 +1,20 @@
+[
+  {
+    "name": "photosynthesis basics",
+    "query": "Explain photosynthesis to a 10-year-old.",
+    "collection_ids": ["3b1087852f554db385860767ef464120"],
+    "relevant": ["0a9b289f-f3e5-5ea4-9fb2-9a532806fc7f"]
+  },
+  {
+    "name": "chlorophyll and photosynthesis",
+    "query": "What role does chlorophyll play in photosynthesis?",
+    "collection_ids": ["3b1087852f554db385860767ef464120"],
+    "relevant": ["0a9b289f-f3e5-5ea4-9fb2-9a532806fc7f"]
+  },
+  {
+    "name": "irrelevant query rejection",
+    "query": "What is the hexadecimal serial number of the spacecraft currently orbiting Jupiter?",
+    "collection_ids": ["3b1087852f554db385860767ef464120"],
+    "expect_empty": true
+  }
+]

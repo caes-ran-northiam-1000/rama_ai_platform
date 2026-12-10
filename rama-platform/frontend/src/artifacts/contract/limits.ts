@@ -1,0 +1,15 @@
+export const LIMITS = {
+  rawChars: 1_000_000,
+  title: 120,
+  summary: 300,
+  label: 80,
+  nodes: 500,
+  edges: 1500,
+  rows: 2000,
+  cells: 20_000,
+  points: 4000,
+  code: 20_000,
+  formula: 200,
+  latex: 2000,
+  url: 2048,
+} as const

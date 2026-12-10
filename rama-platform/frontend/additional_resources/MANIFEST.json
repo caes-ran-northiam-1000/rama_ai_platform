@@ -1,0 +1,24 @@
+{
+  "archive": "additional_resources.zip",
+  "purpose": "Implementation support and coding-agent handoff",
+  "files": [
+    "README.md",
+    "audits/KNOWN_GAPS.md",
+    "contracts/BACKEND_MAPPING.md",
+    "contracts/adapter.ts",
+    "contracts/openapi.yaml",
+    "contracts/streaming.md",
+    "operations/MIGRATION_DELIVERY.md",
+    "operations/SECURITY_ACCESSIBILITY.md",
+    "specs/ROADMAP.md",
+    "specs/UI_BEHAVIOR.md",
+    "specs/design-tokens.json",
+    "templates/.env.example",
+    "templates/AGENT_HANDOFF.md",
+    "templates/IMPLEMENTATION_REPORT.md",
+    "testing/ACCEPTANCE.md",
+    "testing/AUTOMATION_PLAN.md"
+  ],
+  "containsAppSource": false,
+  "runtimeTestsExecuted": false
+}

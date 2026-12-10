@@ -1,0 +1,25 @@
+# Automatic HTTPS (Let's Encrypt) for a public domain.
+# For a LAN-only server without a public DNS name, replace the site address with
+#   https://rama.lan { tls internal ... }   and trust Caddy's local CA on each device,
+# or use the machine's LAN IP with `tls internal`.
+{$RAMA_DOMAIN} {
+	encode zstd gzip
+	# streamed answers (SSE) must not be buffered
+	reverse_proxy rama:8767 {
+		flush_interval -1
+		transport http {
+			read_timeout 10m
+		}
+	}
+	request_body {
+		max_size 60MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output stdout
+		format console
+	}
+}

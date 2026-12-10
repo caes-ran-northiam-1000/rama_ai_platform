@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS launchd agent: runs the Rama runtime daemon at login and
+     restarts it on failure. The daemon owns the loaded model for all
+     clients (web backend :8798, webapp, RCS desktop) over a Unix socket.
+
+     NOTE: restarting the daemon UNLOADS the model — clients must issue
+     {"cmd":"load"} again (the backend does this on demand). See
+     docs/runbooks/daemon_service.md.
+
+     To (re)install:
+       launchctl bootout gui/$(id -u)/com.rama.daemon   # if loaded
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rama.daemon.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.rama.daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@RAMA_PYTHON@</string>
+    <string>-m</string>
+    <string>rama_slm.runtime_daemon</string>
+    <string>--socket</string>
+    <string>@RAMA_ROOT@/runtime/rama-runtime.sock</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@RAMA_ROOT@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONPATH</key><string>@RAMA_ROOT@/rama-platform:@RAMA_ROOT@/rama-engine</string>
+    <key>PATH</key><string>@RAMA_ROOT@/rama-platform/.venv/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <!-- Restart on crash/nonzero exit; a clean "shutdown" cmd exits 0 and
+       will NOT respawn. -->
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>StandardOutPath</key><string>@RAMA_ROOT@/runtime/daemon.log</string>
+  <key>StandardErrorPath</key><string>@RAMA_ROOT@/runtime/daemon.log</string>
+</dict>
+</plist>
