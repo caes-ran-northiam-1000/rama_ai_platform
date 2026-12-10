@@ -112,7 +112,7 @@
     "typescript-eslint": "^8.74.0",
     "vis-data": "^8.0.6",
     "vite": "^5.4.11",
-    "vitest": "^2.1.9"
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.21.5": true
