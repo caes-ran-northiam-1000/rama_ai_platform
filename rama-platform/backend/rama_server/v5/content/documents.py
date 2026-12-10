@@ -474,28 +474,43 @@ def _excel_rows(cells: list[Any], width: int) -> list[list[str]]:
 
 def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
     import io
+    from pathlib import Path
     from xml.sax.saxutils import escape
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_LEFT
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import (LongTable, Paragraph,
-                                    SimpleDocTemplate, Spacer, TableStyle,
-                                    Preformatted)
+                                    SimpleDocTemplate, Spacer, TableStyle)
+
+    font_name = "RamaNotoSansDevanagari"
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        font_path = (Path(__file__).resolve().parents[2] /
+                     "assets" / "fonts" /
+                     "NotoSansDevanagari.ttf")
+        pdfmetrics.registerFont(TTFont(font_name, str(font_path), shapable=True))
+        pdfmetrics.registerFontFamily(font_name, normal=font_name,
+                                      bold=font_name, italic=font_name,
+                                      boldItalic=font_name)
 
     buffer = io.BytesIO()
     story = []
     styles = getSampleStyleSheet()
     body = ParagraphStyle("RamaBody", parent=styles["BodyText"],
-                          fontName="Helvetica", fontSize=9, leading=12,
-                          spaceAfter=5, wordWrap="CJK")
+                          fontName=font_name, fontSize=9, leading=12,
+                          spaceAfter=5, wordWrap="CJK", shaping=1)
     heading = ParagraphStyle("RamaHeading", parent=styles["Heading2"],
-                             fontName="Helvetica-Bold", wordWrap="CJK")
+                             fontName=font_name, wordWrap="CJK", shaping=1)
     code_style = ParagraphStyle("RamaCode", parent=body,
-                                fontName="Courier", fontSize=7, leading=9)
+                                fontName=font_name, fontSize=7, leading=9,
+                                shaping=1)
+    title_style = ParagraphStyle("RamaTitle", parent=styles["Title"],
+                                 fontName=font_name, shaping=1)
     story.append(Paragraph(escape(str(doc.get("title") or "Untitled")),
-                           styles["Title"]))
+                           title_style))
     story.append(Spacer(1, 6))
     wide_tables = any(
         str(block.get("type") or "") == "table"
@@ -510,11 +525,12 @@ def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
             cols, rows = _table_parts(b)
             if cols:
                 cell_style = ParagraphStyle(
-                    f"RamaTableCell{len(story)}", fontName="Helvetica",
-                    fontSize=7, leading=8, alignment=TA_LEFT, wordWrap="CJK")
+                    f"RamaTableCell{len(story)}", fontName=font_name,
+                    fontSize=7, leading=8, alignment=TA_LEFT, wordWrap="CJK",
+                    shaping=1)
                 head_style = ParagraphStyle(
                     f"RamaTableHead{len(story)}", parent=cell_style,
-                    fontName="Helvetica-Bold")
+                    fontName=font_name)
                 table_data = [[Paragraph(escape(str(c)), head_style)
                                for c in cols]]
                 for row in rows:
@@ -543,7 +559,9 @@ def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
                 story.extend([long_table, Spacer(1, 6)])
                 continue
         if t in ("code", "mermaid", "chart", "math", "ascii", "diff"):
-            story.append(Preformatted(text or " ", code_style))
+            code_text = escape(text or " ").replace(" ", "&#160;")
+            story.append(Paragraph(code_text.replace("\n", "<br/>"),
+                                   code_style))
             story.append(Spacer(1, 4))
             continue
         if t == "heading":

@@ -21,7 +21,7 @@ dependencies = [
   "pypdf>=5.0",
   "python-docx>=1.1",
   "fpdf2>=2.7",
-  "reportlab>=4.2",
+  "reportlab[shaping]>=4.4",
   "beautifulsoup4>=4.12",
 ]
 
@@ -38,6 +38,9 @@ rama-server = "rama_server.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["backend"]
+
+[tool.setuptools.package-data]
+rama_server = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

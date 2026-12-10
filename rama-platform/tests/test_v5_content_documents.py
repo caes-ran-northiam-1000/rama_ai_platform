@@ -387,3 +387,23 @@ def test_pdf_preserves_extended_latin_unicode():
     extracted = "\n".join(page.extract_text() or ""
                            for page in PdfReader(io.BytesIO(data)).pages)
     assert "Unicode — € café déjà vu." in extracted
+
+
+def test_pdf_embeds_and_shapes_devanagari_content():
+    import io
+    from pypdf import PdfReader
+    data, _ = export_document({"title": "रामा", "blocks": [
+        {"type": "paragraph", "text": "नेपाल परीक्षण"},
+        {"type": "code", "text": "मोडेल: rama"},
+        {"type": "table", "data": {
+            "columns": ["नाम", "घटना"],
+            "rows": [["उत्तर", "१७"]],
+        }},
+    ]}, "pdf")
+    extracted = "\n".join(page.extract_text() or ""
+                           for page in PdfReader(io.BytesIO(data)).pages)
+    assert "रामा" in extracted
+    assert "नेपाल परीक्षण" in extracted
+    assert "मोडेल: rama" in extracted
+    assert "नाम घटना" in extracted
+    assert "उत्तर १७" in extracted
