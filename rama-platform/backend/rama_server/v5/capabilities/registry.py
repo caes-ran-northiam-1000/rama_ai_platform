@@ -252,6 +252,16 @@ _MODEL_IO = {
     CapabilityKind.EMBED: (
         ({"name": "texts", "type": "string[]", "required": True},),
         ({"name": "embeddings", "type": "float[][]"},)),
+    CapabilityKind.RERANK: (
+        ({"name": "query", "type": "string", "required": True},
+         {"name": "documents", "type": "document[]", "required": True}),
+        ({"name": "ranked", "type": "document[]"},)),
+    CapabilityKind.FETCH: (
+        ({"name": "uri", "type": "uri", "required": True},),
+        ({"name": "content", "type": "object"},)),
+    CapabilityKind.TRANSCRIBE: (
+        ({"name": "audio", "type": "audio-bytes", "required": True},),
+        ({"name": "transcript", "type": "string"},)),
 }
 _MODEL_FAILURES = {
     CapabilityKind.CHAT: ("provider_unavailable", "policy_denied",
@@ -266,8 +276,8 @@ _PROVIDER_CAP_KINDS = {
     ProviderCapability.RERANK: CapabilityKind.RERANK,
     ProviderCapability.TRANSCRIBE: CapabilityKind.TRANSCRIBE,
 }
-# Only CHAT/EMBED are actually served by ProviderGateway.invoke/stream.
-_GATEWAY_SERVED = {CapabilityKind.CHAT, CapabilityKind.EMBED}
+# ProviderGateway supports every contract capability through typed adapters.
+_GATEWAY_SERVED = {kind for kind in CapabilityKind}
 
 
 def _model_capabilities(obj: Any) -> set[ProviderCapability]:
@@ -350,7 +360,12 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
             kind = _PROVIDER_CAP_KINDS.get(cap)
             if kind is None:
                 continue
-            served = kind in _GATEWAY_SERVED
+            gateway_supports = getattr(gateway, "supports", None)
+            served = (kind in _GATEWAY_SERVED and
+                      (gateway_supports(name, cap)
+                       if via_gateway and callable(gateway_supports)
+                       else cap in {ProviderCapability.CHAT,
+                                    ProviderCapability.EMBED}))
             inputs, outputs = _MODEL_IO.get(
                 kind, (({"name": "input", "type": "any"},),
                        ({"name": "output", "type": "any"},)))

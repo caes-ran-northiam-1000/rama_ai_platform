@@ -16,7 +16,7 @@ from ..contracts import (DataClass, PolicyEnvelope, ProviderCapability,
 from .errors import (GatewayError, PolicyDenied, ProviderUnavailable,
                      UnsupportedCapability)
 
-SUPPORTED = {ProviderCapability.CHAT, ProviderCapability.EMBED}
+SUPPORTED = set(ProviderCapability)
 _RETRYABLE_GATEWAY_CATEGORIES = {
     "provider_unavailable", "timeout", "rate_limited",
 }
@@ -32,6 +32,10 @@ class GatewayRequest:
     capability: ProviderCapability
     messages: list[dict] | None = None      # chat
     texts: list[str] | None = None          # embed
+    query: str | None = None                # rerank
+    documents: list[Any] | None = None      # rerank
+    uri: str | None = None                  # fetch
+    audio: bytes | None = None              # transcribe
     policy: PolicyEnvelope | None = None
     trace_id: str = field(default_factory=lambda: uuid.uuid4().hex[:16])
     timeout_s: float | None = None
@@ -45,6 +49,7 @@ class GatewayResult:
     trace_id: str
     text: str | None = None
     embeddings: list | None = None
+    output: Any = None                      # rerank / fetch / transcribe
     usage: dict | None = None               # None = backend didn't report
     elapsed_ms: float = 0.0
     fell_back: bool = False
@@ -146,6 +151,20 @@ class ProviderGateway:
         )
         return in_allowlist and locality_allowed
 
+    def supports(self, name: str, capability: ProviderCapability) -> bool:
+        """Whether a registered adapter can execute a capability."""
+        adapter = self.adapters.get(name)
+        if adapter is None:
+            return False
+        declared = getattr(adapter, "capabilities", None)
+        if declared is not None and capability not in declared and \
+                capability.value not in declared:
+            return False
+        if capability is ProviderCapability.CHAT:
+            return callable(getattr(adapter, "complete", None)) or \
+                callable(getattr(adapter, "stream", None))
+        return callable(getattr(adapter, capability.value, None))
+
     async def invoke(self, req: GatewayRequest,
                      cancel: Any = None) -> GatewayResult:
         import asyncio
@@ -153,6 +172,8 @@ class ProviderGateway:
         if req.capability not in SUPPORTED:
             raise UnsupportedCapability(req.capability.value)
         pol = req.policy or self.default_policy
+        if pol is not None and pol.capability is not req.capability:
+            raise PolicyDenied("policy capability does not match request")
         ordered = [p for p in self._ordered_providers(req)
                    if self._permits(p, pol)]
         if not ordered:
@@ -160,6 +181,8 @@ class ProviderGateway:
         last_err: Exception | None = None
         for i, name in enumerate(ordered):
             adapter = self.adapters[name]
+            if not self.supports(name, req.capability):
+                continue
             t0 = time.time()
             try:
                 # Bound buffered calls too: otherwise a stuck completion or
@@ -170,20 +193,29 @@ class ProviderGateway:
                     raise GatewayError("request timeout must be positive",
                                        category="invalid_request")
                 if req.capability is ProviderCapability.CHAT:
-                    text = await asyncio.wait_for(
-                        self._chat(adapter, req, cancel), timeout=timeout)
-                    if cancel is not None and getattr(cancel, "is_set", lambda: False)():
-                        raise GatewayError("cancelled", category="cancelled")
-                    return GatewayResult(req.capability, name, req.trace_id,
-                                         text=text,
-                                         elapsed_ms=(time.time()-t0)*1000,
-                                         fell_back=i > 0)
-                emb = await asyncio.wait_for(self._embed(adapter, req),
-                                             timeout=timeout)
+                    call = self._chat(adapter, req, cancel)
+                elif req.capability is ProviderCapability.EMBED:
+                    call = self._embed(adapter, req)
+                else:
+                    method = getattr(adapter, req.capability.value, None)
+                    if not callable(method):
+                        continue
+                    call = self._invoke_extended(method, req)
+                output = await asyncio.wait_for(call, timeout=timeout)
                 if cancel is not None and getattr(cancel, "is_set", lambda: False)():
                     raise GatewayError("cancelled", category="cancelled")
+                if req.capability is ProviderCapability.CHAT:
+                    return GatewayResult(req.capability, name, req.trace_id,
+                                         text=output,
+                                         elapsed_ms=(time.time()-t0)*1000,
+                                         fell_back=i > 0)
+                if req.capability is ProviderCapability.EMBED:
+                    return GatewayResult(req.capability, name, req.trace_id,
+                                         embeddings=output,
+                                         elapsed_ms=(time.time()-t0)*1000,
+                                         fell_back=i > 0)
                 return GatewayResult(req.capability, name, req.trace_id,
-                                     embeddings=emb,
+                                     output=output,
                                      elapsed_ms=(time.time()-t0)*1000,
                                      fell_back=i > 0)
             except TimeoutError:
@@ -227,6 +259,17 @@ class ProviderGateway:
     async def _embed(self, adapter, req):
         return await adapter.embed(req.texts or [])
 
+    async def _invoke_extended(self, method, req):
+        """Call the stable positional contract for non-chat providers."""
+        if req.capability is ProviderCapability.RERANK:
+            return await method(req.query or "", req.documents or [],
+                                req.params)
+        if req.capability is ProviderCapability.FETCH:
+            return await method(req.uri or "", req.params)
+        if req.capability is ProviderCapability.TRANSCRIBE:
+            return await method(req.audio or b"", req.params)
+        raise UnsupportedCapability(req.capability.value)
+
     async def stream(self, messages, params=None, cancel=None,
                      policy: PolicyEnvelope | None = None,
                      timeout_s: float | None = None):
@@ -235,6 +278,8 @@ class ProviderGateway:
         import asyncio
         cap = ProviderCapability.CHAT
         pol = policy or self.default_policy
+        if pol is not None and pol.capability is not ProviderCapability.CHAT:
+            raise PolicyDenied("stream policy capability must be chat")
         ordered = [p for p in self._ordered_providers(
             GatewayRequest(cap, policy=pol)) if self._permits(p, pol)]
         if not ordered:
@@ -242,7 +287,8 @@ class ProviderGateway:
         last_err = None
         for name in ordered:
             adapter = self.adapters[name]
-            if not hasattr(adapter, "stream"):
+            if not self.supports(name, ProviderCapability.CHAT) or \
+                    not hasattr(adapter, "stream"):
                 continue
             emitted = False
             try:
@@ -310,33 +356,13 @@ class ProviderGateway:
             "all providers failed; last: "
             f"{type(last_err).__name__ if last_err else 'none'}")
 
-    async def embed(self, texts, policy: PolicyEnvelope | None = None):
+    async def embed(self, texts, policy: PolicyEnvelope | None = None,
+                    timeout_s: float | None = None):
         """Manager-compatible embed: policy-checked vector routing."""
-        pol = policy or self.default_policy
-        req = GatewayRequest(ProviderCapability.EMBED, texts=texts, policy=pol)
-        ordered = [p for p in self._ordered_providers(req)
-                   if self._permits(p, pol)]
-        if not ordered:
-            raise PolicyDenied("no provider satisfies policy")
-        last_err = None
-        for name in ordered:
-            adapter = self.adapters[name]
-            if not hasattr(adapter, "embed"):
-                continue
-            try:
-                return await adapter.embed(texts)
-            except GatewayError as exc:
-                if not _retryable_provider_failure(exc):
-                    raise GatewayError(f"provider error ({exc.category})",
-                                       category=exc.category) from None
-                last_err = exc
-                continue
-            except Exception as exc:
-                last_err = exc
-                continue
-        raise ProviderUnavailable(
-            "all providers failed; last: "
-            f"{type(last_err).__name__ if last_err else 'none'}")
+        result = await self.invoke(GatewayRequest(
+            ProviderCapability.EMBED, texts=texts, policy=policy,
+            timeout_s=timeout_s))
+        return result.embeddings
 
     async def complete(self, messages, params=None, policy=None,
                        timeout_s: float | None = None):

@@ -209,6 +209,25 @@ def test_gateway_adapter_locality_wins_over_name():
     assert spec.provider == "local-daemon"
 
 
+def test_registered_reranker_is_available_in_shared_catalog():
+    from rama_server.v5.contracts import ProviderCapability
+    from rama_server.v5.gateway import ProviderGateway
+
+    class Reranker:
+        capabilities = {ProviderCapability.RERANK}
+        locality = "local"
+
+        async def rerank(self, query, documents, params=None):
+            return documents
+
+    gateway = ProviderGateway({"ranker": Reranker()},
+                              local_registry={"ranker"})
+    registry = build_capability_registry(gateway=gateway)
+    capability = registry.get("model.ranker.rerank")
+    assert capability.status is CapabilityStatus.AVAILABLE
+    assert capability.data_class_ceiling.value == "restricted"
+
+
 def test_unknown_locality_fails_safe():
     class _NoTruth:
         pass

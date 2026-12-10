@@ -13,8 +13,7 @@ from rama_server.v5.contracts import (DataClass, PolicyEnvelope,
 from rama_server.v5.gateway import (GatewayRequest, ProviderGateway,
                                     ModelManagerGatewayAdapter)
 from rama_server.v5.gateway.errors import (GatewayError, PolicyDenied,
-                                           ProviderUnavailable,
-                                           UnsupportedCapability)
+                                           ProviderUnavailable)
 
 
 def _pol(cap=ProviderCapability.CHAT, **kw):
@@ -131,7 +130,8 @@ async def _test_buffered_timeout_advances_to_fallback(capability):
         capability,
         messages=[{"role": "user", "content": "hello"}],
         texts=["hello"],
-        policy=_pol(allowed_providers=["local-a", "remote-b"],
+        policy=_pol(capability,
+                    allowed_providers=["local-a", "remote-b"],
                     fallback_chain=["remote-b"]),
         timeout_s=0.005,
     )
@@ -140,6 +140,24 @@ async def _test_buffered_timeout_advances_to_fallback(capability):
     assert result.fell_back is True
     assert adapters["local-a"].calls == []
     assert len(adapters["remote-b"].calls) == 1
+
+
+def test_manager_embed_uses_timeout_aware_gateway_fallback():
+    return asyncio.run(_test_manager_embed_uses_timeout_aware_gateway_fallback())
+
+
+async def _test_manager_embed_uses_timeout_aware_gateway_fallback():
+    adapters = {
+        "local-a": SlowBufferedAdapter("local-a", slow_embed=True),
+        "remote-b": FakeAdapter("remote-b"),
+    }
+    gw = ProviderGateway(adapters, local_registry={"local-a"})
+    policy = _pol(ProviderCapability.EMBED,
+                  allowed_providers=["local-a", "remote-b"],
+                  fallback_chain=["remote-b"])
+    result = await gw.embed(["hello"], policy=policy, timeout_s=0.005)
+    assert result == [[0.1]]
+    assert adapters["remote-b"].calls == [("embed", ["hello"])]
 
 
 def test_local_only_selects_local():
@@ -239,7 +257,8 @@ async def _test_typed_provider_unavailable_falls_back():
         provider_meta={name: {"class": "local"} for name in adapters},
         local_registry=set(adapters),
     )
-    policy = _pol(allowed_providers=["primary", "fallback"])
+    policy = _pol(ProviderCapability.CHAT,
+                   allowed_providers=["primary", "fallback"])
 
     chat = await gw.invoke(GatewayRequest(
         ProviderCapability.CHAT, messages=[{"role": "user", "content": "hi"}],
@@ -247,7 +266,9 @@ async def _test_typed_provider_unavailable_falls_back():
     assert chat.provider == "fallback" and chat.fell_back
 
     embed = await gw.invoke(GatewayRequest(
-        ProviderCapability.EMBED, texts=["hello"], policy=policy))
+        ProviderCapability.EMBED, texts=["hello"],
+        policy=_pol(ProviderCapability.EMBED,
+                    allowed_providers=["primary", "fallback"])))
     assert embed.provider == "fallback" and embed.fell_back
 
     streamed = [chunk async for chunk in gw.stream(
@@ -340,8 +361,46 @@ def test_unsupported_capability():
 
 async def _test_unsupported_capability():
     gw = _gw()
-    with pytest.raises(UnsupportedCapability):
+    with pytest.raises(ProviderUnavailable):
         await gw.invoke(GatewayRequest(ProviderCapability.RERANK))
+
+
+class RerankAdapter(FakeAdapter):
+    capabilities = {ProviderCapability.RERANK}
+
+    async def rerank(self, query, documents, params=None):
+        self.calls.append(("rerank", query, documents))
+        return list(reversed(documents))
+
+
+def test_rerank_capability_reaches_declared_adapter():
+    return asyncio.run(_test_rerank_capability_reaches_declared_adapter())
+
+
+async def _test_rerank_capability_reaches_declared_adapter():
+    adapter = RerankAdapter("local-a")
+    gw = ProviderGateway({"local-a": adapter},
+                         provider_meta={"local-a": {"class": "local"}},
+                         local_registry={"local-a"})
+    docs = [{"id": "a"}, {"id": "b"}]
+    policy = _pol(ProviderCapability.RERANK, require_local=True)
+    result = await gw.invoke(GatewayRequest(
+        ProviderCapability.RERANK, query="query", documents=docs,
+        policy=policy))
+    assert result.output == list(reversed(docs))
+    assert result.provider == "local-a"
+
+
+def test_gateway_rejects_policy_for_different_capability():
+    return asyncio.run(_test_gateway_rejects_policy_for_different_capability())
+
+
+async def _test_gateway_rejects_policy_for_different_capability():
+    gw = _gw()
+    with pytest.raises(PolicyDenied, match="does not match"):
+        await gw.invoke(GatewayRequest(
+            ProviderCapability.EMBED, texts=["secret"],
+            policy=_pol(ProviderCapability.CHAT)))
 
 
 def test_exhausted_chain_provider_unavailable():
