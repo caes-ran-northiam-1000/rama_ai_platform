@@ -54,14 +54,14 @@ export function isTextFile(file: File): boolean {
  */
 export function isAudioFile(file: File): boolean {
   if (file.type.startsWith('video/')) return false
-  const audioExts = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm)$/i
+  const audioExts = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac)$/i
   return file.type.startsWith('audio/') || audioExts.test(file.name)
 }
 
 /** Check if a file contains video frames that can be sampled locally. */
 export function isVideoFile(file: File): boolean {
   return file.type.startsWith('video/') ||
-    /\.(mp4|mov|m4v|mkv|avi)$/i.test(file.name)
+    /\.(mp4|mov|m4v|mkv|avi|webm)$/i.test(file.name)
 }
 
 /**

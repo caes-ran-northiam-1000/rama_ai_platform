@@ -118,6 +118,12 @@ describe('isAudioFile', () => {
     expect(isVideoFile(file)).toBe(true)
   })
 
+  it('classifies WebM with a missing MIME type as video', () => {
+    const file = new File(['video'], 'clip.webm', { type: 'application/octet-stream' })
+    expect(isVideoFile(file)).toBe(true)
+    expect(isAudioFile(file)).toBe(false)
+  })
+
   it('detects video MIME for WebM', () => {
     const file = new File(['video'], 'clip.webm', { type: 'video/webm' })
     expect(isVideoFile(file)).toBe(true)
