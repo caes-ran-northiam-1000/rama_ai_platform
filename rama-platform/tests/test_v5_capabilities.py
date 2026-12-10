@@ -1,7 +1,7 @@
 """V5 capability registry tests — ``/api/v5/capabilities`` + registry unit.
 
-Covers: honest registry contents (only implemented capabilities are
-``available``; rerank/transcribe/browser are ``declared-only``), locality
+Covers: honest registry contents (only ready runtimes are ``available``;
+rerank/browser are ``declared-only``), locality
 resolved from ``backend.is_local`` transport truth (never provider names),
 per-source aggregation (model path, V4 providers, compute ops, intake
 connectors/sources), flag gating (404 while ``v5.capability_registry``
@@ -94,8 +94,20 @@ def test_registry_contents_honest():
     assert by_id["compute.describe"].status is CapabilityStatus.AVAILABLE
     assert by_id["connector.local_folder"].status is CapabilityStatus.AVAILABLE
     assert by_id["intake.source.url"].status is CapabilityStatus.AVAILABLE
-    # declared-only: no runtime behind these
-    for cid in ("provider.rerank", "provider.transcribe", "session.browser"):
+    # Media capability status follows actual local runtime readiness.
+    from rama_server.v5.media import _engine_status
+    media_status = _engine_status()
+    assert by_id["provider.transcribe"].status is (
+        CapabilityStatus.AVAILABLE if media_status["stt"]
+        else CapabilityStatus.UNAVAILABLE)
+    assert by_id["media.local.ocr"].status is (
+        CapabilityStatus.AVAILABLE if media_status["ocr"]
+        else CapabilityStatus.UNAVAILABLE)
+    assert by_id["media.local.video-frames"].status is (
+        CapabilityStatus.AVAILABLE if media_status["video_frames"]
+        else CapabilityStatus.UNAVAILABLE)
+    # Declared-only: no runtime behind these.
+    for cid in ("provider.rerank", "session.browser"):
         assert by_id[cid].status is CapabilityStatus.DECLARED_ONLY, cid
     # disabled connector placeholder is declared-only, not available
     assert by_id["connector.webhook_out"].status is CapabilityStatus.DECLARED_ONLY
@@ -134,6 +146,23 @@ def test_model_provider_health_is_reported_without_live_probe():
     model = next(provider for provider in reg.providers()
                  if provider.name == "local-daemon")
     assert model.health == "not-probed"
+
+
+def test_media_capabilities_degrade_when_local_engines_are_missing(monkeypatch):
+    import rama_server.v5.media as media
+    monkeypatch.setattr(media, "_engine_status", lambda: {
+        "ocr": False, "stt": False, "video_frames": False,
+    })
+    reg = build_capability_registry(manager=_FakeManager())
+    by_id = {spec.id: spec for spec in reg.specs()}
+    for cap_id in ("media.local.ocr", "provider.transcribe",
+                   "media.local.video-frames"):
+        assert by_id[cap_id].status is CapabilityStatus.UNAVAILABLE
+    provider_health = {provider.name: provider.health
+                       for provider in reg.providers()}
+    assert provider_health["local-tesseract"] == "unavailable"
+    assert provider_health["local-whisper"] == "unavailable"
+    assert provider_health["local-ffmpeg"] == "unavailable"
 
 
 def test_locality_from_transport_truth():
@@ -232,7 +261,7 @@ def test_endpoint_lists_capabilities(tmp_path):
         r = u.req("GET", "/api/v5/capabilities")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["schema_version"] == "v5.capabilities/1"
+        assert body["schema_version"] == "v5.capabilities/2"
         caps = {cap["id"]: cap for cap in body["capabilities"]}
         # echo backend is local + has embedder (embedding_model configured)
         chat = caps["model.local-daemon.chat"]
@@ -249,10 +278,15 @@ def test_endpoint_lists_capabilities(tmp_path):
         # declared-only entries are visible but honest
         assert caps["provider.rerank"]["status"] == "declared-only"
         assert caps["session.browser"]["status"] == "declared-only"
+        assert caps["provider.transcribe"]["status"] in {
+            "available", "unavailable"}
+        assert body["counts"]["unavailable"] == sum(
+            cap["status"] == "unavailable" for cap in body["capabilities"])
         assert body["counts"]["declared_only"] >= 3
         # providers section aggregates registrations
         pnames = {p["name"] for p in body["providers"]}
         assert "v5.compute" in pnames and "knowledge.connectors" in pnames
+        assert {"local-tesseract", "local-whisper", "local-ffmpeg"} <= pnames
         model_provider = next(p for p in body["providers"]
                               if p["name"] == "local-daemon")
         assert model_provider["health"] == "ready"

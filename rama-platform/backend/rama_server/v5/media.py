@@ -60,13 +60,18 @@ def _which(name: str) -> str | None:
     return None
 
 
-def _engine_status() -> dict[str, Any]:
+def _engine_status(*, include_stt_model: bool = True) -> dict[str, Any]:
     whisper = (_which("whisper-cli") or _which("whisper.cpp")
                or _which("whisper"))
     ffmpeg = _which("ffmpeg")
     ffprobe = _which("ffprobe")
     tesseract = _which("tesseract")
-    return {"ocr": bool(tesseract), "stt": bool(whisper and ffmpeg),
+    stt_engine = bool(whisper and ffmpeg)
+    whisper_model = _whisper_model() if include_stt_model and stt_engine else None
+    stt_model = bool(whisper_model)
+    return {"ocr": bool(tesseract), "stt_engine": stt_engine,
+            "stt_model": stt_model, "stt": stt_engine and stt_model,
+            "whisper_model": whisper_model,
             "video_frames": bool(ffmpeg and ffprobe),
             "whisper_cli": whisper, "ffmpeg": ffmpeg,
             "ffprobe": ffprobe,
@@ -99,7 +104,7 @@ def extract_video_frames(data: bytes, filename: str,
     ext = Path(filename or "").suffix.lower() or ".mp4"
     if ext not in _EXT_VIDEO:
         return {"status": "error", "error": f"Unsupported video type: {ext}"}
-    st = _engine_status()
+    st = _engine_status(include_stt_model=False)
     if not st["video_frames"]:
         return {"status": "unavailable",
                 "error": "Local video decoding requires ffmpeg and ffprobe.",
@@ -207,7 +212,7 @@ def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
     ext = Path(filename or "").suffix.lower() or ".png"
     if ext not in _EXT_OCR:
         return {"status": "error", "error": f"Unsupported image type: {ext}"}
-    st = _engine_status()
+    st = _engine_status(include_stt_model=False)
     if not st["ocr"]:
         return {"status": "unavailable",
                 "error": "No local OCR engine (tesseract) is installed.",
@@ -262,11 +267,11 @@ def transcribe_audio(data: bytes, filename: str) -> dict[str, Any]:
     if ext not in _EXT_AUDIO:
         return {"status": "error", "error": f"Unsupported audio type: {ext}"}
     st = _engine_status()
-    if not st["stt"]:
+    if not st["stt_engine"]:
         return {"status": "unavailable",
                 "error": "No local STT engine (whisper.cpp + ffmpeg) is installed.",
                 "location": "local"}
-    model = _whisper_model()
+    model = st["whisper_model"]
     if not model:
         return {"status": "unavailable",
                 "error": "No whisper.cpp model found (set RAMA_WHISPER_MODEL).",

@@ -35,7 +35,7 @@ from collections.abc import Iterable
 from ..contracts import DataClass, ProviderCapability
 from ..flags import flag_enabled
 
-SCHEMA_VERSION = "v5.capabilities/1"
+SCHEMA_VERSION = "v5.capabilities/2"
 log = logging.getLogger("rama.v5.capabilities")
 
 
@@ -43,6 +43,7 @@ class CapabilityKind(StrEnum):
     CHAT = "chat"
     EMBED = "embed"
     IMAGE = "image"
+    VIDEO = "video"
     FETCH = "fetch"
     SEARCH = "search"
     COMPUTE = "compute"
@@ -53,7 +54,8 @@ class CapabilityKind(StrEnum):
 
 
 class CapabilityStatus(StrEnum):
-    AVAILABLE = "available"          # implemented + reachable in-process
+    AVAILABLE = "available"          # implementation + runtime are ready
+    UNAVAILABLE = "unavailable"      # implementation exists; dependency absent
     DECLARED_ONLY = "declared-only"  # specified, no runtime behind it
 
 
@@ -205,6 +207,8 @@ class CapabilityRegistry:
             "counts": {
                 "total": len(caps),
                 "available": sum(1 for c in caps if c["status"] == "available"),
+                "unavailable": sum(1 for c in caps
+                                    if c["status"] == "unavailable"),
                 "declared_only": sum(
                     1 for c in caps if c["status"] == "declared-only"),
             },
@@ -593,9 +597,54 @@ def aggregate_intake_sources(reg: CapabilityRegistry) -> list[str]:
     return made
 
 
+def aggregate_media_providers(reg: CapabilityRegistry) -> list[str]:
+    """Report local OCR, transcription, and video decoding from live engines."""
+    from ..media import _engine_status
+
+    engines = _engine_status()
+    definitions = (
+        ("media.local.ocr", CapabilityKind.IMAGE, "local-tesseract",
+         "ocr", "image", "text", "tesseract"),
+        ("provider.transcribe", CapabilityKind.TRANSCRIBE,
+         "local-whisper", "stt", "audio", "text", "whisper.cpp"),
+        ("media.local.video-frames", CapabilityKind.VIDEO,
+         "local-ffmpeg", "video_frames", "video", "image[]",
+         "ffmpeg + ffprobe"),
+    )
+    made: list[str] = []
+    for cap_id, kind, provider, engine_key, input_type, output_type, engine in definitions:
+        ready = bool(engines.get(engine_key))
+        if engine_key == "ocr":
+            source_name = "tesseract"
+        elif engine_key == "stt":
+            source_name = "whisper.cpp + ffmpeg + configured model"
+        else:
+            source_name = "ffmpeg + ffprobe"
+        spec = CapabilitySpec(
+            id=cap_id, kind=kind, provider=provider, version="1",
+            inputs=({"name": "input", "type": input_type,
+                     "required": True},),
+            outputs=({"name": "output", "type": output_type},),
+            locality="local", data_class_ceiling=DataClass.RESTRICTED,
+            streaming=False,
+            failure_modes=("unsupported_media", "provider_unavailable",
+                           "timeout", "invalid_request"),
+            status=(CapabilityStatus.AVAILABLE if ready
+                    else CapabilityStatus.UNAVAILABLE),
+            source="v5.media", scopes=("chat:write",),
+            description=f"local {source_name} media processing")
+        reg.register_spec(spec)
+        reg.register_provider(ProviderRegistration(
+            name=provider, source="v5.media", locality="local",
+            capabilities=(cap_id,), health="ready" if ready else "unavailable",
+            meta={"engine": engine}))
+        made.append(cap_id)
+    return made
+
+
 # ------------------------------------------------------- declared-only set
 # Capabilities that exist in contracts/flags but have NO runtime behind
-# them. Registered unconditionally so the catalog is honest about gaps.
+# them. Runtime media capabilities are aggregated separately above.
 
 def register_declared_only(reg: CapabilityRegistry) -> list[str]:
     specs = [
@@ -613,17 +662,6 @@ def register_declared_only(reg: CapabilityRegistry) -> list[str]:
                         "enum; no rerank provider is registered with the "
                         "V5 gateway (v4 sydney_reranker is a separate "
                         "Sydney-path component, not a gateway capability)."),
-        CapabilitySpec(
-            id="provider.transcribe", kind=CapabilityKind.TRANSCRIBE,
-            provider="unassigned", version="1",
-            inputs=({"name": "audio", "type": "audio", "required": True},),
-            outputs=({"name": "text", "type": "string"},),
-            locality="unknown", data_class_ceiling=DataClass.INTERNAL,
-            streaming=False, failure_modes=("not_implemented",),
-            status=CapabilityStatus.DECLARED_ONLY, source="v5.contracts",
-            description="ProviderCapability.TRANSCRIBE exists in the "
-                        "contract enum; no transcription backend is "
-                        "implemented."),
         CapabilitySpec(
             id="session.browser", kind=CapabilityKind.SESSION,
             provider="unassigned", version="1",
@@ -658,5 +696,6 @@ def build_capability_registry(*, manager: Any = None, gateway: Any = None,
     aggregate_compute_ops(reg)
     aggregate_intake_connectors(reg)
     aggregate_intake_sources(reg)
+    aggregate_media_providers(reg)
     register_declared_only(reg)
     return reg

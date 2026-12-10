@@ -14,6 +14,25 @@ from conftest import register
 FIXTURES = Path(__file__).parent / "fixtures" / "multimodal"
 
 
+def test_stt_availability_requires_engine_and_model(monkeypatch):
+    import rama_server.v5.media as media
+
+    tools = {"whisper-cli": "/usr/bin/whisper-cli",
+             "ffmpeg": "/usr/bin/ffmpeg", "ffprobe": "/usr/bin/ffprobe",
+             "tesseract": "/usr/bin/tesseract"}
+    monkeypatch.setattr(media, "_which", lambda name: tools.get(name))
+    monkeypatch.setattr(media, "_whisper_model", lambda: None)
+
+    status = media._engine_status()
+    assert status["stt_engine"] is True
+    assert status["stt_model"] is False
+    assert status["stt"] is False
+    assert media.engines()["stt_available"] is False
+    unavailable = media.transcribe_audio(b"audio", "test.wav")
+    assert unavailable["status"] == "unavailable"
+    assert "model found" in unavailable["error"]
+
+
 def test_local_whisper_transcribes_grounded_speech_fixture():
     if not _engine_status()["stt"]:
         pytest.skip("whisper.cpp or ffmpeg is unavailable")

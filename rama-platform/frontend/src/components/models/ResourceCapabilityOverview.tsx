@@ -14,12 +14,13 @@ export default function ResourceCapabilityOverview({ snapshot, loading, onRefres
   return <section className="card md-stack md-capability-overview" aria-label="Live model and compute capabilities">
     <div className="md-row between">
       <div><h2 className="card-title">Live capabilities &amp; resource health</h2>
-        <p className="md-mu md-sm">This catalog reports the same declared model inputs used by request routing. Provider health is cached runtime status; the catalog does not call providers.</p></div>
+        <p className="md-mu md-sm">This catalog combines live model, media, compute, and connector capabilities. Remote provider status is cached and is not probed during refresh.</p></div>
       <button className="btn sm" type="button" onClick={onRefresh} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
     </div>
     {!snapshot ? <p className="md-mu md-sm" role="status">Capability catalog is unavailable. Check that the V5 capability registry is enabled for this server.</p> : <>
       <div className="md-capability-counts" aria-label="Capability totals">
         <span><b>{snapshot.counts.available ?? 0}</b> available</span>
+        <span><b>{snapshot.counts.unavailable ?? 0}</b> unavailable</span>
         <span><b>{snapshot.counts.declared_only ?? 0}</b> declared only</span>
         <span><b>{snapshot.providers.length}</b> providers</span>
       </div>
