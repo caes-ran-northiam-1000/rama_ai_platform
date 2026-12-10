@@ -1080,18 +1080,21 @@ def _exec_docx(ctx, args):
 def _exec_transcribe(ctx, args):
     """base64 audio -> whisper.cpp transcript via media.py (ephemeral)."""
     import base64
+    from . import media
     b64 = str(args.get("audio_b64") or "")
     if not b64:
         return {"ok": False, "error": "audio_b64 required"}
+    max_encoded_bytes = 4 * ((media.MAX_UPLOAD_BYTES + 2) // 3)
+    if len(b64) > max_encoded_bytes:
+        return {"ok": False, "error": "audio exceeds 25 MB"}
     try:
         data = base64.b64decode(b64, validate=True)
     except Exception:
         return {"ok": False, "error": "invalid base64 audio"}
-    if len(data) > 100 * 1024 * 1024:
-        return {"ok": False, "error": "audio exceeds 100 MB"}
+    if len(data) > media.MAX_UPLOAD_BYTES:
+        return {"ok": False, "error": "audio exceeds 25 MB"}
     filename = str(args.get("filename") or "audio.wav")[:120]
     try:
-        from . import media
         res = media.transcribe_audio(data, filename)
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": f"transcription failed: {exc}"}
@@ -1117,7 +1120,7 @@ def _whisper_available(_ctx) -> tuple[bool, str]:
     if status.get("stt"):
         return True, "whisper.cpp + ffmpeg + configured model"
     if not status.get("stt_engine"):
-        return False, "whisper.cpp and ffmpeg are required"
+        return False, "whisper.cpp, ffmpeg, and ffprobe are required"
     return False, "a local whisper.cpp model is required"
 
 

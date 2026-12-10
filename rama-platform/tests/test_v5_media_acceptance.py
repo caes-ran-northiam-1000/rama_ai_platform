@@ -33,6 +33,27 @@ def test_stt_availability_requires_engine_and_model(monkeypatch):
     assert "model found" in unavailable["error"]
 
 
+def test_transcription_rejects_audio_over_duration_limit(monkeypatch):
+    import subprocess
+    import rama_server.v5.media as media
+
+    tools = {"whisper-cli": "/usr/bin/whisper-cli",
+             "ffmpeg": "/usr/bin/ffmpeg", "ffprobe": "/usr/bin/ffprobe"}
+    monkeypatch.setattr(media, "_which", lambda name: tools.get(name))
+    monkeypatch.setattr(media, "_whisper_model", lambda: "/models/whisper.bin")
+    calls = []
+
+    def run(args, **_kwargs):
+        calls.append(args[0])
+        return subprocess.CompletedProcess(args, 0, stdout=b"601.0\n", stderr=b"")
+
+    monkeypatch.setattr(media.subprocess, "run", run)
+    result = media.transcribe_audio(b"audio", "long.wav")
+    assert result["status"] == "error"
+    assert "exceeds 10 minutes" in result["error"]
+    assert calls == ["/usr/bin/ffprobe"]
+
+
 def test_local_whisper_transcribes_grounded_speech_fixture():
     if not _engine_status()["stt"]:
         pytest.skip("whisper.cpp or ffmpeg is unavailable")

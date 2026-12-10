@@ -13,8 +13,8 @@ Owner decisions (GRACE_PLAN_MINI Part 2b):
 Engines:
 - OCR: ``tesseract`` CLI (if on PATH) → text + engine name + sha256 of the
   uploaded bytes (content hash = provenance anchor, same domain as intake).
-- STT: ``whisper-cli`` (whisper.cpp) + ``ffmpeg`` to normalize to 16 kHz
-  mono WAV. Model path resolved from settings/env
+- STT: ``whisper-cli`` (whisper.cpp), ``ffprobe`` for duration validation,
+  and ``ffmpeg`` to normalize to 16 kHz mono WAV. Model path resolved from settings/env
   (``RAMA_WHISPER_MODEL``) with a small search list; no model → unavailable.
 """
 from __future__ import annotations
@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -66,7 +67,7 @@ def _engine_status(*, include_stt_model: bool = True) -> dict[str, Any]:
     ffmpeg = _which("ffmpeg")
     ffprobe = _which("ffprobe")
     tesseract = _which("tesseract")
-    stt_engine = bool(whisper and ffmpeg)
+    stt_engine = bool(whisper and ffmpeg and ffprobe)
     whisper_model = _whisper_model() if include_stt_model and stt_engine else None
     stt_model = bool(whisper_model)
     return {"ocr": bool(tesseract), "stt_engine": stt_engine,
@@ -269,7 +270,7 @@ def transcribe_audio(data: bytes, filename: str) -> dict[str, Any]:
     st = _engine_status()
     if not st["stt_engine"]:
         return {"status": "unavailable",
-                "error": "No local STT engine (whisper.cpp + ffmpeg) is installed.",
+                "error": "Local STT requires whisper.cpp, ffmpeg, and ffprobe.",
                 "location": "local"}
     model = st["whisper_model"]
     if not model:
@@ -281,6 +282,24 @@ def transcribe_audio(data: bytes, filename: str) -> dict[str, Any]:
         wav = Path(td) / "out.wav"
         src.write_bytes(data)
         try:
+            probe = subprocess.run(
+                [st["ffprobe"], "-v", "error", "-show_entries",
+                 "format=duration", "-of", "default=noprint_wrappers=1:nokey=1",
+                 str(src)], capture_output=True, timeout=15)
+            if probe.returncode != 0:
+                return {"status": "error",
+                        "error": "ffprobe could not read the audio duration."}
+            try:
+                duration = float(probe.stdout.decode("ascii", "replace").strip())
+            except ValueError:
+                return {"status": "error",
+                        "error": "Audio duration metadata is invalid."}
+            if not math.isfinite(duration) or duration <= 0:
+                return {"status": "error",
+                        "error": "Audio duration metadata is invalid."}
+            if duration > MAX_AUDIO_SECONDS:
+                return {"status": "error",
+                        "error": "Audio duration exceeds 10 minutes."}
             conv = subprocess.run(
                 [st["ffmpeg"], "-y", "-i", str(src), "-ar", "16000", "-ac", "1",
                  "-t", str(MAX_AUDIO_SECONDS), str(wav)],

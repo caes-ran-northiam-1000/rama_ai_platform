@@ -165,6 +165,20 @@ def test_media_capabilities_degrade_when_local_engines_are_missing(monkeypatch):
     assert provider_health["local-ffmpeg"] == "unavailable"
 
 
+def test_media_capability_contracts_publish_runtime_limits():
+    from rama_server.v5 import media
+
+    reg = build_capability_registry(manager=_FakeManager())
+    transcribe = reg.get("provider.transcribe").to_dict()
+    video = reg.get("media.local.video-frames").to_dict()
+    assert transcribe["inputs"][0]["max_bytes"] == media.MAX_UPLOAD_BYTES
+    assert transcribe["inputs"][0]["max_duration_seconds"] == media.MAX_AUDIO_SECONDS
+    assert ".wav" in transcribe["inputs"][0]["formats"]
+    assert video["inputs"][0]["max_bytes"] == media.MAX_UPLOAD_BYTES
+    assert video["inputs"][0]["max_duration_seconds"] == media.MAX_VIDEO_SECONDS
+    assert video["inputs"][0]["max_frames"] == media.VIDEO_FRAME_COUNT
+
+
 def test_locality_from_transport_truth():
     local = build_capability_registry(manager=_FakeManager(is_local=True))
     remote = build_capability_registry(manager=_FakeManager(is_local=False))
@@ -382,6 +396,14 @@ def test_audio_transcribe_executor_requires_configured_local_model(monkeypatch):
                  if cap["id"] == "audio.transcribe")
     assert entry["available"] is False
     assert "whisper.cpp model" in entry["reason"]
+
+
+def test_transcription_executor_enforces_media_upload_limit(monkeypatch):
+    import rama_server.v5.media as media
+    monkeypatch.setattr(media, "MAX_UPLOAD_BYTES", 2)
+    result = ce._exec_transcribe(_ECTX, {"audio_b64": "AAAAAA=="})
+    assert result["ok"] is False
+    assert "25 MB" in result["error"]
 
 
 def test_prompt_catalog_shape():

@@ -599,20 +599,36 @@ def aggregate_intake_sources(reg: CapabilityRegistry) -> list[str]:
 
 def aggregate_media_providers(reg: CapabilityRegistry) -> list[str]:
     """Report local OCR, transcription, and video decoding from live engines."""
-    from ..media import _engine_status
+    from ..media import (MAX_AUDIO_SECONDS, MAX_UPLOAD_BYTES,
+                         MAX_VIDEO_SECONDS, VIDEO_FRAME_COUNT,
+                         _EXT_AUDIO, _EXT_OCR, _EXT_VIDEO, _engine_status)
 
     engines = _engine_status()
     definitions = (
         ("media.local.ocr", CapabilityKind.IMAGE, "local-tesseract",
-         "ocr", "image", "text", "tesseract"),
+         "ocr", {"name": "image", "type": "image", "required": True,
+                 "max_bytes": MAX_UPLOAD_BYTES,
+                 "formats": sorted(_EXT_OCR)},
+         {"name": "text", "type": "string"}, "tesseract"),
         ("provider.transcribe", CapabilityKind.TRANSCRIBE,
-         "local-whisper", "stt", "audio", "text", "whisper.cpp"),
+         "local-whisper", "stt",
+         {"name": "audio", "type": "audio", "required": True,
+          "max_bytes": MAX_UPLOAD_BYTES,
+          "max_duration_seconds": MAX_AUDIO_SECONDS,
+          "formats": sorted(_EXT_AUDIO)},
+         {"name": "transcript", "type": "string"}, "whisper.cpp"),
         ("media.local.video-frames", CapabilityKind.VIDEO,
-         "local-ffmpeg", "video_frames", "video", "image[]",
+         "local-ffmpeg", "video_frames",
+         {"name": "video", "type": "video", "required": True,
+          "max_bytes": MAX_UPLOAD_BYTES,
+          "max_duration_seconds": MAX_VIDEO_SECONDS,
+          "max_frames": VIDEO_FRAME_COUNT,
+          "formats": sorted(_EXT_VIDEO)},
+         {"name": "frames", "type": "image[]"},
          "ffmpeg + ffprobe"),
     )
     made: list[str] = []
-    for cap_id, kind, provider, engine_key, input_type, output_type, engine in definitions:
+    for cap_id, kind, provider, engine_key, input_spec, output_spec, engine in definitions:
         ready = bool(engines.get(engine_key))
         if engine_key == "ocr":
             source_name = "tesseract"
@@ -622,9 +638,7 @@ def aggregate_media_providers(reg: CapabilityRegistry) -> list[str]:
             source_name = "ffmpeg + ffprobe"
         spec = CapabilitySpec(
             id=cap_id, kind=kind, provider=provider, version="1",
-            inputs=({"name": "input", "type": input_type,
-                     "required": True},),
-            outputs=({"name": "output", "type": output_type},),
+            inputs=(input_spec,), outputs=(output_spec,),
             locality="local", data_class_ceiling=DataClass.RESTRICTED,
             streaming=False,
             failure_modes=("unsupported_media", "provider_unavailable",
