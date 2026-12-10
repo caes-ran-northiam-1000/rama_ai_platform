@@ -1883,7 +1883,11 @@ async def media_video_frames(request: Request,
     filename = getattr(upload, "filename", "") or "video.mp4"
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
-    result = extract_video_frames(data, filename)
+    try:
+        frame_count = max(1, min(int(form.get("frame_count", 4)), 4))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Frame count must be an integer from 1 to 4.") from None
+    result = extract_video_frames(data, filename, frame_count)
     if result.get("status") != "ok":
         return result
     if result.get("has_audio"):

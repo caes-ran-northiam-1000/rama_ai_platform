@@ -60,8 +60,8 @@ export const api = {
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
     mediaTranscribe: (file: File | Blob, filename?: string) =>
       ramaApi.mediaTranscribe(file, filename),
-    mediaVideoFrames: (file: File | Blob, filename?: string) =>
-      ramaApi.mediaVideoFrames(file, filename),
+    mediaVideoFrames: (file: File | Blob, filename?: string, frameCount?: number) =>
+      ramaApi.mediaVideoFrames(file, filename, frameCount),
     share: (threadId: string): Promise<{ url: string }> => ramaApi.share(threadId),
     updateThread: (threadId: string, patch: Partial<ChatThread>): Promise<ChatThread> =>
       ramaApi.updateThread(threadId, patch),

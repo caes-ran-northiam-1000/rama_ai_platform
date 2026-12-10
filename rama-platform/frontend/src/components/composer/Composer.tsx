@@ -80,7 +80,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const [language, setLanguage] = useState<string>(TRANSLATION_LANGUAGES[0])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [projectId, setProjectId] = useState('')
-  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; health?: string; locality?: string; supports_images?: boolean }>>([])
+  const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; health?: string; locality?: string; supports_images?: boolean; max_images_per_request?: number | null }>>([])
   const [selectedModelProfile, setSelectedModelProfile] = useState(() => {
     try { return window.localStorage.getItem('ramaChatModelProfile') ?? '__rama_default__' }
     catch { return '__rama_default__' }
@@ -218,6 +218,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     const isImage = file.type.startsWith('image/')
     const isVideo = isVideoFile(file)
     const isAudio = !isVideo && isAudioFile(file)
+    const selectedProfile = modelProfiles.find(profile => profile.profile_id === selectedModelProfile)
+    const maxImages = Math.max(1, Math.min(selectedProfile?.max_images_per_request ?? 4, 16))
     const base: Attachment = {
       id,
       name: safeName,
@@ -234,7 +236,15 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     if (isVideo) {
       a.updateAttachment(id, { status: 'reading', note: 'Sampling video frames locally…' })
       try {
-        const res = await api.chat.mediaVideoFrames(file, safeName) as {
+        const usedImageSlots = a.attachments.filter(attachment =>
+          attachment.kind === 'image' && attachment.status !== 'failed' &&
+          attachment.status !== 'unsupported').length
+        const availableFrameSlots = Math.min(4, maxImages - usedImageSlots)
+        if (availableFrameSlots < 1) {
+          a.updateAttachment(id, { status: 'unsupported', note: `The selected model accepts ${maxImages} images per request; remove an image or choose a model with a higher image limit.` })
+          return
+        }
+        const res = await api.chat.mediaVideoFrames(file, safeName, availableFrameSlots) as {
           status?: string; duration_s?: number; frames?: Array<{
             name?: string; timestamp_s?: number; mime_type?: string; data?: string
           }>; audio_transcript?: string; audio_note?: string; error?: string
@@ -300,7 +310,13 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       }
       try {
         const vision = await api.chat.mediaVisionHealth()
-        const selectedProfile = modelProfiles.find(profile => profile.profile_id === selectedModelProfile)
+        const usedImageSlots = a.attachments.filter(attachment =>
+          attachment.kind === 'image' && attachment.id !== id &&
+          attachment.status !== 'failed' && attachment.status !== 'unsupported').length
+        if (usedImageSlots >= maxImages) {
+          a.updateAttachment(id, { status: 'unsupported', note: `The selected model accepts ${maxImages} images per request; remove an image or choose a model with a higher image limit.` })
+          return
+        }
         a.updateAttachment(id, (vision.available || selectedProfile?.supports_images)
           ? { status: 'ready', note: 'Ready — local vision model will analyze this image when sent.' }
           : { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })

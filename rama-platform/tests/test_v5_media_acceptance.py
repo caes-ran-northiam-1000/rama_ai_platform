@@ -40,7 +40,8 @@ def test_authenticated_video_route_returns_timestamped_keyframes(client):
     video = FIXTURES / "clip.mp4"
     response = user.req(
         "POST", "/api/media/video-frames",
-        files={"file": (video.name, video.read_bytes(), "video/mp4")})
+        files={"file": (video.name, video.read_bytes(), "video/mp4")},
+        data={"frame_count": "2"})
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["status"] == "ok", result
@@ -48,7 +49,7 @@ def test_authenticated_video_route_returns_timestamped_keyframes(client):
     assert result["persisted"] is False
     assert result["has_audio"] is False
     frames = result["frames"]
-    assert len(frames) == 4
+    assert len(frames) == 2
     times = [frame["timestamp_s"] for frame in frames]
     assert times == sorted(times) and all(0 < t < result["duration_s"] for t in times)
     import base64
@@ -56,3 +57,12 @@ def test_authenticated_video_route_returns_timestamped_keyframes(client):
         encoded = base64.b64decode(frame["data"], validate=True)
         assert frame["mime_type"] == "image/jpeg"
         assert encoded.startswith(b"\xff\xd8")
+
+
+def test_video_route_rejects_invalid_frame_count(client):
+    user = register(client, "videoframecount")
+    response = user.req(
+        "POST", "/api/media/video-frames",
+        files={"file": ("clip.mp4", b"video", "video/mp4")},
+        data={"frame_count": "many"})
+    assert response.status_code == 422

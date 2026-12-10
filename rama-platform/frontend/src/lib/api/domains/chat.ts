@@ -187,10 +187,11 @@ export const chatApi = {
     if (!res.ok) throw await parseError(res)
     return res.json()
   },
-  async mediaVideoFrames(file: File | Blob, filename = 'video.mp4'):
+  async mediaVideoFrames(file: File | Blob, filename = 'video.mp4', frameCount = 4):
       Promise<Record<string, unknown>> {
     const fd = new FormData()
     fd.append('file', file, filename)
+    fd.append('frame_count', String(frameCount))
     const res = await timedFetch('/api/media/video-frames', { method: 'POST',
       credentials: 'same-origin', headers: authHeaders(false), body: fd }, LONG_TIMEOUT_MS)
     if (!res.ok) throw await parseError(res)
