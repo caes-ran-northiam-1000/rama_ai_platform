@@ -68,7 +68,7 @@ export default function AuthPage() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
-        <div className="auth-brand"><img className="brand-mark" src="/icon.svg" alt="" /><span>Rama</span></div>
+        <div className="auth-brand"><img className="brand-mark" src="/icon.png" alt="" /><span>Rama</span></div>
         <h1 id="auth-title">{register ? 'Create your Rama account' : 'Sign in to Rama'}</h1>
         <p className="auth-sub">
           {register

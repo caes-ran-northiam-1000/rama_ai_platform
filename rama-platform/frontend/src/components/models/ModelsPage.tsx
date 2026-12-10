@@ -57,7 +57,7 @@ const DEFAULT_CONFIG: Record<string, Record<string, string>> = {
 }
 const DISCOVERY_DEFAULTS: Record<string, string> = { ollama: 'http://127.0.0.1:11434', openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com', gemini: 'https://generativelanguage.googleapis.com/v1beta' }
 
-function Field({ k, label, ph, type, val, onCh }: { k: string; label: string; ph?: string; type?: string; val: string; onCh: (v: string) => void }) {
+function Field({ k: _k, label, ph, type, val, onCh }: { k: string; label: string; ph?: string; type?: string; val: string; onCh: (v: string) => void }) {
   return <label className="md-field"><span>{label}</span>
     <input className="md-in" type={type ?? 'text'} value={val} placeholder={ph}
       onChange={e => onCh(e.target.value)} autoComplete="off" /></label>
@@ -86,7 +86,12 @@ export default function ModelsPage() {
   const [testProvider, setTestProvider] = useState('gemini')
   const [testModel, setTestModel] = useState('')
   const [testResponse, setTestResponse] = useState('')
-  const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(DEFAULT_MODEL_PREFERENCES)
+  const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(() => {
+    try {
+      const stored = localStorage.getItem('ramaModelPreferences')
+      return stored ? { ...DEFAULT_MODEL_PREFERENCES, ...JSON.parse(stored) } : DEFAULT_MODEL_PREFERENCES
+    } catch { return DEFAULT_MODEL_PREFERENCES }
+  })
   const [saveAs, setSaveAs] = useState('')
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -129,6 +134,8 @@ export default function ModelsPage() {
     catch { setCapabilities(null) }
     finally { setCapabilitiesLoading(false) }
   }, [])
+  // This effect starts a request; the async loader applies its result after the fetch resolves.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -139,13 +146,6 @@ export default function ModelsPage() {
     }, 15_000)
     return () => window.clearInterval(timer)
   }, [])
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('ramaModelPreferences')
-      if (stored) setModelPreferences({ ...DEFAULT_MODEL_PREFERENCES, ...JSON.parse(stored) })
-    } catch { /* use defaults if browser storage is unavailable */ }
-  }, [])
-
   const types = [...new Set([...(st?.backend_types ?? []), ...Object.keys(FIELDS)])]
   const fields = FIELDS[tab] ?? []
   const discoverable = ['ollama', 'openai', 'anthropic', 'gemini'].includes(tab)

@@ -248,7 +248,7 @@ export default function Sidebar() {
       <div className="sidebar-inner">
         <div className="sidebar-head">
           <button className="brand brand-home" onClick={() => go('home')} aria-label="Rama home">
-            <img className="brand-mark" src="/icon.svg" alt="" />
+            <img className="brand-mark" src="/icon.png" alt="" />
             <span>Rama <span className="brand-by">by Ran.</span></span>
           </button>
         </div>

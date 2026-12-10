@@ -1,9 +1,9 @@
 // Offline support: cache-first for the app shell and hashed static assets,
 // runtime cache for the heavy Pyodide CDN (large, rarely changes), and
 // network-only for API calls (notes/data must never be served stale).
-const SHELL = 'rama-shell-v2'
+const SHELL = 'rama-shell-v3'
 const HEAVY = 'rama-heavy-v1'
-const PRECACHE = ['/', '/manifest.webmanifest', '/icon.svg']
+const PRECACHE = ['/', '/manifest.webmanifest', '/icon.png', '/icon-dark.png']
 // Cross-origin hosts allowed into the runtime cache — pinned heavy deps only.
 const HEAVY_HOSTS = ['cdn.jsdelivr.net']
 const HEAVY_PATH = '/pyodide/'
