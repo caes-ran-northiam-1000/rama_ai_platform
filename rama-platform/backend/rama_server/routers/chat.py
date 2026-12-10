@@ -624,6 +624,12 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     registry[request_id] = (p.user_id if p else None, cancel)
     pipeline = request.app.state.pipeline
     platform = request.app.state.platform
+    try:
+        from ..v5.artifacts import attachment_tables as _parse_attachment_tables
+        parsed_attachment_tables = _parse_attachment_tables(body.attachments_text)
+    except Exception as _table_exc:  # noqa: BLE001 - chat can still use raw text
+        parsed_attachment_tables = []
+        log.debug("attachment table parsing skipped: %s", _table_exc)
 
     syd_task = None
     if syd is not None and syd.flags.get("sydney_rag_v1") and collections:
@@ -990,6 +996,34 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                                     "event": {**pev.to_dict(),
                                               "seq": v5_seq}})
                         v5_seq += 1
+                    if rich:
+                        for table in parsed_attachment_tables:
+                            table_id = f"blk_{uuid.uuid4().hex[:12]}"
+                            table_data = {
+                                "columns": table["columns"],
+                                "rows": table["rows"],
+                                "title": table.get("title") or "Attached table",
+                                "source": table.get("source") or "",
+                            }
+                            yield _sse({"type": "v5", "event": {
+                                "type": "block.start", "block_id": table_id,
+                                "seq": v5_seq,
+                                "data": {"type": "table", "state": "streaming"}}})
+                            v5_seq += 1
+                            yield _sse({"type": "v5", "event": {
+                                "type": "block.complete", "block_id": table_id,
+                                "seq": v5_seq,
+                                "data": {"type": "table", "text": "",
+                                          "data": table_data,
+                                          "provenance": {
+                                              "engine": "attachment_parser",
+                                              "source": table_data["source"]}}}})
+                            v5_seq += 1
+                            producer_blocks.append(ContentBlock(
+                                block_id=table_id, type="table", state="complete",
+                                text="", data=table_data,
+                                provenance={"engine": "attachment_parser",
+                                            "source": table_data["source"]}))
                     # RG-D: surface record-embedded assets for the
                     # retrieved documents as typed image/gallery blocks —
                     # authorized delivery via /api/v5/assets/{id}. The

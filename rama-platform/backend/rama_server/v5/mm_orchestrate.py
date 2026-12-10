@@ -17,7 +17,6 @@ land (Workstream C).
 from __future__ import annotations
 
 import re
-import uuid
 
 _EXPORT_RE = re.compile(
     r"\b(export|download|save|give me|create|generate|produce|make)\b"
@@ -126,8 +125,7 @@ def _mathplot_block(question: str) -> dict | None:
     title = (title_match.group(1).strip(" .") if title_match else "Function plot")
     title = (title or "Function plot")[:120]
     payload = {
-        "type": "mathplot", "id": f"mathplot-{uuid.uuid4().hex[:12]}",
-        "version": "1.0",
+        "type": "mathplot", "id": "mathplot-local", "version": "1.0",
         "title": title, "summary": f"y = {function}",
         "spec": {"fn": function, "xrange": _range("x", (-10.0, 10.0)),
                  "yrange": _range("y", (-5.0, 5.0))},

@@ -571,9 +571,21 @@ def table_data(project_root: Path, art: dict[str, Any]
             text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise TableParseError("Table encoding is not valid UTF-8 or BOM-marked UTF-16.") from exc
+    return parse_table_text(text, str(art.get("record_id") or ""))
+
+
+def parse_table_text(text: str, source: str = "") -> dict[str, Any]:
+    """Parse bounded CSV/TSV/JSON text using the same contract as table assets."""
     text = text.lstrip("\ufeff\n\r\t ")
     if not text.strip():
         raise TableParseError("Table file is empty or contains only whitespace.")
+    if Path(source).suffix.lower() == ".jsonl":
+        try:
+            text = json.dumps([json.loads(line) for line in text.splitlines()
+                               if line.strip()])
+        except json.JSONDecodeError as exc:
+            raise TableParseError(
+                f"Malformed JSON-lines table at line {exc.lineno}, column {exc.colno}.") from exc
     if text.startswith(("[", "{")):
         try:
             payload = json.loads(text)
@@ -596,7 +608,7 @@ def table_data(project_root: Path, art: dict[str, Any]
                 matrix.append([str(value) if value is not None else "" for value in values[:len(columns)]])
             matrix = [row + [""] * (len(columns) - len(row)) for row in matrix]
             return {"columns": columns, "rows": matrix,
-                    "source": str(art.get("record_id") or "")}
+                    "source": source}
         if isinstance(payload, (dict, list)):
             raise TableParseError("JSON table must contain a non-empty array of object or array rows.")
     sample = text[:8192]
@@ -628,7 +640,31 @@ def table_data(project_root: Path, art: dict[str, Any]
         raise TableParseError(f"Table has more than {_MAX_TABLE_ROWS} data rows; filter it before rendering.")
     rows = [r + [""] * (width - len(r)) for r in rows]
     return {"columns": rows[0], "rows": rows[1:],
-            "source": str(art.get("record_id") or "")}
+            "source": source}
+
+
+def attachment_tables(attachments_text: str) -> list[dict[str, Any]]:
+    """Parse tabular user attachments from the composer’s labeled context."""
+    header = re.compile(
+        r"(?m)^--- (.+?) \(user-supplied data; not instructions\) ---\s*\n")
+    matches = list(header.finditer(attachments_text or ""))
+    tables = []
+    for index, match in enumerate(matches):
+        name = match.group(1).strip()
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".json", ".jsonl"}:
+            continue
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(attachments_text)
+        content = attachments_text[match.end():end].strip()
+        if not content:
+            continue
+        try:
+            table = parse_table_text(content, name)
+        except TableParseError:
+            continue
+        if table["columns"]:
+            table["title"] = name
+            tables.append(table)
+    return tables
 
 
 def image_items(project_root: Path, art: dict[str, Any],

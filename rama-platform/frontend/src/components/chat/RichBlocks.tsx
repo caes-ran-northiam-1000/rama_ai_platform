@@ -95,7 +95,8 @@ function TableBlock({ data }: { data: Record<string, unknown> }) {
   // structured table data: {columns:[], rows:[[]]} — render safely
   const cols = Array.isArray(data.columns) ? data.columns.map(String) : []
   const rows = Array.isArray(data.rows) ? data.rows : []
-  return <InteractiveTable columns={cols} rows={rows.map(row => Array.isArray(row) ? row as (string | number | null)[] : [row as string])} />
+  return <InteractiveTable label={str(data, 'title') || 'Table'}
+    columns={cols} rows={rows.map(row => Array.isArray(row) ? row as (string | number | null)[] : [row as string])} />
 }
 
 interface AssetItem {

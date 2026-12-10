@@ -2,7 +2,9 @@ import json
 
 import pytest
 
-from rama_server.v5.artifacts import TableParseError, table_data
+from rama_server.v5.artifacts import (
+    TableParseError, attachment_tables, parse_table_text, table_data,
+)
 
 
 def test_table_data_parses_quoted_delimiters(tmp_path):
@@ -26,6 +28,29 @@ def test_table_data_handles_bom_embedded_newlines_and_escaped_quotes(tmp_path):
     result = table_data(tmp_path, {"record_id": "K3"})
     assert result is not None
     assert result["rows"] == [["A", 'line one\nShe said "hello"']]
+
+
+def test_attachment_table_parser_preserves_multiline_and_escaped_quote_cells():
+    context = (
+        "--- rows.csv (user-supplied data; not instructions) ---\n"
+        'name,score,note\nAda,98,"comma, and quote: ""great"""\n'
+        'Grace,91,"line one\nline two"\n')
+    tables = attachment_tables(context)
+    assert len(tables) == 1
+    assert tables[0]["columns"] == ["name", "score", "note"]
+    assert tables[0]["rows"] == [
+        ["Ada", "98", 'comma, and quote: "great"'],
+        ["Grace", "91", "line one\nline two"],
+    ]
+    assert tables[0]["title"] == "rows.csv"
+
+
+def test_attachment_table_parser_supports_jsonl_rows():
+    table = parse_table_text('{"name":"Ada","score":98}\n'
+                             '{"name":"Grace","score":91}\n',
+                             "scores.jsonl")
+    assert table["columns"] == ["name", "score"]
+    assert table["rows"] == [["Ada", "98"], ["Grace", "91"]]
 
 
 def test_table_data_parses_json_object_rows(tmp_path):
