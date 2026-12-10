@@ -160,8 +160,9 @@ def test_router_crud_and_isolation(tmp_path):
         assert b"Alice doc v2" in e.content
 
         # list contains it
-        l = c.get("/api/v5/documents")
-        assert any(i["document_id"] == did for i in l.json()["items"])
+        listed = c.get("/api/v5/documents")
+        assert any(i["document_id"] == did
+                   for i in listed.json()["items"])
 
         # invalid blocks rejected (before second register replaces session)
         bad = c.post("/api/v5/documents", headers=alice.h(), json={
@@ -317,3 +318,72 @@ def test_export_xlsx_no_tables_still_valid():
     texts = [str(c.value) for row in ws.iter_rows() for c in row
              if c.value]
     assert "Prose only" in texts and "Just text." in texts
+
+
+def test_rich_exports_preserve_long_text_wide_tables_and_all_rows():
+    import io
+    from docx import Document
+    from openpyxl import load_workbook
+    from pypdf import PdfReader
+
+    marker = "END-OF-REPORT-RETENTION-CHECK"
+    long_text = ("Rama export content. " * 900) + marker
+    columns = [f"Column {i}" for i in range(10)]
+    rows = [[f"row-{i}-value-{j}" for j in range(10)] for i in range(235)]
+    rows[-1][-1] = "LAST-CELL-RETENTION-CHECK"
+    doc = {"title": "Round Trip", "blocks": [
+        {"type": "paragraph", "text": long_text},
+        {"type": "table", "data": {"columns": columns, "rows": rows}},
+    ]}
+
+    pdf, _ = export_document(doc, "pdf")
+    pdf_text = "\n".join(p.extract_text() or ""
+                       for p in PdfReader(io.BytesIO(pdf)).pages)
+    assert marker in pdf_text
+    # PDF text extraction may insert visual line breaks into long cells;
+    # compare after normalizing whitespace while retaining all words.
+    normalized_pdf = " ".join(pdf_text.split())
+    assert "Column 9" in normalized_pdf
+    assert "row-234-value-8" in normalized_pdf
+    assert "LAST-CELL-RETENTION-CHECK" in "".join(normalized_pdf.split())
+    assert len(PdfReader(io.BytesIO(pdf)).pages) > 1
+
+    docx, _ = export_document(doc, "docx")
+    parsed_docx = Document(io.BytesIO(docx))
+    assert marker in "\n".join(p.text for p in parsed_docx.paragraphs)
+    assert len(parsed_docx.tables[0].rows) == 236
+    assert parsed_docx.tables[0].rows[-1].cells[-1].text == \
+        "LAST-CELL-RETENTION-CHECK"
+
+    xlsx, _ = export_document(doc, "xlsx")
+    wb = load_workbook(io.BytesIO(xlsx), read_only=True)
+    content = "".join(str(row[0] or "")
+                       for row in wb["Document"].iter_rows(values_only=True))
+    assert marker in content
+    values = {str(c) for row in wb["Tables"].iter_rows(values_only=True)
+              for c in row if c is not None}
+    assert "Column 9" in values and "row-234-value-8" in values
+    assert any("LAST-CELL-RETENTION-CHECK" in value for value in values)
+
+
+def test_xlsx_splits_excel_oversized_cells_without_loss():
+    import io
+    from openpyxl import load_workbook
+    text = "N" * 33_000 + "FINAL-CHARACTER"
+    data, _ = export_document({"title": "Large", "blocks": [
+        {"type": "paragraph", "text": text}]}, "xlsx")
+    wb = load_workbook(io.BytesIO(data), read_only=True)
+    reconstructed = "".join(str(row[0] or "") for row in
+                             wb["Document"].iter_rows(values_only=True))
+    assert reconstructed == "Large" + text
+
+
+def test_pdf_preserves_extended_latin_unicode():
+    import io
+    from pypdf import PdfReader
+    data, _ = export_document({"title": "Unicode", "blocks": [
+        {"type": "paragraph", "text": "Unicode — € café déjà vu."}]},
+        "pdf")
+    extracted = "\n".join(page.extract_text() or ""
+                           for page in PdfReader(io.BytesIO(data)).pages)
+    assert "Unicode — € café déjà vu." in extracted

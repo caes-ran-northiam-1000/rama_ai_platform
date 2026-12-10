@@ -212,7 +212,7 @@ class ContentDocumentService:
                 raise KeyError(document_id)
             new_title = (title or "").strip()[:MAX_TITLE] \
                 if title is not None else r["title"]
-            new_blocks = blocks_json = None
+            blocks_json = None
             if blocks is not None:
                 blocks_json = json.dumps([b.to_dict() for b in blocks],
                                          ensure_ascii=False)
@@ -455,63 +455,112 @@ def _table_parts(b: Mapping[str, Any]) -> tuple[list[str], list[list]]:
     return cols, norm
 
 
-def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
-    from fpdf import FPDF
-    pdf = FPDF()
+def _excel_safe_chunks(value: Any, limit: int = 32_767) -> list[str]:
+    """Split text at Excel's per-cell limit without dropping any content."""
+    text = str(value if value is not None else "")
+    if not text:
+        return [""]
+    return [text[i:i + limit] for i in range(0, len(text), limit)]
 
-    def mc(h: float, text: str, size_font: str = "helvetica",
-           style: str = "", size: int = 10) -> None:
-        # multi_cell defaults new_x=RIGHT in fpdf2 — pin LMARGIN so
-        # consecutive blocks never lose horizontal space.
-        pdf.set_font(size_font, style, size)
-        pdf.multi_cell(0, h, text, new_x="LMARGIN", new_y="NEXT")
-    pdf.set_auto_page_break(True, margin=15)
-    pdf.add_page()
-    mc(9, str(doc.get("title") or "Untitled"), style="B", size=16)
-    pdf.ln(2)
+
+def _excel_rows(cells: list[Any], width: int) -> list[list[str]]:
+    """Represent overlong table cells on continuation rows losslessly."""
+    chunks = [_excel_safe_chunks(c) for c in cells[:width]]
+    chunks.extend([ [""] for _ in range(width - len(chunks)) ])
+    height = max((len(c) for c in chunks), default=1)
+    return [[chunks[col][row] if row < len(chunks[col]) else ""
+             for col in range(width)] for row in range(height)]
+
+
+def _export_pdf(doc: Mapping[str, Any]) -> tuple[bytes, str]:
+    import io
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (LongTable, Paragraph,
+                                    SimpleDocTemplate, Spacer, TableStyle,
+                                    Preformatted)
+
+    buffer = io.BytesIO()
+    story = []
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle("RamaBody", parent=styles["BodyText"],
+                          fontName="Helvetica", fontSize=9, leading=12,
+                          spaceAfter=5, wordWrap="CJK")
+    heading = ParagraphStyle("RamaHeading", parent=styles["Heading2"],
+                             fontName="Helvetica-Bold", wordWrap="CJK")
+    code_style = ParagraphStyle("RamaCode", parent=body,
+                                fontName="Courier", fontSize=7, leading=9)
+    story.append(Paragraph(escape(str(doc.get("title") or "Untitled")),
+                           styles["Title"]))
+    story.append(Spacer(1, 6))
+    wide_tables = any(
+        str(block.get("type") or "") == "table"
+        and len(_table_parts(block)[0]) > 5
+        for block in _blocks_of(doc)
+    )
+    page_size = landscape(A4) if wide_tables else A4
     for b in _blocks_of(doc):
         t = str(b.get("type") or "")
         text = str(b.get("text") or "")
-        data = b.get("data") or {}
         if t == "table":
             cols, rows = _table_parts(b)
             if cols:
-                ncol = max(1, min(len(cols), 8))
-                colw = pdf.epw / ncol
-                pdf.set_font("helvetica", "B", 9)
-                for c in cols[:ncol]:
-                    pdf.cell(colw, 6, str(c)[:40], border=1)
-                pdf.ln()
-                pdf.set_font("helvetica", "", 9)
-                for r in rows[:200]:
-                    cells = (r if isinstance(r, list) else [r])[:ncol]
-                    cells += [""] * (ncol - len(cells))
-                    for c in cells:
-                        pdf.cell(colw, 5, str(c)[:60], border=1)
-                    pdf.ln()
-                pdf.ln(2)
+                cell_style = ParagraphStyle(
+                    f"RamaTableCell{len(story)}", fontName="Helvetica",
+                    fontSize=7, leading=8, alignment=TA_LEFT, wordWrap="CJK")
+                head_style = ParagraphStyle(
+                    f"RamaTableHead{len(story)}", parent=cell_style,
+                    fontName="Helvetica-Bold")
+                table_data = [[Paragraph(escape(str(c)), head_style)
+                               for c in cols]]
+                for row in rows:
+                    values = list(row) if isinstance(row, (list, tuple)) else [row]
+                    values.extend([""] * max(0, len(cols) - len(values)))
+                    table_data.append([
+                        Paragraph(escape(str(value if value is not None else "")),
+                                  cell_style)
+                        for value in values[:len(cols)]
+                    ])
+                long_table = LongTable(
+                    table_data,
+                    colWidths=[(page_size[0] - 28 * mm) / len(cols)] * len(cols),
+                    repeatRows=1,
+                    splitByRow=1,
+                )
+                long_table.setStyle(TableStyle([
+                    ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#777777")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EDF3")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                ]))
+                story.extend([long_table, Spacer(1, 6)])
                 continue
         if t in ("code", "mermaid", "chart", "math", "ascii", "diff"):
-            mc(4, text[:8000] or " ", size_font="courier", size=8)
-            pdf.ln(1)
+            story.append(Preformatted(text or " ", code_style))
+            story.append(Spacer(1, 4))
             continue
         if t == "heading":
-            lvl = int(data.get("level") or 1)
-            mc(7, text[:200] or " ", style="B",
-               size=max(10, 16 - lvl))
+            story.append(Paragraph(escape(text or " "), heading))
             continue
         if t in ("image", "gallery", "audio", "video", "document",
                  "chart", "map", "widget"):
-            mc(5, f"[{t}: {text[:120] or 'media block'}]",
-               style="I", size=9)
+            story.append(Paragraph(escape(f"[{t}: {text or 'media block'}]"),
+                                   body))
             continue
-        # markdown-family + everything else: plain readable text
-        mc(5, text[:8000] or " ")
-        pdf.ln(1)
-    import io
-    buf = io.BytesIO()
-    pdf.output(buf)
-    return buf.getvalue(), "application/pdf"
+        story.append(Paragraph(escape(text or " ").replace("\n", "<br/>"), body))
+    SimpleDocTemplate(
+        buffer, pagesize=page_size,
+        leftMargin=14 * mm, rightMargin=14 * mm,
+        topMargin=14 * mm, bottomMargin=14 * mm,
+    ).build(story)
+    return buffer.getvalue(), "application/pdf"
 
 
 def _export_docx(doc: Mapping[str, Any]) -> tuple[bytes, str]:
@@ -527,31 +576,31 @@ def _export_docx(doc: Mapping[str, Any]) -> tuple[bytes, str]:
         if t == "table":
             cols, rows = _table_parts(b)
             if cols:
-                tbl = d.add_table(rows=1 + min(len(rows), 500),
+                tbl = d.add_table(rows=1 + len(rows),
                                   cols=max(1, len(cols)))
                 for j, c in enumerate(cols):
-                    tbl.rows[0].cells[j].text = str(c)[:200]
-                for i, r in enumerate(rows[:500]):
+                    tbl.rows[0].cells[j].text = str(c)
+                for i, r in enumerate(rows):
                     cells = r if isinstance(r, list) else [r]
                     for j, c in enumerate(cells[:len(cols)]):
-                        tbl.rows[i + 1].cells[j].text = str(c)[:500]
+                        tbl.rows[i + 1].cells[j].text = str(c)
                 continue
         if t == "heading":
             lvl = min(6, max(1, int(data.get("level") or 1) + 1))
-            d.add_heading(text[:300] or " ", level=lvl)
+            d.add_heading(text or " ", level=lvl)
             continue
         if t in ("code", "mermaid", "chart", "math", "ascii", "diff"):
             p = d.add_paragraph()
-            run = p.add_run(text[:8000] or " ")
+            run = p.add_run(text or " ")
             run.font.name = "Courier New"
             run.font.size = Pt(9)
             continue
         if t in ("image", "gallery", "audio", "video", "document",
                  "chart", "map", "widget"):
-            d.add_paragraph(f"[{t}: {text[:120] or 'media block'}]")
+            d.add_paragraph(f"[{t}: {text or 'media block'}]")
             continue
         style = "List Bullet" if t == "list" else "Normal"
-        for para in (text[:8000] or " ").split("\n") or [""]:
+        for para in (text or " ").split("\n") or [""]:
             d.add_paragraph(para, style=style)
     buf = io.BytesIO()
     d.save(buf)
@@ -567,7 +616,9 @@ def _export_xlsx(doc: Mapping[str, Any]) -> tuple[bytes, str]:
     ws = wb.active
     ws.title = "Document"
     # Title row
-    ws.append([str(doc.get("title") or "Untitled")])
+    title_chunks = _excel_safe_chunks(doc.get("title") or "Untitled")
+    for chunk in title_chunks:
+        ws.append([chunk])
     ws["A1"].font = ws["A1"].font.copy(bold=True)
     # Tabular content -> "Tables" sheet; everything else -> "Content" sheet
     tables = [b for b in _blocks_of(doc)
@@ -576,31 +627,31 @@ def _export_xlsx(doc: Mapping[str, Any]) -> tuple[bytes, str]:
              if str(b.get("type")) not in ("table", "data_grid")]
     if tables:
         tws = wb.create_sheet("Tables")
-        r = 1
-        for b in tables[:50]:
+        for b in tables:
             cols, rows = _table_parts(b)
             if cols:
-                tws.append([str(c)[:100] for c in cols])
-                for row in rows[:5000]:
+                tws.append([_excel_safe_chunks(c)[0] for c in cols])
+                for row in rows:
                     cells = row if isinstance(row, list) else [row]
-                    tws.append([str(c)[:500] for c in
-                                (cells + [""] * len(cols))[:len(cols)]])
-                r += 2
+                    for continuation in _excel_rows(cells, len(cols)):
+                        tws.append(continuation)
             else:
-                tws.append([str(b.get("text") or "")[:500]])
-                r += 1
+                for chunk in _excel_safe_chunks(b.get("text") or ""):
+                    tws.append([chunk])
         for i in range(1, 17):
             tws.column_dimensions[get_column_letter(i)].width = 18
     # Non-tabular content as readable rows — honest text representation,
     # structured types noted explicitly rather than silently dropped.
-    for b in other[:5000]:
+    for b in other:
         t = str(b.get("type") or "")
         text = str(b.get("text") or "")
         if t in ("image", "gallery", "audio", "video", "document",
                  "chart", "map", "widget"):
-            ws.append([f"[{t}: {text[:200] or 'media block'}]"])
+            for chunk in _excel_safe_chunks(f"[{t}: {text or 'media block'}]"):
+                ws.append([chunk])
         else:
-            ws.append([text[:2000] or " "])
+            for chunk in _excel_safe_chunks(text or " "):
+                ws.append([chunk])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue(), \
