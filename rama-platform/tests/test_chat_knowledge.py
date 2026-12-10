@@ -203,6 +203,61 @@ def test_chat_falls_back_to_rama_default_when_saved_model_cannot_start(
     assert not done.get("error")
 
 
+def test_chat_retries_saved_model_failure_before_first_token(client, monkeypatch):
+    from rama_server.llm.backends import BackendError
+
+    class _RamaFallback:
+        name = "rama-fallback-test"
+        is_local = True
+
+        async def stream(self, messages, params, cancel):
+            yield "Recovered before any saved-model output."
+
+        def info(self):
+            return {"backend": self.name, "model": "fallback", "loaded": True}
+
+        async def close(self):
+            return None
+
+    class _UnavailableSelected:
+        async def stream(self, messages, params, cancel):
+            raise BackendError("simulated runtime failure")
+            yield "unreachable"
+
+        async def close(self):
+            return None
+
+    user = register(client, "profile_runtime_fallback")
+    app = client.app
+    fallback = _RamaFallback()
+    app.state.models.backend = fallback
+    profile = app.state.platform.save_profile(
+        "Flaky model", "flaky-test-backend", {},
+        owner_id=user.data["user_id"])
+
+    async def warm_profile(profile_id, _kind, _config):
+        app.state.models._profile_backends[profile_id] = _UnavailableSelected()
+        return {"backend": "flaky-test-backend", "loaded": True}
+
+    monkeypatch.setattr(app.state.models, "warm_profile", warm_profile)
+    response = user.req("POST", "/api/chat/stream", json={
+        "question": "Answer with the flaky saved model.",
+        "model_profile_id": profile["profile_id"],
+        "use_knowledge": False,
+    })
+    assert response.status_code == 200, response.text
+    events = sse_events(response.text)
+    fallback_events = [event for event in events
+                       if event["type"] == "model_progress"
+                       and "Rama · Default handled" in event.get("label", "")]
+    assert fallback_events
+    tokens = "".join(event.get("text", "") for event in events
+                     if event["type"] == "token")
+    assert "Recovered before any saved-model output." in tokens
+    done = next(event for event in events if event["type"] == "done")
+    assert not done.get("error")
+
+
 def test_chat_completion_skips_serial_followup_generation(client, monkeypatch):
     """Optional follow-up chips must not hold the answer's completion event."""
     import rama_server.rag.pipeline as rag_pipeline

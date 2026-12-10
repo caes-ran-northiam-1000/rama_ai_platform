@@ -875,6 +875,12 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                 elif ev["type"] == "done":
                     final = ev
                     ev["context"] = context
+                    if request.app.state.models.request_used_fallback:
+                        yield _sse({"type": "model_progress",
+                                    "id": "selected-model",
+                                    "label": "Selected model failed before responding; Rama · Default handled this response",
+                                    "status": "complete",
+                                    "details": "The saved model failed before producing output. Rama · Default completed the response; review the selected model in AI Settings."})
                     if pre_ids is not None:
                         ev["message_id"] = pre_ids[1]
                     if syd is not None and syd.flags.get("sydney_rag_v1"):

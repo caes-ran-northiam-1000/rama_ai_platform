@@ -464,6 +464,56 @@ def test_saved_model_routes_one_request_without_replacing_rama_default(tmp_path)
     asyncio.run(go())
 
 
+def test_saved_model_runtime_failure_falls_back_only_before_output(tmp_path):
+    import threading
+    from rama_server.llm.backends import BackendError
+
+    class _ReplyBackend(_FakeBackend):
+        def __init__(self, name, chunks):
+            super().__init__()
+            self.name = name
+            self.chunks = chunks
+
+        async def stream(self, messages, params, cancel):
+            self.stream_calls += 1
+            for chunk in self.chunks:
+                if isinstance(chunk, Exception):
+                    raise chunk
+                yield chunk
+
+        def info(self):
+            return {"backend": self.name, "model": self.name, "loaded": True}
+
+    manager = ModelManager(tmp_path, [], 1)
+    default = _ReplyBackend("rama-default", ["default reply"])
+    broken = _ReplyBackend("selected", [BackendError("unavailable")])
+    partial = _ReplyBackend("selected-partial", [
+        "partial output", BackendError("disconnected")])
+    manager.backend = default
+    manager._fallback_backend = default
+    manager._profile_backends.update({"broken": broken, "partial": partial})
+
+    async def collect(profile_id):
+        async with manager.route_profile(profile_id):
+            chunks = [chunk async for chunk in manager.stream(
+                [], GenParams(), threading.Event())]
+            return chunks, manager.request_used_fallback
+
+    assert asyncio.run(collect("broken")) == (["default reply"], True)
+    assert default.stream_calls == 1
+
+    async def partial_failure():
+        async with manager.route_profile("partial"):
+            chunks = []
+            with pytest.raises(BackendError):
+                async for chunk in manager.stream([], GenParams(), threading.Event()):
+                    chunks.append(chunk)
+            return chunks
+
+    assert asyncio.run(partial_failure()) == ["partial output"]
+    assert default.stream_calls == 1
+
+
 def test_gateway_stream_is_real_async_iterator():
     """Adapter.stream yields chunks — not a coroutine returning an iterator."""
     import inspect

@@ -48,11 +48,15 @@ class ModelManager:
         self._profile_lock = asyncio.Lock()
         self._request_profile: ContextVar[str | None] = ContextVar(
             f"rama_model_profile_{id(self)}", default=None)
+        self._request_used_fallback: ContextVar[bool] = ContextVar(
+            f"rama_model_fallback_{id(self)}", default=False)
 
     @property
     def current_backend(self) -> ModelBackend:
         """Backend serving this async request, or Rama's configured default."""
         profile_id = self._request_profile.get()
+        if profile_id and self._request_used_fallback.get():
+            return self._fallback_backend
         return self._profile_backends.get(profile_id, self._fallback_backend) if profile_id else self._fallback_backend
 
     @property
@@ -174,10 +178,17 @@ class ModelManager:
         if profile_id not in self._profile_backends:
             raise BackendError("Selected model is not warm yet. Retry after it finishes loading.")
         token = self._request_profile.set(profile_id)
+        fallback_token = self._request_used_fallback.set(False)
         try:
             yield
         finally:
             self._request_profile.reset(token)
+            self._request_used_fallback.reset(fallback_token)
+
+    @property
+    def request_used_fallback(self) -> bool:
+        """Whether this routed request recovered through Rama's default model."""
+        return self._request_used_fallback.get()
 
     async def close(self) -> None:
         backends = [self.backend, self._fallback_backend, *self._profile_backends.values()]
@@ -282,6 +293,8 @@ class ModelManager:
 
     def status(self) -> dict[str, Any]:
         profile_id = self._request_profile.get()
+        if self._request_used_fallback.get():
+            profile_id = None
         backend = self.current_backend
         info = backend.info()
         embedder_info = self.embedder.info() if self.embedder else {}
@@ -311,11 +324,30 @@ class ModelManager:
             self._waiting -= 1
         self._active += 1
         backend = self.current_backend
+        profile_id = self._request_profile.get()
+        fallback = (self._fallback_backend
+                    if profile_id and backend is not self._fallback_backend
+                    else None)
+        emitted = False
         try:
-            async for chunk in backend.stream(messages, params, cancel):
-                if cancel.is_set():
-                    break
-                yield chunk
+            try:
+                async for chunk in backend.stream(messages, params, cancel):
+                    if cancel.is_set():
+                        break
+                    emitted = emitted or bool(chunk)
+                    yield chunk
+            except Exception as exc:
+                if fallback is None or emitted or cancel.is_set():
+                    raise
+                log.warning(
+                    "saved model failed before output; trying Rama default (%s): %s",
+                    profile_id, type(exc).__name__)
+                async for chunk in fallback.stream(messages, params, cancel):
+                    if cancel.is_set():
+                        break
+                    emitted = emitted or bool(chunk)
+                    yield chunk
+                self._request_used_fallback.set(True)
         finally:
             self._active -= 1
             self._sem.release()
