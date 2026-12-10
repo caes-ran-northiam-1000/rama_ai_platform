@@ -177,6 +177,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; letter-spacing: 0;
 }
 img.brand-mark { display: block; object-fit: contain; background: transparent; }
+[data-mode='dark'] img.brand-mark { filter: invert(1); }
 
 .nav { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; max-height: 45%; overflow-y: auto; min-height: 0; }
 .nav-item {
