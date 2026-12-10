@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .capabilities import model_supports
+
 
 @dataclass(frozen=True)
 class ImageRoute:
@@ -16,7 +18,7 @@ def select_image_path(chat_model: dict[str, Any], attachments: list[Any],
     if len(attachments) > maximum:
         return ImageRoute("unsupported_too_many", f"This model accepts at most {maximum} images per request.")
     vision = config.get("vision") if isinstance(config.get("vision"), dict) else {}
-    if chat_model.get("supports_images") and vision.get("native_enabled", True):
+    if model_supports(chat_model, "image") and vision.get("native_enabled", True):
         return ImageRoute("native", "The selected chat model will receive the image directly.")
     helper = vision.get("helper_model_id")
     if helper and helper_healthy:

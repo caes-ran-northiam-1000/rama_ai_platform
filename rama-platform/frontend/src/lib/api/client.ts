@@ -245,6 +245,7 @@ export const api = {
     getShared: (token: string) => ramaApi.getSharedArtifact(token)
   },
   models: {
+    capabilities: () => ramaApi.modelCapabilities(),
     status: () => ramaApi.modelStatus(),
     activate: (body: { backend: string; config: Record<string, unknown>;
         save_as?: string; make_default?: boolean }) => ramaApi.activateModel(body),

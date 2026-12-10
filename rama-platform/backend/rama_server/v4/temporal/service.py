@@ -26,7 +26,6 @@ Query surface (API-ready):
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import threading
 import uuid
@@ -37,10 +36,10 @@ from typing import Any
 from collections.abc import Iterator, Mapping, Sequence
 
 from ... import dbutil
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 from .model import TemporalRecord, _iso, parse_ts, utcnow
 
-DEFAULT_DB = store_path(Path("data"), "v4", "v4_temporal.sqlite3")
+DEFAULT_DB = store_path(canonical_data_root(), "v4", "v4_temporal.sqlite3")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS v4t_facts (
@@ -109,9 +108,7 @@ class TemporalStore:
 
     def __init__(self, db_path: str | Path | None = None):
         if db_path is None:
-            root = os.environ.get("RAMA_DATA_ROOT")
-            db_path = store_path(Path(root), "v4", "v4_temporal.sqlite3") if root \
-                else DEFAULT_DB
+            db_path = DEFAULT_DB
         self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()

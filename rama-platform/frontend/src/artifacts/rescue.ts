@@ -194,6 +194,10 @@ export function rescueJsonCharts(source: string): string {
         if (recovered) return recovered
       }
     }
+    const kind = String(spec.type ?? spec.kind ?? '').toLowerCase()
+    if (kind === 'mathplot' && (typeof spec.fn === 'string' || Array.isArray(spec.points))) {
+      return toEnvelope('mathplot', spec) ?? whole
+    }
     if (Array.isArray(spec.data) && (spec.data as Record<string, unknown>[]).some(
       trace => Array.isArray(trace.x) && Array.isArray(trace.y),
     )) return toEnvelope('plotly', spec) ?? whole

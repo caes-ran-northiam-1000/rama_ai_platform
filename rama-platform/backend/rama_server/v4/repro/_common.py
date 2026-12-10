@@ -7,7 +7,7 @@ canonical sorted-key JSON, sha256 content hashes.
 """
 from __future__ import annotations
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 import hashlib
 import json
 import os
@@ -66,9 +66,7 @@ def default_db_path() -> Path:
     override = os.environ.get(ENV_DB_PATH)
     if override:
         return Path(override)
-    # _common.py -> repro -> v4 -> rama_server -> backend
-    backend_dir = Path(__file__).resolve().parents[3]
-    return store_path(backend_dir / "data", "v4", DB_FILENAME)
+    return store_path(canonical_data_root(), "v4", DB_FILENAME)
 
 
 # Sections of a record that participate in replay comparison, in the order

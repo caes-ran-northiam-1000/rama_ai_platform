@@ -118,6 +118,23 @@ def test_embed_absent_without_embedder():
     assert "model.local-daemon.embed" not in ids
 
 
+def test_image_capability_requires_shared_explicit_profile_declaration():
+    manager = _FakeManager()
+    manager.profile = {"backend": "remote", "config": {"supports_images": True}}
+    reg = build_capability_registry(manager=manager)
+    image = reg.get("model.local-daemon.image")
+    assert image.kind is CapabilityKind.IMAGE
+    assert image.locality == "local"
+    assert image.status is CapabilityStatus.AVAILABLE
+
+
+def test_model_provider_health_is_reported_without_live_probe():
+    reg = build_capability_registry(manager=_FakeManager())
+    model = next(provider for provider in reg.providers()
+                 if provider.name == "local-daemon")
+    assert model.health == "not-probed"
+
+
 def test_locality_from_transport_truth():
     local = build_capability_registry(manager=_FakeManager(is_local=True))
     remote = build_capability_registry(manager=_FakeManager(is_local=False))
@@ -235,6 +252,9 @@ def test_endpoint_lists_capabilities(tmp_path):
         # providers section aggregates registrations
         pnames = {p["name"] for p in body["providers"]}
         assert "v5.compute" in pnames and "knowledge.connectors" in pnames
+        model_provider = next(p for p in body["providers"]
+                              if p["name"] == "local-daemon")
+        assert model_provider["health"] == "ready"
 
 
 def test_locality_follows_backend_swap_same_app(tmp_path):

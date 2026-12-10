@@ -14,5 +14,10 @@
   "ocr-text.png": {
     "source": "Generated locally; synthetic OCR fixture",
     "expected_content": "RAMA OCR TEST 2042"
+  },
+  "speech-grounded.wav": {
+    "source": "Generated locally with macOS Samantha TTS; synthetic speech fixture.",
+    "expected_content": "Hello Rama. One, two, three. The sky is blue.",
+    "canonical_expected_transcript": "Hello Rama. 1, 2, 3. The sky is blue."
   }
 }

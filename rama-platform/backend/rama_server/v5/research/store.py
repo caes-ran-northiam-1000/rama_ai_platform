@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Mapping
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 
 from ... import dbutil
 
@@ -407,5 +407,5 @@ def _iso(epoch: float | None) -> str | None:
 
 def default_store_path(data_root: str | Path | None = None) -> Path:
     """Canonical location under the active grouped or legacy data layout."""
-    root = Path(data_root) if data_root else Path("data")
+    root = Path(data_root) if data_root else canonical_data_root()
     return store_path(root, "v5", DEFAULT_DB_NAME)

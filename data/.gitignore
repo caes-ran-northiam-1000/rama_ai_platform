@@ -1,3 +1,0 @@
-# Local datasets, databases, credentials, and generated runtime files stay out of Git.
-*
-!.gitignore

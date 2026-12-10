@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api/client'
 import { useAppActions } from '../../lib/store/AppStore'
 import Icon from '../common/Icon'
+import ResourceCapabilityOverview from './ResourceCapabilityOverview'
 
 // Models admin page — /api/models/* (admin session). Backend tabs are
 // driven by status.backend_types; daemon connect/disconnect included.
@@ -65,6 +66,8 @@ export default function ModelsPage() {
   const a = useAppActions()
   const [st, setSt] = useState<Status | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
+  const [capabilities, setCapabilities] = useState<Awaited<ReturnType<typeof api.models.capabilities>> | null>(null)
+  const [capabilitiesLoading, setCapabilitiesLoading] = useState(false)
   const [savedCredentials, setSavedCredentials] = useState<SavedCredential[]>([])
   const [tab, setTab] = useState('ollama')
   const [cfg, setCfg] = useState<Record<string, string>>({ ...DEFAULT_CONFIG.ollama })
@@ -88,9 +91,13 @@ export default function ModelsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [s, p, credentials] = await Promise.all([api.models.status(), api.models.profiles(), api.models.providerCredentials()])
+      const [s, p, credentials, capabilitySnapshot] = await Promise.all([
+        api.models.status(), api.models.profiles(), api.models.providerCredentials(),
+        api.models.capabilities().catch(() => null),
+      ])
       setSt(s as Status); setProfiles(p as unknown as Profile[])
       setSavedCredentials(credentials as SavedCredential[])
+      setCapabilities(capabilitySnapshot)
       const status = s as Status
       const backend = status.backend ?? ''
       if (!['openai', 'anthropic', 'gemini', 'ollama'].includes(backend) && credentials.length) {
@@ -112,6 +119,12 @@ export default function ModelsPage() {
       }
       setErr('')
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed to load model status.') }
+  }, [])
+  const refreshCapabilities = useCallback(async () => {
+    setCapabilitiesLoading(true)
+    try { setCapabilities(await api.models.capabilities()) }
+    catch { setCapabilities(null) }
+    finally { setCapabilitiesLoading(false) }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -358,6 +371,7 @@ export default function ModelsPage() {
           })}
         </div>
         <div className="card md-stack md-activity-card"><div className="md-row between"><h2 className="card-title"><Icon name="activity" size={16} /> Activity log</h2><button className="btn sm" disabled={!activityLog.length} onClick={() => setActivityLog([])}>Clear</button></div><textarea className="md-activity-log" readOnly value={activityLog.join('\n')} placeholder="Connection tests, model discovery, activation, and credential changes appear here…" /></div>
+        <ResourceCapabilityOverview snapshot={capabilities} loading={capabilitiesLoading} onRefresh={() => void refreshCapabilities()} />
         <details className="card md-profiles-disclosure"><summary>Saved profiles</summary><div className="md-stack">
           <p className="md-mu md-sm" style={{ margin: 0 }}>Saved model choices stay warm and handle generation when selected in chat. Rama keeps the shared retrieval and fallback.</p>
           {profiles.map(p => <div key={p.profile_id} className="md-rowline">

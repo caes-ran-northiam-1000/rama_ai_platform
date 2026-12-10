@@ -4,6 +4,9 @@
 import { LONG_TIMEOUT_MS, rama } from '../http'
 
 export const modelApi = {
+  async modelCapabilities(): Promise<{ schema_version: string; capabilities: CapabilitySummary[]; providers: ProviderSummary[]; counts: Record<string, number> }> {
+    return rama('/api/v5/capabilities')
+  },
   async modelStatus(): Promise<Record<string, unknown>> {
     return rama('/api/models/status')
   },
@@ -56,4 +59,13 @@ export const modelApi = {
   async daemonDisconnect(): Promise<Record<string, unknown>> {
     return rama('/api/models/daemon/disconnect', { method: 'POST', body: {} })
   },
+}
+
+export type CapabilitySummary = {
+  id: string; kind: string; provider: string; status: string
+  locality: string; data_class_ceiling: string; enabled?: boolean | null
+}
+export type ProviderSummary = {
+  name: string; source: string; locality: string; health: string
+  capabilities: string[]
 }

@@ -22,6 +22,13 @@ describe('renderer smoke', () => {
     expect(screen.getByText('alpha')).toBeInTheDocument()
   })
 
+  it('DataTable renders the validated artifact spec and exposes exports', () => {
+    render(<DataTable spec={{ rows: [['Name', 'Score'], ['Ada', 9]] }} />)
+    expect(screen.getByText('Ada')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export TSV' })).toBeInTheDocument()
+  })
+
   it('TimelineView mounts its container for items', () => {
     // vis-timeline paints via its own DOM layer jsdom can't fully populate —
     // mounting without throwing is the meaningful check here.

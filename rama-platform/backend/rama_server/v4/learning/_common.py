@@ -17,7 +17,7 @@ method takes an ``actor`` mapping produced by the router layer::
 """
 from __future__ import annotations
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 import json
 import sqlite3
 import threading
@@ -30,7 +30,7 @@ from collections.abc import Iterator, Mapping
 
 from ... import dbutil
 
-DEFAULT_DB_PATH = store_path(Path("data"), "v4", "v4_learning.sqlite3")
+DEFAULT_DB_PATH = store_path(canonical_data_root(), "v4", "v4_learning.sqlite3")
 
 WRITER_ROLES = frozenset({"owner", "admin", "manager", "editor"})
 

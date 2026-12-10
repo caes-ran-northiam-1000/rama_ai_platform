@@ -15,7 +15,7 @@ The exception hierarchy mirrors the missions slice (``CollabError`` base,
 """
 from __future__ import annotations
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 import sqlite3
 from pathlib import Path
 
@@ -175,9 +175,8 @@ class InvalidStateError(CollabError):
 # ---------------------------------------------------------------------------
 
 def default_db_path() -> Path:
-    """Canonical collab store: ``<backend>/data/v4_collab.sqlite3``."""
-    return store_path(Path(__file__).resolve().parents[3] / "data",
-                      "v4", "v4_collab.sqlite3")
+    """Canonical collab store under Rama's single data root."""
+    return store_path(canonical_data_root(), "v4", "v4_collab.sqlite3")
 
 
 def connect(db: sqlite3.Connection | str | Path) -> sqlite3.Connection:

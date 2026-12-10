@@ -1,6 +1,6 @@
 {
   "server": {
-    "data_root": "data",
+    "data_root": "rama-platform/data",
     "max_upload_mb": 100,
     "max_body_mb": 8,
     "allowed_model_hosts": [
@@ -8,11 +8,12 @@
       "localhost",
       "api.anthropic.com",
       "generativelanguage.googleapis.com"
-    ]
+    ],
+    "enforce_canonical_data_root": true
   },
   "paths": {
-    "knowledge_store": "data/knowledge_store",
-    "feedback_store": "data/feedback/feedback.jsonl",
+    "knowledge_store": "knowledge_store",
+    "feedback_store": "platform/feedback/feedback.jsonl",
     "users_store": "platform/users"
   },
   "model": {

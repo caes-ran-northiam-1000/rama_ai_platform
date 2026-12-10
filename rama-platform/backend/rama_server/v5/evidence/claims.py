@@ -6,7 +6,6 @@ stdlib-only apart from ``dbutil`` so it can be unit-tested without FastAPI.
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import threading
 import time
@@ -15,7 +14,7 @@ from pathlib import Path
 from collections.abc import Mapping
 from typing import Any
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 from ... import dbutil
 
 # ------------------------------------------------------------------ vocab
@@ -97,11 +96,8 @@ DEFAULT_DB_NAME = "v5_evidence.sqlite3"
 
 
 def default_db_path() -> Path:
-    """``<data_root>/v5_evidence.sqlite3`` via ``RAMA_DATA_ROOT`` or cwd."""
-    env = os.environ.get("RAMA_DATA_ROOT")
-    if env:
-        return store_path(Path(env), "v5", DEFAULT_DB_NAME)
-    return store_path(Path.cwd() / "data", "v5", DEFAULT_DB_NAME)
+    """Resolve the active claims store inside Rama's one data root."""
+    return store_path(canonical_data_root(), "v5", DEFAULT_DB_NAME)
 
 
 def _utcnow() -> str:

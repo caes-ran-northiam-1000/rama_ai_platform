@@ -6,10 +6,9 @@ app or OWIS services.
 """
 from __future__ import annotations
 
-from ...data_paths import store_path
+from ...data_paths import canonical_data_root, store_path
 import hashlib
 import json
-import os
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
@@ -39,21 +38,8 @@ def content_hash(content: str | bytes) -> str:
 
 
 def default_db_path() -> Path:
-    """Resolve ``data/v4_evidence.sqlite3``.
-
-    Order: ``RAMA_DATA_ROOT`` env var, then the first ancestor of this file
-    containing a ``data/`` directory (``rama-platform/data`` in this repo),
-    then ``./data`` relative to the cwd.
-    """
-    env = os.environ.get("RAMA_DATA_ROOT")
-    if env:
-        return store_path(Path(env), "v4", DEFAULT_DB_NAME)
-    here = Path(__file__).resolve()
-    for ancestor in here.parents:
-        candidate = ancestor / "data"
-        if candidate.is_dir():
-            return store_path(candidate, "v4", DEFAULT_DB_NAME)
-    return store_path(Path.cwd() / "data", "v4", DEFAULT_DB_NAME)
+    """Resolve the active evidence store inside Rama's one data root."""
+    return store_path(canonical_data_root(), "v4", DEFAULT_DB_NAME)
 
 
 def dumps(value: Any) -> str:

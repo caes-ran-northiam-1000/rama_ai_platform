@@ -1014,6 +1014,17 @@ kbd{font:600 11px ui-monospace,monospace;border:1px solid currentColor;border-ra
 .md-page .md-provider-card .md-field{margin:2px 0}
 .md-page .md-provider-card .md-provider-actions{align-items:center}
 .md-page .md-activity-card{padding:18px 22px}
+.md-page .md-capability-overview{padding:18px 22px}
+.md-page .md-capability-counts{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.md-page .md-capability-counts b{color:var(--text)}
+.md-page .md-capability-providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.md-page .md-capability-provider{min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2,var(--bg))}
+.md-page .md-capability-provider .md-provider-heading strong{overflow-wrap:anywhere;font-size:13px}
+.md-page .md-capability-provider .md-provider-meta{padding-top:5px}
+.md-page .md-capability-details summary{cursor:pointer;color:var(--text-2,var(--muted));font-size:12px}
+.md-page .md-capability-details ul{display:grid;gap:5px;margin:10px 0 0;padding-left:18px;font-size:12px}
+.md-page .md-capability-details li{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.md-page .md-capability-details code{overflow-wrap:anywhere}
 .md-page .md-activity-log{width:100%;height:132px;resize:vertical;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2,var(--bg));color:var(--text-2,var(--muted));font:12px/1.6 ui-monospace,SFMono-Regular,monospace;white-space:pre;overflow:auto}
 .md-page .md-activity-log::placeholder{font-family:inherit;color:var(--muted)}
 .md-page .md-flow-tabs{border-radius:999px;padding:4px;background:var(--surface-2,var(--bg))}

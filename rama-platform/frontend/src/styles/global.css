@@ -1933,6 +1933,14 @@ html { scroll-behavior: smooth; }
 .chart-toolbar button { font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); box-shadow:0 2px 8px rgba(0,0,0,.08); }
 .chart-toolbar button:hover { color:var(--text); border-color:var(--accent-ring); }
 .chart-wrap:hover .chart-toolbar,.chart-wrap:focus-within .chart-toolbar { opacity:1; }
+.mathplot-toolbar { display:flex; justify-content:flex-end; gap:6px; padding:4px 0; }
+.mathplot-toolbar button { font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); }
+.mathplot-toolbar button:hover:not(:disabled) { color:var(--text); border-color:var(--accent-ring); }
+.mathplot-toolbar button:disabled { opacity:.5; cursor:not-allowed; }
+.cv-plotly-toolbar { display:flex; justify-content:flex-end; gap:6px; height:32px; }
+.cv-plotly-toolbar button { font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); }
+.cv-plotly-toolbar button:hover:not(:disabled) { color:var(--text); border-color:var(--accent-ring); }
+.cv-plotly-toolbar button:disabled { opacity:.5; cursor:not-allowed; }
 .chart-impl { height:320px; display:flex; flex-direction:column; }
 .chart-canvas { flex:1; min-height:0; width:100%; }
 .chart-impl .chart-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; }

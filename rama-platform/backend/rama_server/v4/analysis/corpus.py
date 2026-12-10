@@ -25,30 +25,17 @@ from typing import Any
 from collections.abc import Iterator
 
 from ... import dbutil
-from ...data_paths import knowledge_database_path
-
-_BACKEND_ROOT = Path(__file__).resolve().parents[3]   # rama-platform/backend
-_PLATFORM_ROOT = Path(__file__).resolve().parents[4]  # rama-platform
+from ...data_paths import canonical_data_root, knowledge_database_path
 
 
 def _default_data_file(name: str) -> Path:
     """Locate ``<data_root>/<name>``.
 
-    The server resolves ``data_root`` from the project root, which may be
-    either ``rama-platform/`` or ``rama-platform/backend/`` depending on
-    launch flags — prefer whichever candidate actually exists on disk.
+    All server processes use Rama's single canonical data root.
     """
     if name == "knowledge.sqlite3":
-        for root in (_BACKEND_ROOT / "data", _PLATFORM_ROOT / "data"):
-            path = knowledge_database_path(root)
-            if path.exists():
-                return path
-    candidates = [_BACKEND_ROOT / "data" / name,
-                  _PLATFORM_ROOT / "data" / name]
-    for c in candidates:
-        if c.exists():
-            return c
-    return candidates[0]
+        return knowledge_database_path(canonical_data_root())
+    return canonical_data_root() / name
 
 
 DEFAULT_KNOWLEDGE_DB = _default_data_file("knowledge.sqlite3")

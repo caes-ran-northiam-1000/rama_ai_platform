@@ -18,6 +18,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from ..data_paths import canonical_data_root
+
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -132,7 +134,7 @@ def main():
 
     if args.all:
         # Find all .db files in the default data directory
-        data_dir = Path.cwd() / "data"
+        data_dir = canonical_data_root()
         if not data_dir.exists():
             logger.error(f"Default data directory not found: {data_dir}")
             sys.exit(1)

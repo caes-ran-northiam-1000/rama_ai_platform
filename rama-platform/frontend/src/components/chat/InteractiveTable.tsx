@@ -1,14 +1,7 @@
 import { useMemo, useState } from 'react'
+import { serializeTable } from './tableExport'
 
 type Cell = string | number | boolean | null | undefined
-
-function safeCell(value: Cell, delimiter: ',' | '\t'): string {
-  let text = value == null ? '' : String(value)
-  if (typeof value !== 'number' && /^[=+@\t\r-]/.test(text)) text = `'${text}`
-  if (delimiter === ',' && /[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`
-  if (delimiter === '\t' && /["\t\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`
-  return text
-}
 
 export default function InteractiveTable({ columns, rows, label = 'Table' }: {
   columns: string[]; rows: Cell[][]; label?: string
@@ -31,12 +24,11 @@ export default function InteractiveTable({ columns, rows, label = 'Table' }: {
   }, [columns, rows, query, sort])
 
   const exportRows = (delimiter: ',' | '\t', extension: 'csv' | 'tsv') => {
-    const content = [columns, ...visible.map(item => item.row)]
-      .map(row => row.map(cell => safeCell(cell, delimiter)).join(delimiter)).join('\r\n')
+    const content = serializeTable(columns, visible.map(item => item.row), delimiter)
     const url = URL.createObjectURL(new Blob([`\uFEFF${content}`], { type: 'text/plain;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url; anchor.download = `rama-table.${extension}`; anchor.click()
-    URL.revokeObjectURL(url)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   if (!columns.length && !rows.length) return null

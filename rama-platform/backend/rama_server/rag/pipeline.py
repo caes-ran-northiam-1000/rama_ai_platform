@@ -604,18 +604,32 @@ def build_messages(system_prompt: str, contract: str, records: list[dict],
     # Small models ignore system-prompt format rules; a user-turn nudge
     # lands much closer to generation. Only fires on visual-intent asks.
     if visual_request:
-        q += ("\n\n[Format: write one short intro sentence first, then "
-              "include exactly one fenced block — a line "
-              "with only 'artifact', one JSON object "
-              '{"type":"plotly","id":"a1","version":"1.0","title":"T",'
-              '"summary":"S","spec":{"data":[{"type":"scatter",'
-              '"mode":"lines+markers","x":[1,2,3],"y":[2,4,8]}],'
-              '"layout":{"title":{"text":"T"}}}}, then a closing fence '
-              "line. Use type plotly for charts, table for tables, "
-              "timeline for timelines, cytoscape for graphs, sankey for "
-              "flows, mindmap for outlines, mathplot for function plots, "
-              "map for geography, mol3d for molecules, pivot for grids, "
-              "pdf/audio for media. Valid JSON only.]")
+        function_plot = bool(
+            re.search(r"\b(plot|graph|draw)\b", req.question, re.I)
+            and re.search(r"\b(function|equation|quadratic|polynomial|parabola|sine|cosine)\b|"
+                          r"\b[fy]\s*\(\s*x\s*\)|\by\s*=", req.question, re.I))
+        if function_plot:
+            q += ("\n\n[This is a mathematical function plot. Write one short intro, "
+                  "then exactly one ```artifact JSON fence with type mathplot. "
+                  'Use this envelope shape: {"type":"mathplot","id":"a1",'
+                  '"version":"1.0","title":"Quadratic function",'
+                  '"summary":"y equals x squared", "spec":{"fn":"x^2",'
+                  '"xrange":[-2,2],"yrange":[0,4]}}. Put the safe expression in '
+                  'spec.fn and ranges in spec; do not use Plotly or a chart artifact. '
+                  "Use only operators and functions supported by the renderer. Valid JSON only.]")
+        else:
+            q += ("\n\n[Format: write one short intro sentence first, then "
+                  "include exactly one fenced block — a line "
+                  "with only 'artifact', one JSON object "
+                  '{"type":"plotly","id":"a1","version":"1.0","title":"T",'
+                  '"summary":"S","spec":{"data":[{"type":"scatter",'
+                  '"mode":"lines+markers","x":[1,2,3],"y":[2,4,8]}],'
+                  '"layout":{"title":{"text":"T"}}}}, then a closing fence '
+                  "line. Use type plotly for charts, table for tables, "
+                  "timeline for timelines, cytoscape for graphs, sankey for "
+                  "flows, mindmap for outlines, mathplot for function plots, "
+                  "map for geography, mol3d for molecules, pivot for grids, "
+                  "pdf/audio for media. Valid JSON only.]")
     user_content: str | list = q
     if req.image_attachments:
         user_content = [TextPart("text", q)] + [

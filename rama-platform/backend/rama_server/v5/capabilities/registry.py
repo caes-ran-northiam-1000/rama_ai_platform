@@ -40,6 +40,7 @@ SCHEMA_VERSION = "v5.capabilities/1"
 class CapabilityKind(str, Enum):
     CHAT = "chat"
     EMBED = "embed"
+    IMAGE = "image"
     FETCH = "fetch"
     SEARCH = "search"
     COMPUTE = "compute"
@@ -125,12 +126,13 @@ class ProviderRegistration:
     capabilities: tuple[str, ...]     # spec ids this provider serves
     version: str = "1"
     meta: dict[str, Any] = field(default_factory=dict)
+    health: str = "unknown"  # ready | not-probed | degraded | unavailable
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "source": self.source,
                 "locality": self.locality, "version": self.version,
                 "capabilities": list(self.capabilities),
-                "meta": dict(self.meta)}
+                "meta": dict(self.meta), "health": self.health}
 
 
 class CapabilityRegistry:
@@ -285,6 +287,32 @@ def _model_capabilities(obj: Any) -> set[ProviderCapability]:
     return caps
 
 
+def _model_profile(obj: Any) -> dict[str, Any]:
+    manager = getattr(obj, "manager", obj)
+    profile = getattr(manager, "profile", {})
+    return profile if isinstance(profile, dict) else {}
+
+
+def _model_health(obj: Any) -> str:
+    """Expose cached readiness only; catalog reads never probe providers."""
+    manager = getattr(obj, "manager", obj)
+    status = getattr(manager, "status", None)
+    if not callable(status):
+        return "not-probed"
+    try:
+        snapshot = status()
+    except Exception:
+        return "unknown"
+    if not isinstance(snapshot, dict):
+        return "unknown"
+    readiness = snapshot.get("readiness")
+    if readiness == "ready" or snapshot.get("loaded") is True:
+        return "ready"
+    if snapshot.get("last_error"):
+        return "degraded"
+    return "not-probed"
+
+
 # ------------------------------------------------------------- aggregators
 
 def aggregate_model_providers(reg: CapabilityRegistry, *,
@@ -339,11 +367,32 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
             reg.register_spec(spec)
             spec_ids.append(spec.id)
             made.append(spec.id)
+        # Image input is advertised only from the exact profile declaration
+        # used by chat routing. It never follows a provider-name heuristic.
+        from ...llm.capabilities import model_supports
+        if model_supports(_model_profile(obj), "image"):
+            spec = CapabilitySpec(
+                id=f"model.{name}.image", kind=CapabilityKind.IMAGE,
+                provider=name, version="1",
+                inputs=({"name": "images", "type": "image[]",
+                         "required": True},),
+                outputs=({"name": "text", "type": "string"},),
+                locality=locality,
+                data_class_ceiling=_ceiling(locality), streaming=False,
+                failure_modes=("unsupported_media", "provider_unavailable",
+                               "policy_denied", "timeout"),
+                status=CapabilityStatus.AVAILABLE,
+                source=source, scopes=("chat:write",), flags=flags,
+                description="image input explicitly declared by the model profile")
+            reg.register_spec(spec)
+            spec_ids.append(spec.id)
+            made.append(spec.id)
         # one registration per provider, listing ALL its spec ids
         reg.register_provider(ProviderRegistration(
             name=name, source=source, locality=locality,
             capabilities=tuple(spec_ids), version="1",
-            meta={"via": "gateway" if via_gateway else "manager"}))
+            meta={"via": "gateway" if via_gateway else "manager"},
+            health=_model_health(obj)))
     return made
 
 
@@ -436,7 +485,7 @@ def aggregate_compute_ops(reg: CapabilityRegistry, ops: Any = None,
         made.append(spec.id)
     reg.register_provider(ProviderRegistration(
         name="v5.compute", source="v5.compute", locality="local",
-        capabilities=tuple(made), version="1"))
+        capabilities=tuple(made), version="1", health="ready"))
     return made
 
 

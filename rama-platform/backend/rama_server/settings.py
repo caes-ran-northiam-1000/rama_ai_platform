@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .data_paths import canonical_data_root
+
 log = logging.getLogger("rama.settings")
 
 
@@ -191,22 +193,56 @@ def load_settings(config_path: str | Path | None = None, project_root: str | Pat
     paths = raw.get("paths", {}) if isinstance(raw.get("paths"), dict) else {}
     server = raw.get("server", {}) if isinstance(raw.get("server"), dict) else {}
 
-    data_root = _resolve(root, os.environ.get("RAMA_DATA_ROOT") or server.get("data_root"), "data")
-    # Portable default: knowledge records live under the project data root.
-    # Keep this relative so the same checkout works on every computer.
-    knowledge = paths.get("knowledge_store") or "data/knowledge_store"
-    knowledge_list = knowledge if isinstance(knowledge, list) else [knowledge]
-
+    enforce_data_root = bool(server.get("enforce_canonical_data_root", False))
+    canonical_root = canonical_data_root(root)
+    requested_root = os.environ.get("RAMA_DATA_ROOT") or server.get("data_root")
+    if enforce_data_root:
+        if os.environ.get("RAMA_DATA_ROOT"):
+            override = Path(os.environ["RAMA_DATA_ROOT"]).expanduser().resolve()
+            if override != canonical_root:
+                raise ValueError(
+                    "RAMA_DATA_ROOT conflicts with the enforced canonical data root "
+                    f"({canonical_root}); remove the override.")
+        data_root = canonical_root
+    else:
+        data_root = _resolve(root, requested_root, str(canonical_root))
     users_override = os.environ.get("RAMA_USERS_ROOT")
+    if enforce_data_root and users_override:
+        override = Path(users_override).expanduser().resolve()
+        canonical_users = (data_root / "platform" / "users").resolve()
+        if override != canonical_users:
+            raise ValueError(
+                "RAMA_USERS_ROOT conflicts with the enforced local account store "
+                f"({canonical_users}); remove the override.")
+    if enforce_data_root:
+        users_root = data_root / "platform" / "users"
+        feedback_path = data_root / "platform" / "feedback" / "feedback.jsonl"
+        configured_knowledge = paths.get("knowledge_store") or "knowledge_store"
+        knowledge_values = configured_knowledge if isinstance(configured_knowledge, list) \
+            else [configured_knowledge]
+        knowledge_paths = []
+        for value in knowledge_values:
+            candidate = Path(value).expanduser()
+            resolved = (candidate if candidate.is_absolute() else data_root / candidate).resolve()
+            if not resolved.is_relative_to(data_root.resolve()):
+                raise ValueError("Configured knowledge inputs must remain inside the canonical data root.")
+            knowledge_paths.append(resolved)
+    else:
+        users_root = (_resolve(root, users_override, "users") if users_override else
+                      _resolve_data_path(data_root, paths.get("users_store"), "users", "users"))
+        feedback_path = _resolve_data_path(
+            data_root, paths.get("feedback_store"), "feedback/feedback.jsonl",
+            "feedback/feedback.jsonl")
+        knowledge = paths.get("knowledge_store") or "data/knowledge_store"
+        knowledge_list = knowledge if isinstance(knowledge, list) else [knowledge]
+        knowledge_paths = list(dict.fromkeys(
+            _legacy_knowledge_path(_resolve(root, k, k)) for k in knowledge_list))
     s = Settings(
         project_root=root,
         data_root=data_root,
-        users_root=(_resolve(root, users_override, "users") if users_override else
-                    _resolve_data_path(data_root, paths.get("users_store"), "users", "users")),
-        feedback_path=_resolve_data_path(
-            data_root, paths.get("feedback_store"), "feedback/feedback.jsonl",
-            "feedback/feedback.jsonl"),
-        knowledge_paths=list(dict.fromkeys(_legacy_knowledge_path(_resolve(root, k, k)) for k in knowledge_list)),
+        users_root=users_root,
+        feedback_path=feedback_path,
+        knowledge_paths=knowledge_paths,
         raw=raw,
     )
     s.host = os.environ.get("RAMA_HOST", server.get("host", s.host))

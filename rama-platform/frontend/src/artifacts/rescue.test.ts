@@ -36,6 +36,13 @@ describe('rescueAll kinds', () => {
     expect(out).toContain('"type":"plotly"')
     expect(out).not.toContain('failed json')
   })
+  it('rescues a function plot JSON fence as a mathplot artifact', () => {
+    const src = '```failed json\n{"type":"mathplot","title":"Quadratic","fn":"x^2","xrange":[-2,2],"yrange":[0,4]}\n```'
+    const out = rescueAll(src)
+    expect(out).toContain('```artifact')
+    expect(out).toContain('"type":"mathplot"')
+    expect(out).toContain('"fn":"x^2"')
+  })
   it('object-row table -> normalized table artifact', () => {
     const src = '[artifact:table {"columns":["City","Score"],"rows":[{"City":"A","Score":8}]}]'
     const out = rescueAll(src)

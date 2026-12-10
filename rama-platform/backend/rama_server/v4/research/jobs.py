@@ -29,6 +29,7 @@ stages through ``ctx.is_cancelled`` / ``ctx.raise_if_cancelled``.
 from __future__ import annotations
 
 from ...data_paths import store_path
+from ...data_paths import canonical_data_root
 import asyncio
 import logging
 from pathlib import Path
@@ -149,7 +150,7 @@ def make_handler(
 
 def default_store_path(data_root: str | Path | None = None) -> Path:
     """Canonical location: ``<data_root>/v4_research.sqlite3``."""
-    root = Path(data_root) if data_root else Path("data")
+    root = Path(data_root) if data_root else canonical_data_root()
     return store_path(root, "v4", DEFAULT_DB_NAME)
 
 

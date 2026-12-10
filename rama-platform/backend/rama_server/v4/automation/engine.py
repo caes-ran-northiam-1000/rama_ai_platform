@@ -244,7 +244,8 @@ class WorkflowEngine:
                  sleep: Callable[[float], None] | None = None,
                  default_tenant: str = _DEFAULT_TENANT):
         if service is None:
-            service = store_path(Path("data"), "v4", "v4_automation.sqlite3")
+            from ...data_paths import canonical_data_root
+            service = store_path(canonical_data_root(), "v4", "v4_automation.sqlite3")
         if isinstance(service, WorkflowService):
             self.service = service
         else:

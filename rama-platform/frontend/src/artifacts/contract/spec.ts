@@ -11,9 +11,17 @@ export const GraphSpec = z.object({
   edges: z.array(z.object({ source: Id, target: Id, label: z.string().max(LIMITS.label).optional() })).max(LIMITS.edges),
   media: LoadUrl.optional(),
 }).passthrough()
+const TableCell = z.union([z.string().max(20_000), z.number().finite(), z.boolean(), z.null()])
 export const TableSpec = z.object({
-  rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))).max(LIMITS.rows),
-}).passthrough()
+  columns: z.array(z.string().max(LIMITS.label)).max(200).optional(),
+  rows: z.array(z.array(TableCell).max(200)).max(LIMITS.rows),
+}).passthrough().superRefine((table, ctx) => {
+  const cells = table.rows.reduce((sum, row) => sum + row.length, 0)
+  if (cells > LIMITS.cells) ctx.addIssue({ code: 'custom', path: ['rows'], message: `table exceeds ${LIMITS.cells} cells` })
+  if (table.columns && table.rows.some(row => row.length > table.columns!.length)) {
+    ctx.addIssue({ code: 'custom', path: ['rows'], message: 'row has more cells than declared columns' })
+  }
+})
 export const MermaidSpec = z.object({ source: z.string().min(1).max(20_000) }).passthrough()
 export const LooseSpec = z.record(z.string(), z.unknown())
 export type GraphSpecT = z.infer<typeof GraphSpec>
@@ -52,7 +60,11 @@ export const MathPlotSpec = z.object({
   xrange: z.tuple([Num, Num]).optional(),
   yrange: z.tuple([Num, Num]).optional(),
   points: z.array(z.tuple([Num, Num])).max(LIMITS.points).optional(),
-}).passthrough()
+}).passthrough().superRefine((plot, ctx) => {
+  if (!plot.fn && !plot.points?.length) ctx.addIssue({ code: 'custom', path: ['fn'], message: 'math plot needs a function or at least one point' })
+  if (plot.xrange && plot.xrange[1] <= plot.xrange[0]) ctx.addIssue({ code: 'custom', path: ['xrange'], message: 'xrange must increase' })
+  if (plot.yrange && plot.yrange[1] <= plot.yrange[0]) ctx.addIssue({ code: 'custom', path: ['yrange'], message: 'yrange must increase' })
+})
 
 export const PivotSpec = z.object({
   rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).max(LIMITS.rows),

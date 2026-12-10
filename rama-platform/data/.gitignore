@@ -1,0 +1,3 @@
+# Active local data belongs to this machine; never commit accounts or runtime stores.
+*
+!.gitignore

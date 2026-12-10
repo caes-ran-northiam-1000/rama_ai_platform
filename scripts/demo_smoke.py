@@ -272,6 +272,9 @@ def _launch_config(args) -> Path | None:
     if not cfg_path.is_file():
         cfg_path = REPO_ROOT / "config.json"
     cfg = json.loads(cfg_path.read_text())
+    cfg.setdefault("server", {})["enforce_canonical_data_root"] = False
+    cfg["server"]["data_root"] = "data/demo_smoke"
+    cfg.setdefault("paths", {})["users_store"] = "data/demo_smoke_users"
     cfg.setdefault("model", {})["backend"] = "echo"
     cfg["model"].pop("path", None)
     cfg["model"].pop("embedding_model", None)

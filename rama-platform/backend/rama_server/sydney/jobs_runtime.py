@@ -54,7 +54,10 @@ def _v4_handlers(app_state: Any) -> dict:
 
     def _dr() -> Any:
         from pathlib import Path
-        return Path(data_root) if data_root else Path("data")
+        if data_root:
+            return Path(data_root)
+        from ..data_paths import canonical_data_root
+        return canonical_data_root()
 
     out: dict = {}
 

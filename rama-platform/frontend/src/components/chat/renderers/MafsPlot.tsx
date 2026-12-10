@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { compile } from '../../../artifacts/runtime/expr'
+import { mathPlotCsv } from './mathPlotExport'
 
 interface Spec { fn?: string; xrange?: [number, number]; yrange?: [number, number]; points?: [number, number][] }
 type View = [number, number, number, number]
@@ -123,8 +124,32 @@ export default function MafsPlot({ spec }: { spec: Spec }) {
   const fg = dark ? '#cbd5e1' : '#334155'
   const grid = dark ? '#1e293b' : '#e2e8f0'
 
+  const download = (filename: string, blob: Blob) => {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const exportCsv = () => {
+    try { download('rama-math-plot.csv', new Blob([`\uFEFF${mathPlotCsv(spec)}`], { type: 'text/csv;charset=utf-8' })) }
+    catch { /* invalid expressions are shown below; do not download bad data */ }
+  }
+  const exportSvg = () => {
+    const svg = svgRef.current
+    if (!svg) return
+    const source = new XMLSerializer().serializeToString(svg)
+    const withNamespace = source.includes('xmlns=') ? source : source.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+    download('rama-math-plot.svg', new Blob([withNamespace], { type: 'image/svg+xml;charset=utf-8' }))
+  }
+
   return (
     <div>
+      <div className="mathplot-toolbar" aria-label="Math plot exports">
+        <button type="button" onClick={exportCsv} disabled={Boolean(compiled.error)}>Download CSV</button>
+        <button type="button" onClick={exportSvg}>Download SVG</button>
+      </div>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
