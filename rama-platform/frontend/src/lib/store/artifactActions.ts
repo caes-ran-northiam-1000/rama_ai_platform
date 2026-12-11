@@ -136,6 +136,31 @@ export function createArtifactActions({
     showToast(`Branched "${source.title || 'artifact'}" — edits stay independent`)
   }
 
+  function addArtifactToActiveCanvas(artifactId: string): string | null {
+    const source = artifacts.find(a => a.id === artifactId)
+    if (!source) return null
+    if (!activeThreadId || source.threadId === activeThreadId) return source.id
+
+    const now = new Date().toISOString()
+    const added: Artifact = {
+      ...source,
+      id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      threadId: activeThreadId,
+      messageId: undefined,
+      projectId: projectIdFor(activeThreadId),
+      updatedAt: now,
+      spec: { ...(source.spec ?? {}), branchOf: source.id },
+      versions: [{ content: source.content, savedAt: now }],
+    }
+    setArtifacts(prev => [added, ...prev])
+    artifactEvents.created(added)
+    void api.artifacts.upsert(added).catch(() => {
+      showToast('Added to active Canvas locally, but server sync failed')
+    })
+    showToast(`Added "${source.title || 'Untitled artifact'}" to active Canvas`)
+    return added.id
+  }
+
   function deleteArtifact(artifactId: string) {
     setArtifacts(prev => prev.filter(a => a.id !== artifactId))
     artifactEvents.deleted(artifactId)
@@ -183,5 +208,5 @@ export function createArtifactActions({
   }
 
   return { createArtifactFromMessage, createBlankDocument, createBlockArtifact, createExportArtifact, saveArtifactVersion, renameArtifact, deleteArtifact, branchArtifact,
-    createPlaceholderArtifact, updateArtifactProgress, setArtifactStatus }
+    addArtifactToActiveCanvas, createPlaceholderArtifact, updateArtifactProgress, setArtifactStatus }
 }

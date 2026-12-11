@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import ConvPalette from '../common/ConvPalette'
 import NotificationBell from '../common/NotificationBell'
@@ -29,7 +30,8 @@ function TtsStopButton() {
 
 export default function TopBar() {
   const a = useAppActions()
-  const st = useAppState(s => ({ activeThreadId: s.activeThreadId, dark: s.dark, rightOpen: s.rightOpen, sidebarOpen: s.sidebarOpen, threads: s.threads, view: s.view }))
+  const ttsPlaying = useTtsPlaying()
+  const st = useAppState(s => ({ activeThreadId: s.activeThreadId, canvasOpen: s.prefs.canvasOpen, rightOpen: s.rightOpen, sidebarOpen: s.sidebarOpen, threads: s.threads, view: s.view }))
   
   const thread =
     st.threads.find(t => t.id === st.activeThreadId) ??
@@ -37,6 +39,20 @@ export default function TopBar() {
       ? { id: st.activeThreadId, title: 'New chat', pinned: false, archived: false, updatedAt: '', preview: '' }
       : undefined)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [compactActions, setCompactActions] = useState(false)
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  const topbarRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const topbar = topbarRef.current
+    if (!topbar) return
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      setCompactActions(current => current ? width < 660 : width < 620)
+    })
+    observer.observe(topbar)
+    return () => observer.disconnect()
+  }, [])
 
   const crumbs: Crumb[] =
     st.view === 'home'
@@ -50,7 +66,7 @@ export default function TopBar() {
   const navLabel = st.sidebarOpen ? 'Hide navigation' : 'Show navigation'
 
   return (
-    <header className="topbar">
+    <header className="topbar" ref={topbarRef}>
       <div className="topbar-left">
         <button
           className="icon-btn menu-toggle"
@@ -82,35 +98,44 @@ export default function TopBar() {
       </div>
 
       <div className="topbar-actions">
-        <button
-          className="icon-btn"
-          onClick={() => a.setCommandOpen(true)}
-          aria-label="Search and commands"
-          title={`Search and commands (${MOD_KEY}+K)`}
-        >
-          <Icon name="search" size={17} />
-        </button>
-        <div className="topbar-divider" />
-        <TtsStopButton />
+        {!compactActions && (
+          <>
+            <button
+              className="icon-btn"
+              onClick={() => a.setCommandOpen(true)}
+              aria-label="Search and commands"
+              title={`Search and commands (${MOD_KEY}+K)`}
+            >
+              <Icon name="search" size={17} />
+            </button>
+            <div className="topbar-divider" />
+            <TtsStopButton />
+          </>
+        )}
         <NotificationBell />
-        <button
-          className={`icon-btn ${st.rightOpen ? 'on' : ''}`}
-          onClick={() => a.setRight(!st.rightOpen)}
-          aria-label="Toggle research panel"
-          aria-pressed={st.rightOpen}
-          title="Research panel"
-        >
-          <Icon name="panel" size={17} />
-        </button>
-        <button
-          className="icon-btn"
-          onClick={a.toggleDark}
-          aria-label={st.dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          title={st.dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        >
-          <Icon name={st.dark ? 'sun' : 'moon'} size={17} />
-        </button>
-        {thread && st.view === 'chat' && (
+        {!compactActions && (
+          <>
+            <button
+              className={`icon-btn ${st.rightOpen ? 'on' : ''}`}
+              onClick={() => a.setRight(!st.rightOpen)}
+              aria-label="Toggle research panel"
+              aria-pressed={st.rightOpen}
+              title="Research panel"
+            >
+              <Icon name="panel" size={17} />
+            </button>
+            <button
+              className={`icon-btn ${st.canvasOpen ? 'on' : ''}`}
+              onClick={() => a.setPref('canvasOpen', !st.canvasOpen)}
+              aria-label="Toggle Canvas"
+              aria-pressed={st.canvasOpen}
+              title="Canvas"
+            >
+              <Icon name="canvas" size={17} />
+            </button>
+          </>
+        )}
+        {thread && st.view === 'chat' && !compactActions && (
           <button
             className="icon-btn"
             onClick={() => setPaletteOpen(true)}
@@ -121,6 +146,43 @@ export default function TopBar() {
           >
             <Icon name="more" size={17} />
           </button>
+        )}
+        {compactActions && (
+          <DropdownMenu.Root open={overflowOpen} onOpenChange={setOverflowOpen}>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                className={`icon-btn ${overflowOpen ? 'on' : ''}`}
+                aria-label="More top bar actions"
+                title="More actions"
+              >
+                <Icon name="more" size={17} />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="menu-pop down end" align="end" sideOffset={6} aria-label="Top bar actions">
+                <DropdownMenu.Item onSelect={() => a.setCommandOpen(true)}>
+                  <Icon name="search" size={16} /> Search and commands <span className="topbar-menu-shortcut">{MOD_KEY}+K</span>
+                </DropdownMenu.Item>
+                {ttsPlaying && (
+                  <DropdownMenu.Item onSelect={() => ttsBus.stop()}>
+                    <Icon name="stop" size={16} /> Stop reading aloud
+                  </DropdownMenu.Item>
+                )}
+                <DropdownMenu.Item onSelect={() => a.setRight(!st.rightOpen)}>
+                  <Icon name="panel" size={16} /> {st.rightOpen ? 'Hide research panel' : 'Show research panel'}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => a.setPref('canvasOpen', !st.canvasOpen)}>
+                  <Icon name="canvas" size={16} /> {st.canvasOpen ? 'Close Canvas' : 'Open Canvas'}
+                </DropdownMenu.Item>
+                {thread && st.view === 'chat' && (
+                  <DropdownMenu.Item onSelect={() => setPaletteOpen(true)}>
+                    <Icon name="more" size={16} /> Conversation options
+                  </DropdownMenu.Item>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         )}
       </div>
 

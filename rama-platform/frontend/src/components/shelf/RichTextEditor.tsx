@@ -173,6 +173,7 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
   }, [onWikiLink])
 
   if (!editor) return null
+  const previewContent = contentFormat === 'markdown' ? editor.getHTML() : content
 
   return (
     <div className="shelf-editor-wrapper" onClick={handleClick}>
@@ -426,7 +427,7 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
 
       {preview ? (
         <div className="shelf-editor-preview shelf-editor-content"
-          dangerouslySetInnerHTML={{ __html: content || '<p class="muted">Nothing to preview.</p>' }} />
+          dangerouslySetInnerHTML={{ __html: previewContent || '<p class="muted">Nothing to preview.</p>' }} />
       ) : (
         <EditorContent editor={editor} aria-label={editorLabel} />
       )}

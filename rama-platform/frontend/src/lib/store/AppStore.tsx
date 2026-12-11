@@ -147,6 +147,7 @@ interface AppState {
   renameArtifact: (artifactId: string, title: string) => void
   deleteArtifact: (artifactId: string) => void
   branchArtifact: (artifactId: string) => void
+  addArtifactToActiveCanvas: (artifactId: string) => string | null
   createPlaceholderArtifact: (input: { title: string; kind?: Artifact['kind']; spec?: Record<string, unknown> }) => string
   updateArtifactProgress: (artifactId: string, content: string, title?: string) => void
   setArtifactStatus: (artifactId: string, status: 'ready' | 'failed', content?: string) => void

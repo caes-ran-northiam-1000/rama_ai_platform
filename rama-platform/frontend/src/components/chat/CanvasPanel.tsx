@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useSyncExternalStore,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { Artifact } from '../../types'
@@ -29,6 +31,7 @@ import {
 } from '../../lib/chat/canvas'
 import { copyText } from '../../lib/chat/clipboard'
 import { announce } from '../../lib/chat/announcer'
+import { useFocusTrap } from '../../lib/useFocusTrap'
 import { clockTime } from '../../lib/chat/time'
 import { useCanvasHost } from '../../lib/chat/canvas-host'
 import { createDraftStorage, useLocalDrafts } from '../../hooks/useLocalDrafts'
@@ -37,6 +40,8 @@ import RichTextEditor from '../shelf/RichTextEditor'
 import { useCanvasWorkspace } from '../../hooks/useCanvasWorkspace'
 import { useDiffLines } from '../../lib/chat/useDiffLines'
 import { api } from '../../lib/api/client'
+import { shelfNotes, type ShelfFolder } from '../../lib/shelf/notes'
+import { markdownToHtml } from '../../lib/shelf/markdown'
 import { resolveContextRefs } from '../../lib/chat/contextRefs'
 import { downloadBytes, exportImage } from '../../lib/export/exporters'
 import { runExport, type ExportOutcome, type ExportProgress } from '../../lib/export/exportJob'
@@ -60,6 +65,19 @@ import './canvas.css'
 
 const COMPACT_BELOW = 520
 const DRAFT_DEBOUNCE_MS = 600
+const LIBRARY_WIDTH_KEY = 'rama.canvas.savedArtifactsWidth'
+const MIN_LIBRARY_WIDTH = 140
+const MAX_LIBRARY_WIDTH = 420
+const clampLibraryWidth = (width: number) => Math.min(MAX_LIBRARY_WIDTH, Math.max(MIN_LIBRARY_WIDTH, width))
+
+function readLibraryWidth(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(LIBRARY_WIDTH_KEY))
+    return Number.isFinite(saved) && saved > 0 ? clampLibraryWidth(saved) : 230
+  } catch {
+    return 230
+  }
+}
 
 const MODES: { id: CanvasMode; label: string; icon: IconName }[] = [
   { id: 'preview', label: 'Preview', icon: 'panel' },
@@ -67,6 +85,131 @@ const MODES: { id: CanvasMode; label: string; icon: IconName }[] = [
   { id: 'versions', label: 'Versions', icon: 'refresh' },
   { id: 'compare', label: 'Compare', icon: 'branch' },
 ]
+
+interface ShelfNoteDialogState {
+  title: string
+  tags: string
+  folderId: string
+  folders: ShelfFolder[]
+  tagOptions: string[]
+  loading: boolean
+  saving: boolean
+  error: string | null
+}
+
+function SaveToShelfDialog({
+  state,
+  onChange,
+  onSubmit,
+  onClose,
+}: {
+  state: ShelfNoteDialogState
+  onChange: (patch: Partial<ShelfNoteDialogState>) => void
+  onSubmit: (event: ReactFormEvent<HTMLFormElement>) => void
+  onClose: () => void
+}) {
+  const ref = useFocusTrap<HTMLDivElement>({ onEscape: onClose })
+  const folderById = new Map(state.folders.map(folder => [folder.folder_id, folder]))
+  const folderLabel = (folder: ShelfFolder) => {
+    let depth = 0
+    let parentId = folder.parent_id
+    const seen = new Set<string>([folder.folder_id])
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId)
+      const parent = folderById.get(parentId)
+      if (!parent) break
+      depth += 1
+      parentId = parent.parent_id
+    }
+    return `${'— '.repeat(depth)}${folder.name}`
+  }
+  const addTag = (tag: string) => {
+    const tags = state.tags.split(',').map(value => value.trim()).filter(Boolean)
+    if (!tags.some(value => value.toLowerCase() === tag.toLowerCase())) tags.push(tag)
+    onChange({ tags: tags.join(', ') })
+  }
+
+  return createPortal(
+    <div
+      className="dialog-overlay"
+      role="presentation"
+      onMouseDown={event => { if (event.target === event.currentTarget && !state.saving) onClose() }}
+    >
+      <div
+        ref={ref}
+        className="dialog-card cv-shelf-note-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cv-shelf-note-title"
+      >
+        <header className="dialog-head">
+          <h2 id="cv-shelf-note-title">Save to Shelf as a note</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" disabled={state.saving}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <form className="cv-shelf-note-form" onSubmit={onSubmit}>
+          <label>
+            Note title
+            <input
+              className="input"
+              value={state.title}
+              onChange={event => onChange({ title: event.target.value })}
+              maxLength={500}
+              autoFocus
+              required
+              aria-label="Note title"
+            />
+          </label>
+          <label>
+            Tags
+            <input
+              className="input"
+              value={state.tags}
+              onChange={event => onChange({ tags: event.target.value })}
+              list="cv-shelf-note-tag-options"
+              placeholder="Add tags separated by commas"
+              aria-label="Note tags"
+            />
+            <datalist id="cv-shelf-note-tag-options">
+              {state.tagOptions.map(tag => <option key={tag} value={tag} />)}
+            </datalist>
+          </label>
+          {state.tagOptions.length > 0 && (
+            <div className="cv-shelf-note-tag-suggestions" aria-label="Suggested tags">
+              {state.tagOptions.slice(0, 12).map(tag => (
+                <button key={tag} type="button" onClick={() => addTag(tag)}>{tag}</button>
+              ))}
+            </div>
+          )}
+          <label>
+            Folder
+            <select
+              className="input"
+              value={state.folderId}
+              onChange={event => onChange({ folderId: event.target.value })}
+              aria-label="Destination folder"
+            >
+              <option value="">Shelf root (no folder)</option>
+              {state.folders.map(folder => (
+                <option key={folder.folder_id} value={folder.folder_id}>{folderLabel(folder)}</option>
+              ))}
+            </select>
+          </label>
+          {state.loading && <p className="cv-shelf-note-hint" role="status">Loading Shelf folders and tags…</p>}
+          {state.error && <p className="cv-shelf-note-error" role="alert">{state.error}</p>}
+          <div className="cv-shelf-note-actions">
+            <button type="button" className="btn" onClick={onClose} disabled={state.saving}>Cancel</button>
+            <button type="submit" className="btn primary" disabled={state.saving || !state.title.trim()}>
+              {state.saving ? 'Saving…' : 'Save note'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  )
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement &&
@@ -159,6 +302,10 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const dark = !!st.dark
 
   const items = useMemo(
+    () => selectThreadItems(st.artifacts, null),
+    [st.artifacts],
+  )
+  const activeItems = useMemo(
     () => selectThreadItems(st.artifacts, st.activeThreadId),
     [st.artifacts, st.activeThreadId],
   )
@@ -190,13 +337,22 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const [titleDraft, setTitleDraft] = useState('')
   const jobs = useSyncExternalStore(subscribeJobs, listJobs)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [openLibraryMenuId, setOpenLibraryMenuId] = useState<string | null>(null)
+  const [shelfNoteDialog, setShelfNoteDialog] = useState<ShelfNoteDialogState | null>(null)
+  const [libraryExpanded, setLibraryExpanded] = useState(false)
+  const [libraryWidth, setLibraryWidth] = useState(readLibraryWidth)
   const [panelWidth, setPanelWidth] = useState(width)
+  const [maxPanelWidth, setMaxPanelWidth] = useState(MAX_WIDTH)
   const [resizing, setResizing] = useState(false)
 
   const panelRef = useRef<HTMLElement>(null)
   const libraryRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
+  const libraryDragRef = useRef<{ startX: number; startWidth: number } | null>(null)
+  const renameTargetRef = useRef<string | null>(null)
+  const isOverlay = maxPanelWidth < MIN_WIDTH
+  const renderedWidth = isOverlay ? width : Math.min(width, maxPanelWidth)
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -207,7 +363,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
 
   const effectiveId = items.some(item => item.id === selectedId)
     ? selectedId
-    : items[0]?.id ?? null
+    : activeItems[0]?.id ?? items[0]?.id ?? null
   const selected = items.find(item => item.id === effectiveId) ?? null
   const selectedKey = selected?.id ?? null
   const savedContent = selected?.content ?? ''
@@ -246,6 +402,24 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     return () => ro.disconnect()
   }, [])
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const app = panel?.closest<HTMLElement>('.app')
+    const sidebar = app?.querySelector<HTMLElement>('.sidebar')
+    if (!app || !sidebar) return
+    const updateLimit = () => {
+      const sidebarWidth = getComputedStyle(sidebar).position === 'absolute'
+        ? 0
+        : sidebar.offsetWidth
+      setMaxPanelWidth(Math.min(MAX_WIDTH, app.clientWidth - sidebarWidth - MIN_WIDTH))
+    }
+    updateLimit()
+    const observer = new ResizeObserver(updateLimit)
+    observer.observe(app)
+    observer.observe(sidebar)
+    return () => observer.disconnect()
+  }, [])
+
   // Restore an unsaved draft from a previous visit when an artifact is opened.
   useEffect(() => {
     if (!selectedKey) return
@@ -265,6 +439,13 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     setTitleDraft('')
   }, [selectedKey])
 
+  useEffect(() => {
+    if (renameTargetRef.current !== selectedKey || !selected) return
+    renameTargetRef.current = null
+    setTitleDraft(selected.title || 'Untitled artifact')
+    setTitleEditing(true)
+  }, [selectedKey, selected])
+
   useEffect(() => () => document.body.classList.remove('cv-resizing'), [])
 
   const changeMode = (nextMode: CanvasMode) => {
@@ -276,8 +457,114 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     if (item.id === selectedKey) return
     flushDraft()
     setSelectedId(item.id)
-    setMode('preview')
     setCompareVersion(null)
+  }
+
+  const closeArtifactMenus = () => {
+    setMenuOpen(false)
+    setOpenLibraryMenuId(null)
+  }
+
+  const openSaveToShelfDialog = async () => {
+    if (!selected || selected.canvasKind !== 'document') return
+    setShelfNoteDialog({
+      title: selected.title || 'Untitled document',
+      tags: '',
+      folderId: '',
+      folders: [],
+      tagOptions: [],
+      loading: true,
+      saving: false,
+      error: null,
+    })
+    closeArtifactMenus()
+    try {
+      const [folderResult, notesResult] = await Promise.all([
+        shelfNotes.listFolders({ flat: true }),
+        shelfNotes.list({ limit: 1000, include_archived: true }),
+      ])
+      const loadErrors: string[] = []
+      if (!folderResult.ok) loadErrors.push(`Folders could not be loaded${folderResult.message ? `: ${folderResult.message}` : '.'}`)
+      if (!notesResult.ok) loadErrors.push(`Existing tag suggestions could not be loaded${notesResult.message ? `: ${notesResult.message}` : '.'}`)
+      setShelfNoteDialog(current => current ? {
+        ...current,
+        folders: folderResult.ok ? folderResult.value : [],
+        tagOptions: notesResult.ok
+          ? [...new Set(notesResult.value.items.flatMap(note => note.tags ?? []))].sort((a, b) => a.localeCompare(b))
+          : [],
+        loading: false,
+        error: loadErrors.length ? loadErrors.join(' ') : null,
+      } : current)
+    } catch (error) {
+      setShelfNoteDialog(current => current ? {
+        ...current,
+        loading: false,
+        error: `Could not load Shelf options: ${error instanceof Error ? error.message : 'unexpected error'}`,
+      } : current)
+    }
+  }
+
+  const saveDocumentToShelf = async (event: ReactFormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!selected || selected.canvasKind !== 'document' || !shelfNoteDialog) return
+    const title = shelfNoteDialog.title.trim()
+    if (!title) return
+    const tags = [...new Set(shelfNoteDialog.tags.split(',').map(tag => tag.trim()).filter(Boolean))]
+    setShelfNoteDialog(current => current ? { ...current, saving: true, error: null } : current)
+    let result: Awaited<ReturnType<typeof shelfNotes.create>>
+    try {
+      result = await shelfNotes.create({
+        title,
+        body: markdownToHtml(working),
+        tags,
+        folder_id: shelfNoteDialog.folderId || undefined,
+      })
+    } catch (error) {
+      setShelfNoteDialog(current => current ? {
+        ...current,
+        saving: false,
+        error: `Could not save the note: ${error instanceof Error ? error.message : 'unexpected error'}`,
+      } : current)
+      return
+    }
+    if (!result.ok) {
+      if (result.kind === 'network') {
+        setShelfNoteDialog(null)
+        app.showToast(`“${title}” was queued for Shelf and will sync when you're back online.`)
+        return
+      }
+      setShelfNoteDialog(current => current ? {
+        ...current,
+        saving: false,
+        error: `Could not save the note${result.message ? `: ${result.message}` : '.'}`,
+      } : current)
+      return
+    }
+    setShelfNoteDialog(null)
+    app.showToast(`Saved “${result.value.title}” to Shelf as a note.`)
+  }
+
+  const renameLibraryItem = (item: CanvasItem) => {
+    if (item.id === selectedKey) {
+      beginTitleEdit()
+      return
+    }
+    renameTargetRef.current = item.id
+    selectItem(item)
+  }
+
+  const addLibraryItemToActiveCanvas = (item: CanvasItem) => {
+    const addedId = app.addArtifactToActiveCanvas(item.id)
+    if (!addedId) {
+      announce('This artifact is no longer available.', 'assertive')
+      return
+    }
+    flushDraft()
+    setSelectedId(addedId)
+    setCompareVersion(null)
+    announce(addedId === item.id
+      ? `"${item.title || 'Untitled artifact'}" is already available in this Canvas.`
+      : `Added "${item.title || 'Untitled artifact'}" to the active Canvas.`)
   }
 
   const save = () => {
@@ -361,7 +648,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     if (!selected) return
     const { id } = selected
     const title = selected.title || 'Untitled artifact'
-    setMenuOpen(false)
+    closeArtifactMenus()
     host.confirm({
       title: 'Delete artifact?',
       detail: `"${title}" will be removed from Canvas and Deliverables.`,
@@ -489,7 +776,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       }, artifactId)
     }
     announce('Queued 3 variations — watch the build tray.')
-    setMenuOpen(false)
+    closeArtifactMenus()
   }
 
   const shareArtifact = async () => {
@@ -497,12 +784,15 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     try {
       const share = await api.artifacts.share(selected.id)
       const url = `${window.location.origin}/share/${share.token}`
-      await navigator.clipboard.writeText(url).catch(() => undefined)
-      announce(`Share link copied — anyone with the link can view "${selected.title}".`)
-      setMenuOpen(false)
+      if (await copyText(url)) {
+        announce(`Share link copied — anyone with the link can view "${selected.title}".`)
+      } else {
+        announce('Share link created, but it could not be copied. Check clipboard permissions and try again.', 'assertive')
+      }
     } catch {
       announce('Sharing is not available yet — the server may need a restart.', 'assertive')
     }
+    closeArtifactMenus()
   }
 
   const revokeShares = async () => {
@@ -510,13 +800,22 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     try {
       const shares = await api.artifacts.listShares(selected.id)
       const live = shares.filter(sh => !sh.revoked_at)
-      if (!live.length) { announce('No active share links for this artifact.'); return }
-      await Promise.all(live.map(sh => api.artifacts.revokeShare(selected.id, sh.token).catch(() => undefined)))
-      announce(`Revoked ${live.length} share link${live.length === 1 ? '' : 's'}.`)
+      if (!live.length) {
+        announce('No active share links for this artifact.')
+        closeArtifactMenus()
+        return
+      }
+      const results = await Promise.allSettled(live.map(sh => api.artifacts.revokeShare(selected.id, sh.token)))
+      const revoked = results.filter(result => result.status === 'fulfilled').length
+      if (revoked === live.length) {
+        announce(`Revoked ${revoked} share link${revoked === 1 ? '' : 's'}.`)
+      } else {
+        announce(`Revoked ${revoked} of ${live.length} share links. Some links could not be revoked.`, 'assertive')
+      }
     } catch {
       announce('Could not load share links.', 'assertive')
     }
-    setMenuOpen(false)
+    closeArtifactMenus()
   }
 
   const runAiEdit = async (instruction: string) => {
@@ -534,7 +833,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       ? `${resolved.text}${resolved.context}`
       : instruction
     setEditBusy(true)
-    setMenuOpen(false)
+    closeArtifactMenus()
     // Parallel job queue: edits run alongside other work, capped at 3
     // concurrent streams, and appear in the build tray.
     enqueueJob(`AI edit: ${instruction.slice(0, 60)}`, async () => {
@@ -668,16 +967,16 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const onHandleDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    dragRef.current = { startX: event.clientX, startWidth: width }
+    dragRef.current = { startX: event.clientX, startWidth: renderedWidth }
     setResizing(true)
     document.body.classList.add('cv-resizing')
   }
 
   const onHandleMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
-    if (!drag) return
+    if (!drag || isOverlay) return
     const next = drag.startWidth + (drag.startX - event.clientX)
-    setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, next)))
+    setWidth(Math.min(maxPanelWidth, Math.max(MIN_WIDTH, next)))
   }
 
   const onHandleUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -702,6 +1001,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   }
 
   const onLibraryKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLElement && event.target.closest('button[aria-haspopup="menu"]')) return
     if (!selected || !items.length) return
     const index = items.findIndex(item => item.id === selected.id)
     let next: number
@@ -719,7 +1019,193 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     requestAnimationFrame(() => document.getElementById(`cv-opt-${target.id}`)?.focus())
   }
 
+  const onWorkspaceKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!activeItems.length) return
+    const index = activeItems.findIndex(item => item.id === selected?.id)
+    let next: number
+    switch (event.key) {
+      case 'ArrowDown': next = Math.min(activeItems.length - 1, Math.max(0, index + 1)); break
+      case 'ArrowUp': next = Math.max(0, index - 1); break
+      case 'Home': next = 0; break
+      case 'End': next = activeItems.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    const target = activeItems[next]
+    selectItem(target)
+    requestAnimationFrame(() => document.getElementById(`cv-workspace-opt-${target.id}`)?.focus())
+  }
+
+  const onLibraryResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    libraryDragRef.current = { startX: event.clientX, startWidth: libraryWidth }
+  }
+
+  const onLibraryResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = libraryDragRef.current
+    if (!drag) return
+    setLibraryWidth(clampLibraryWidth(drag.startWidth + drag.startX - event.clientX))
+  }
+
+  const onLibraryResizeEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!libraryDragRef.current) return
+    libraryDragRef.current = null
+    try { window.localStorage.setItem(LIBRARY_WIDTH_KEY, String(libraryWidth)) } catch { /* Storage may be unavailable. */ }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
+  const onLibraryResizeKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    const next = event.key === 'Home'
+      ? MIN_LIBRARY_WIDTH
+      : event.key === 'End'
+        ? MAX_LIBRARY_WIDTH
+        : clampLibraryWidth(libraryWidth + (event.key === 'ArrowLeft' ? 24 : -24))
+    setLibraryWidth(next)
+    try { window.localStorage.setItem(LIBRARY_WIDTH_KEY, String(next)) } catch { /* Storage may be unavailable. */ }
+  }
+
   const hasAssistantMessage = latestAnswer !== undefined
+
+  const renderArtifactActions = (artifactOnly = false) => (
+    <DropdownMenu.Content
+      className="menu-pop cv-action-popup"
+      side="bottom"
+      align="end"
+      sideOffset={6}
+      collisionPadding={12}
+      aria-label="Artifact actions"
+    >
+      {!artifactOnly && (
+        <>
+          <DropdownMenu.Label className="menu-label">View</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup
+            aria-label="Canvas view"
+            value={mode}
+            onValueChange={value => {
+              const nextMode = MODES.find(tab => tab.id === value)
+              if (nextMode) changeMode(nextMode.id)
+            }}
+          >
+            {MODES.map(tab => (
+              <DropdownMenu.RadioItem key={tab.id} value={tab.id}>
+                <Icon name={tab.icon} size={14} />
+                {tab.label}
+                <DropdownMenu.ItemIndicator>
+                  <Icon name="check" size={14} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Label className="menu-label">Content</DropdownMenu.Label>
+          <DropdownMenu.Item onSelect={() => void copy()}>
+            <Icon name="copy" size={14} />
+            Copy
+          </DropdownMenu.Item>
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger>
+              <Icon name="download" size={14} />
+              Export
+              <span className="cv-menu-chevron" aria-hidden="true">›</span>
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="Export artifact as">
+                <DropdownMenu.Label className="menu-label">Layout</DropdownMenu.Label>
+                <DropdownMenu.RadioGroup value={exportPresetId} onValueChange={setExportPresetId}>
+                  {PRESETS.map(preset => (
+                    <DropdownMenu.RadioItem key={preset.id} value={preset.id} title={preset.description} disabled={exportProgress !== null}>
+                      {preset.label}
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('docx')}><Icon name="download" size={14} /> Word (.docx)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pdf')}><Icon name="download" size={14} /> PDF (.pdf)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pptx')}><Icon name="download" size={14} /> Slides (.pptx)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('html')}><Icon name="download" size={14} /> Web page (.html)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown')}><Icon name="download" size={14} /> Markdown (.md)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown-zip')}><Icon name="download" size={14} /> Markdown bundle (.zip)</DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex-pdf')}><Icon name="download" size={14} /> LaTeX PDF (server)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex')}><Icon name="download" size={14} /> LaTeX source (.tex)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('typst')}><Icon name="download" size={14} /> Typst source (.typ)</DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('png')}><Icon name="download" size={14} /> Image (PNG)</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('svg')}><Icon name="download" size={14} /> Vector (SVG)</DropdownMenu.Item>
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+          {host.edit && (
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger disabled={editBusy || !working.trim()}>
+                <Icon name="edit" size={14} />
+                {editBusy ? 'Editing…' : 'AI edit'}
+                <span className="cv-menu-chevron" aria-hidden="true">›</span>
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="AI edit artifact">
+                  <DropdownMenu.Item onSelect={() => void runAiEdit('Make this shorter and tighter. Keep all facts.')}><Icon name="edit" size={14} /> Shorten</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => void runAiEdit('Fix grammar, spelling and unclear phrasing. Keep the meaning.')}><Icon name="edit" size={14} /> Fix writing</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => void runAiEdit('Expand with more detail and structure. Keep the existing content.')}><Icon name="edit" size={14} /> Expand</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => void runAiEdit('Improve structure: clearer headings, flow and scannability.')}><Icon name="edit" size={14} /> Restructure</DropdownMenu.Item>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item onSelect={() => setCustomEditOpen(true)}><Icon name="edit" size={14} /> Custom instruction…</DropdownMenu.Item>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item onSelect={runBatchVariations}><Icon name="copy" size={14} /> 3 variations (batch)</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          )}
+          <DropdownMenu.Item onSelect={() => void askRama()}>
+            <Icon name="chat" size={14} />
+            Ask Rama
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+        </>
+      )}
+      <DropdownMenu.Label className="menu-label">Artifact</DropdownMenu.Label>
+      {selected?.canvasKind === 'document' && (
+        <DropdownMenu.Item onSelect={() => void openSaveToShelfDialog()}>
+          <Icon name="bookmark" size={14} />
+          Save to Shelf as a note
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.Item
+        disabled={!selected || !st.activeThreadId || activeItems.some(item => item.id === selected.id)}
+        onSelect={() => { if (selected) addLibraryItemToActiveCanvas(selected) }}
+      >
+        <Icon name="plus" size={14} />
+        Add to active canvas
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => { if (selected) renameLibraryItem(selected) }}>
+        <Icon name="edit" size={14} />
+        Rename
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => { if (selected) { host.branch(selected.id); announce('Branched as a new artifact.'); closeArtifactMenus() } }}>
+        <Icon name="branch" size={14} />
+        Branch as new artifact
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item onSelect={() => void shareArtifact()}>
+        <Icon name="link" size={14} />
+        Copy share link
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => void revokeShares()}>
+        <Icon name="trash" size={14} />
+        Revoke share links
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item className="danger" onSelect={removeArtifact}>
+        <Icon name="trash" size={14} />
+        Delete artifact
+      </DropdownMenu.Item>
+    </DropdownMenu.Content>
+  )
 
   const librarySelect = (
     <select
@@ -743,8 +1229,8 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     <aside
       ref={panelRef}
       tabIndex={-1}
-      className="cv-panel"
-      style={{ width: `min(${width}px, 92vw)` }}
+      className={`cv-panel${isOverlay ? ' is-overlay' : ''}`}
+      style={{ width: `min(${renderedWidth}px, 92vw)` }}
       aria-label="Canvas workspace"
       onKeyDown={onPanelKeyDown}
     >
@@ -754,28 +1240,42 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         aria-orientation="vertical"
         aria-label="Resize Canvas"
         aria-valuemin={MIN_WIDTH}
-        aria-valuemax={MAX_WIDTH}
-        aria-valuenow={width}
+        aria-valuemax={isOverlay ? MAX_WIDTH : maxPanelWidth}
+        aria-valuenow={renderedWidth}
         tabIndex={0}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
         onPointerUp={onHandleUp}
         onPointerCancel={onHandleUp}
         onKeyDown={event => {
-          if (event.key === 'ArrowLeft') setWidth(value => Math.min(MAX_WIDTH, value + 24))
-          if (event.key === 'ArrowRight') setWidth(value => Math.max(MIN_WIDTH, value - 24))
+          if (event.key === 'ArrowLeft' && !isOverlay) setWidth(Math.min(maxPanelWidth, renderedWidth + 24))
+          if (event.key === 'ArrowRight' && !isOverlay) setWidth(Math.max(MIN_WIDTH, renderedWidth - 24))
         }}
       />
 
-      <header className="cv-header">
+      <header className={`cv-header${compact ? ' is-compact' : ''}`}>
         <div className="cv-heading">
           <span className="cv-mark"><Icon name="panel" size={17} /></span>
           <div>
             <strong>Canvas</strong>
-            <small>{items.length} artifact{items.length === 1 ? '' : 's'} in this workspace</small>
+            <small>{items.length} saved artifact{items.length === 1 ? '' : 's'}</small>
           </div>
         </div>
+        {compact && items.length > 0 && (
+          <div className="cv-header-switcher">{librarySelect}</div>
+        )}
         <div className="cv-header-actions">
+          <button
+            type="button"
+            className="cv-icon-button"
+            onClick={() => setLibraryExpanded(value => !value)}
+            aria-label={libraryExpanded ? 'Hide saved artifacts' : 'Show saved artifacts'}
+            aria-expanded={libraryExpanded}
+            aria-controls={libraryExpanded ? 'cv-saved-library-list' : undefined}
+            title={libraryExpanded ? 'Hide saved artifacts' : 'Show saved artifacts'}
+          >
+            <Icon name="shelf" size={16} />
+          </button>
           <DropdownMenu.Root open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
             <DropdownMenu.Trigger asChild>
               <button
@@ -813,18 +1313,13 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       </header>
 
       <div className={`cv-workspace${compact ? ' is-compact' : ''}`}>
-        {compact && items.length > 0 && (
-          <div className="cv-switcher">{librarySelect}</div>
-        )}
-
-        {(!compact || items.length === 0) && (
-          <nav className="cv-library" aria-label="Canvas artifacts">
+        {!compact && (
+          <nav className="cv-library" aria-label="Canvas workspace">
             <div className="cv-library-heading">
               <span>WORKSPACE</span>
-              <span>{items.length}</span>
+              <span>{activeItems.length}</span>
             </div>
-
-            {items.length === 0 ? (
+            {activeItems.length === 0 ? (
               <div className="cv-library-empty">
                 <Icon name="shelf" size={21} />
                 <strong>Nothing here yet</strong>
@@ -841,14 +1336,14 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                   Create document
                 </button>
                 <div className="cv-starters" aria-label="Starter prompts">
-                  {STARTER_TEMPLATES.map(t => (
+                  {STARTER_TEMPLATES.map(template => (
                     <button
-                      key={t.label}
+                      key={template.label}
                       type="button"
                       className="cv-starter"
-                      onClick={() => void host.askRama(t.prompt, host.projectIdFor(st.activeThreadId))}
+                      onClick={() => void host.askRama(template.prompt, host.projectIdFor(st.activeThreadId))}
                     >
-                      <Icon name={t.icon} size={13} /> {t.label}
+                      <Icon name={template.icon} size={13} /> {template.label}
                     </button>
                   ))}
                 </div>
@@ -856,55 +1351,62 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
             ) : (
               <div
                 className="cv-library-list"
-                ref={libraryRef}
                 role="listbox"
-                aria-label="Artifacts"
-                onKeyDown={onLibraryKeyDown}
+                aria-label="Artifacts in the active workspace"
+                onKeyDown={onWorkspaceKeyDown}
               >
-                <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-                  {virtualizer.getVirtualItems().map(vRow => {
-                    const item = items[vRow.index]
-                    const isSelected = selected?.id === item.id
-                    return (
-                      <div
-                        key={item.id}
-                        id={`cv-opt-${item.id}`}
-                        ref={virtualizer.measureElement}
-                        data-index={vRow.index}
-                        role="option"
-                        aria-selected={isSelected}
-                        aria-setsize={items.length}
-                        aria-posinset={vRow.index + 1}
-                        tabIndex={isSelected ? 0 : -1}
-                        className={`cv-library-item${isSelected ? ' is-active' : ''}`}
-                        onClick={() => selectItem(item)}
-                        onMouseEnter={() => prefetchArtifact(item)}
-                        onFocus={() => prefetchArtifact(item)}
-                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vRow.start}px)` }}
-                      >
-                        <span className="cv-item-icon">
-                          <Icon name={artifactIconFor(item)} size={16} />
-                        </span>
-                        <span className="cv-item-copy">
-                          <strong>{item.title || 'Untitled artifact'}</strong>
-                          <small>{artifactKindLabel(item)}</small>
-                        </span>
-                        {isSelected && <span className="cv-item-active-dot" />}
-                      </div>
-                    )
-                  })}
-                </div>
+                {activeItems.map(item => {
+                  const isSelected = selected?.id === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      id={`cv-workspace-opt-${item.id}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={`cv-library-item${isSelected ? ' is-active' : ''}`}
+                      onClick={() => selectItem(item)}
+                      onMouseEnter={() => prefetchArtifact(item)}
+                      onFocus={() => prefetchArtifact(item)}
+                    >
+                      <span className="cv-item-icon"><Icon name={artifactIconFor(item)} size={16} /></span>
+                      <span className="cv-item-copy">
+                        <strong>{item.title || 'Untitled artifact'}</strong>
+                        <small>{artifactKindLabel(item)}</small>
+                      </span>
+                      {isSelected && <span className="cv-item-active-dot" />}
+                    </button>
+                  )
+                })}
               </div>
             )}
           </nav>
         )}
-
         <main className="cv-main">
           {!selected ? (
             <div className="cv-empty-main">
               <Icon name="panel" size={34} />
               <h2>Your working canvas</h2>
               <p>Save a response or generated artifact to preview, edit and compare it here.</p>
+              <div className="cv-empty-actions">
+                <button type="button" className="cv-small-action" disabled={!hasAssistantMessage} onClick={() => void createFromLatestMessage()}>
+                  Add latest answer
+                </button>
+                <button type="button" className="cv-small-action" onClick={createDocument}>Create document</button>
+              </div>
+              <div className="cv-starters" aria-label="Starter prompts">
+                {STARTER_TEMPLATES.map(t => (
+                  <button
+                    key={t.label}
+                    type="button"
+                    className="cv-starter"
+                    onClick={() => void host.askRama(t.prompt, host.projectIdFor(st.activeThreadId))}
+                  >
+                    <Icon name={t.icon} size={13} /> {t.label}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <>
@@ -916,6 +1418,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                         autoFocus
                         required
                         value={titleDraft}
+                        onFocus={event => event.currentTarget.select()}
                         onChange={event => setTitleDraft(event.target.value)}
                         aria-label="Artifact title"
                         maxLength={120}
@@ -929,7 +1432,11 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     </form>
                   ) : (
                     <div className="cv-title-display">
-                      <h2 title={selected.title}>{selected.title || 'Untitled artifact'}</h2>
+                      <h2 title={selected.title}>
+                        <button type="button" className="cv-title-text" onClick={beginTitleEdit} aria-label="Edit artifact title">
+                          {selected.title || 'Untitled artifact'}
+                        </button>
+                      </h2>
                       <button type="button" className="cv-title-edit-button" onClick={beginTitleEdit} aria-label="Rename artifact" title="Rename artifact">
                         <Icon name="edit" size={14} />
                       </button>
@@ -948,125 +1455,34 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                   </small>
                 </div>
                 <div className="cv-artifact-heading-actions">
-                <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-                  <DropdownMenu.Trigger asChild>
-                    <button
-                      type="button"
-                      className="cv-mode-more"
-                      aria-label="Artifact actions"
-                      title="Artifact actions"
-                    >
-                      <Icon name="more" size={14} />
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content className="menu-pop down end" align="end" sideOffset={6} aria-label="Artifact actions">
-                      <DropdownMenu.Label className="menu-label">View</DropdownMenu.Label>
-                      <DropdownMenu.RadioGroup
-                        aria-label="Canvas view"
-                        value={mode}
-                        onValueChange={value => {
-                          const nextMode = MODES.find(tab => tab.id === value)
-                          if (nextMode) changeMode(nextMode.id)
-                        }}
+                  <button
+                    type="button"
+                    className={`cv-content-edit-button${mode === 'edit' ? ' is-active' : ''}`}
+                    onClick={() => changeMode(mode === 'edit' ? 'preview' : 'edit')}
+                    aria-label={mode === 'edit' ? 'Preview artifact' : 'Edit artifact'}
+                    title={mode === 'edit' ? 'Preview artifact' : 'Edit artifact'}
+                    aria-pressed={mode === 'edit'}
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ flex: '0 0 auto', display: 'block' }}>
+                      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"></path>
+                      <path d="m13.5 6.5 4 4"></path>
+                    </svg>
+                  </button>
+                  <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+                    <DropdownMenu.Trigger asChild>
+                      <button
+                        type="button"
+                        className="cv-mode-more"
+                        aria-label="Artifact actions"
+                        title="Artifact actions"
                       >
-                        {MODES.map(tab => (
-                          <DropdownMenu.RadioItem key={tab.id} value={tab.id}>
-                            <Icon name={tab.icon} size={14} />
-                            {tab.label}
-                            <DropdownMenu.ItemIndicator>
-                              <Icon name="check" size={14} />
-                            </DropdownMenu.ItemIndicator>
-                          </DropdownMenu.RadioItem>
-                        ))}
-                      </DropdownMenu.RadioGroup>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Label className="menu-label">Content</DropdownMenu.Label>
-                      <DropdownMenu.Item onSelect={() => void copy()}>
-                        <Icon name="copy" size={14} />
-                        Copy
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Sub>
-                        <DropdownMenu.SubTrigger>
-                          <Icon name="download" size={14} />
-                          Export
-                          <span className="cv-menu-chevron" aria-hidden="true">›</span>
-                        </DropdownMenu.SubTrigger>
-                        <DropdownMenu.Portal>
-                          <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="Export artifact as">
-                            <DropdownMenu.Label className="menu-label">Layout</DropdownMenu.Label>
-                            <DropdownMenu.RadioGroup value={exportPresetId} onValueChange={setExportPresetId}>
-                              {PRESETS.map(preset => (
-                                <DropdownMenu.RadioItem key={preset.id} value={preset.id} title={preset.description} disabled={exportProgress !== null}>
-                                  {preset.label}
-                                </DropdownMenu.RadioItem>
-                              ))}
-                            </DropdownMenu.RadioGroup>
-                            <DropdownMenu.Separator />
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('docx')}><Icon name="download" size={14} /> Word (.docx)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pdf')}><Icon name="download" size={14} /> PDF (.pdf)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('pptx')}><Icon name="download" size={14} /> Slides (.pptx)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('html')}><Icon name="download" size={14} /> Web page (.html)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown')}><Icon name="download" size={14} /> Markdown (.md)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('markdown-zip')}><Icon name="download" size={14} /> Markdown bundle (.zip)</DropdownMenu.Item>
-                            <DropdownMenu.Separator />
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex-pdf')}><Icon name="download" size={14} /> LaTeX PDF (server)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('latex')}><Icon name="download" size={14} /> LaTeX source (.tex)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={exportProgress !== null} onSelect={() => void exportAs('typst')}><Icon name="download" size={14} /> Typst source (.typ)</DropdownMenu.Item>
-                            <DropdownMenu.Separator />
-                            <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('png')}><Icon name="download" size={14} /> Image (PNG)</DropdownMenu.Item>
-                            <DropdownMenu.Item disabled={mode !== 'preview'} onSelect={() => void exportAs('svg')}><Icon name="download" size={14} /> Vector (SVG)</DropdownMenu.Item>
-                          </DropdownMenu.SubContent>
-                        </DropdownMenu.Portal>
-                      </DropdownMenu.Sub>
-                      {host.edit && (
-                        <DropdownMenu.Sub>
-                          <DropdownMenu.SubTrigger disabled={editBusy || !working.trim()}>
-                            <Icon name="edit" size={14} />
-                            {editBusy ? 'Editing…' : 'AI edit'}
-                            <span className="cv-menu-chevron" aria-hidden="true">›</span>
-                          </DropdownMenu.SubTrigger>
-                          <DropdownMenu.Portal>
-                            <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="AI edit artifact">
-                              <DropdownMenu.Item onSelect={() => void runAiEdit('Make this shorter and tighter. Keep all facts.')}><Icon name="edit" size={14} /> Shorten</DropdownMenu.Item>
-                              <DropdownMenu.Item onSelect={() => void runAiEdit('Fix grammar, spelling and unclear phrasing. Keep the meaning.')}><Icon name="edit" size={14} /> Fix writing</DropdownMenu.Item>
-                              <DropdownMenu.Item onSelect={() => void runAiEdit('Expand with more detail and structure. Keep the existing content.')}><Icon name="edit" size={14} /> Expand</DropdownMenu.Item>
-                              <DropdownMenu.Item onSelect={() => void runAiEdit('Improve structure: clearer headings, flow and scannability.')}><Icon name="edit" size={14} /> Restructure</DropdownMenu.Item>
-                              <DropdownMenu.Separator />
-                              <DropdownMenu.Item onSelect={() => setCustomEditOpen(true)}><Icon name="edit" size={14} /> Custom instruction…</DropdownMenu.Item>
-                              <DropdownMenu.Separator />
-                              <DropdownMenu.Item onSelect={runBatchVariations}><Icon name="copy" size={14} /> 3 variations (batch)</DropdownMenu.Item>
-                            </DropdownMenu.SubContent>
-                          </DropdownMenu.Portal>
-                        </DropdownMenu.Sub>
-                      )}
-                      <DropdownMenu.Item onSelect={() => void askRama()}>
-                        <Icon name="chat" size={14} />
-                        Ask Rama
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Label className="menu-label">Artifact</DropdownMenu.Label>
-                      <DropdownMenu.Item onSelect={() => { if (selected) { host.branch(selected.id); announce('Branched as a new artifact.'); setMenuOpen(false) } }}>
-                        <Icon name="branch" size={14} />
-                        Branch as new artifact
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item onSelect={() => void shareArtifact()}>
-                        <Icon name="link" size={14} />
-                        Copy share link
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item onSelect={() => void revokeShares()}>
-                        <Icon name="trash" size={14} />
-                        Revoke share links
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item className="danger" onSelect={removeArtifact}>
-                        <Icon name="trash" size={14} />
-                        Delete artifact
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
+                        <Icon name="more" size={14} />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      {renderArtifactActions()}
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
                   {dirty && <span className="cv-dirty-indicator" role="status">Unsaved changes</span>}
                 </div>
               </div>
@@ -1311,7 +1727,113 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
             </>
           )}
         </main>
+          {libraryExpanded && <section
+            className="cv-saved-library is-expanded"
+            style={{ '--cv-library-width': `${libraryWidth}px` } as React.CSSProperties}
+            aria-label="Saved artifacts"
+          >
+            {libraryExpanded && (
+              <div
+                className="cv-saved-library-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize saved artifacts panel"
+                aria-valuemin={MIN_LIBRARY_WIDTH}
+                aria-valuemax={MAX_LIBRARY_WIDTH}
+                aria-valuenow={libraryWidth}
+                tabIndex={0}
+                onPointerDown={onLibraryResizeStart}
+                onPointerMove={onLibraryResizeMove}
+                onPointerUp={onLibraryResizeEnd}
+                onPointerCancel={onLibraryResizeEnd}
+                onKeyDown={onLibraryResizeKey}
+              />
+            )}
+            <div className="cv-saved-library-heading">
+              <span>Saved artifacts</span>
+              <small>{items.length}</small>
+            </div>
+            <div
+              id="cv-saved-library-list"
+              className="cv-saved-library-list"
+              ref={libraryRef}
+              role="list"
+              aria-label="All saved artifacts, newest first"
+              onKeyDown={onLibraryKeyDown}
+            >
+              {items.length ? (
+                <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+                  {virtualizer.getVirtualItems().map(vRow => {
+                    const item = items[vRow.index]
+                    const isSelected = selected?.id === item.id
+                    const inActiveCanvas = activeItems.some(active => active.id === item.id)
+                    return (
+                      <div
+                        key={item.id}
+                        ref={virtualizer.measureElement}
+                        data-index={vRow.index}
+                        role="listitem"
+                        className={`cv-artifact-row${isSelected ? ' is-active' : ''}`}
+                        onMouseEnter={() => prefetchArtifact(item)}
+                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vRow.start}px)` }}
+                      >
+                        <button
+                          type="button"
+                          id={`cv-opt-${item.id}`}
+                          className="cv-artifact-select"
+                          aria-pressed={isSelected}
+                          tabIndex={isSelected ? 0 : -1}
+                          onClick={() => selectItem(item)}
+                          onFocus={() => prefetchArtifact(item)}
+                        >
+                          <span className="cv-item-icon"><Icon name={artifactIconFor(item)} size={16} /></span>
+                          <span className="cv-item-copy">
+                            <strong>{item.title || 'Untitled artifact'}</strong>
+                            <small>{artifactKindLabel(item)} · {clockTime(item.updatedAt)}{inActiveCanvas ? ' · In active canvas' : ''}</small>
+                          </span>
+                          {isSelected && <span className="cv-item-active-dot" />}
+                        </button>
+                        <DropdownMenu.Root
+                          open={openLibraryMenuId === item.id}
+                          onOpenChange={open => {
+                            if (open) {
+                              selectItem(item)
+                              setOpenLibraryMenuId(item.id)
+                            } else if (openLibraryMenuId === item.id) {
+                              setOpenLibraryMenuId(null)
+                            }
+                          }}
+                        >
+                          <DropdownMenu.Trigger asChild>
+                            <button
+                              type="button"
+                              className="cv-library-item-menu"
+                              aria-label={`Options for ${item.title || 'Untitled artifact'}`}
+                              title="Artifact options"
+                            >
+                              <Icon name="more" size={15} />
+                            </button>
+                          </DropdownMenu.Trigger>
+                          <DropdownMenu.Portal>{renderArtifactActions(true)}</DropdownMenu.Portal>
+                        </DropdownMenu.Root>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="cv-saved-library-empty">Saved artifacts will appear here, newest first.</p>
+              )}
+            </div>
+          </section>}
       </div>
+      {shelfNoteDialog && (
+        <SaveToShelfDialog
+          state={shelfNoteDialog}
+          onChange={patch => setShelfNoteDialog(current => current ? { ...current, ...patch } : current)}
+          onSubmit={event => void saveDocumentToShelf(event)}
+          onClose={() => setShelfNoteDialog(null)}
+        />
+      )}
     </aside>
   )
 }

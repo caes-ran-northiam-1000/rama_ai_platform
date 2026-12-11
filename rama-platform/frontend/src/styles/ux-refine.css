@@ -191,6 +191,7 @@ html[data-text-size='l'] { --ui-zoom: 1.15; }
 .menu-pop button.danger:hover, .menu-pop [role="menuitem"].danger:hover,
 .menu-pop [role="menuitem"].danger[data-highlighted] { background: var(--danger-soft); }
 .menu-pop .menu-sep { height: 1px; background: var(--border-soft); margin: 5px 2px; }
+.topbar-menu-shortcut { margin-left: auto; color: var(--faint); font-size: 11px; }
 .menu-pop .menu-label { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .menu-pop svg { color: var(--muted); }
 .menu-pop select, .menu-pop .input { font-size: 13px; padding: 7px 9px; }

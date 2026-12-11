@@ -25,12 +25,6 @@ const Surface = () => {
 
 const MOBILE_QUERY = '(max-width: 900px)'
 
-/**
- * The right-hand research panel was permanently disabled
- * (RIGHT_PANEL_ENABLED = false) and has been removed from the shell, along
- * with its resize handle. RightPanel.tsx is no longer rendered and can be
- * deleted or restored when the feature returns.
- */
 export default function AppShell() {
   const a = useAppActions()
   const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
@@ -132,7 +126,7 @@ export default function AppShell() {
         </main>
       </div>
 
-      {st.view === 'chat' && st.prefs.canvasOpen && (
+      {st.prefs.canvasOpen && (
         <Suspense fallback={null}><ArtifactWorkspace onClose={() => a.setPref('canvasOpen', false)} /></Suspense>
       )}
 

@@ -205,7 +205,7 @@ export default function ChatView() {
           <div className="chat-head-actions chat-head-actions-col">
             <button type="button" className="btn ghost icon-btn" aria-label="Toggle Canvas"
               aria-pressed={st.prefs.canvasOpen} onClick={() => a.setPref('canvasOpen', !st.prefs.canvasOpen)}>
-              <Icon name="panel" size={15} /> Canvas
+              <Icon name="canvas" size={15} /> Canvas
             </button>
             <button type="button" className="btn ghost icon-btn chat-find-btn" aria-label="Find in conversation"
               aria-pressed={findOpen} aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={() => setFindOpen(o => !o)}>
