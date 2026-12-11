@@ -45,8 +45,14 @@ export function appDataArtifactSummary(artifact: Artifact): Artifact {
 }
 
 export async function listAppDataArtifacts(appId: string): Promise<Artifact[]> {
-  const artifacts = await api.artifacts.list({ appId })
-  return artifacts.filter(artifact => artifact.spec?.[APP_ID_SPEC_KEY] === appId)
+  const pageSize = 500
+  const artifacts: Artifact[] = []
+  for (let offset = 0; ; ) {
+    const page = await api.artifacts.list({ appId, limit: pageSize, offset })
+    artifacts.push(...page.filter(artifact => artifact.spec?.[APP_ID_SPEC_KEY] === appId))
+    if (page.length < pageSize) return artifacts
+    offset += page.length
+  }
 }
 
 export async function saveAppDataArtifact(artifact: Artifact): Promise<void> {

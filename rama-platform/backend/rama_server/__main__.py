@@ -1,10 +1,11 @@
-"""Command line: python -m rama_server {serve,create-admin,check}."""
+"""Command line: python -m rama_server {serve,vision-serve,create-admin,check}."""
 from __future__ import annotations
 
 import argparse
 import getpass
 import json
 import logging
+import os
 import sys
 
 
@@ -26,6 +27,23 @@ def _serve(args) -> int:
         logging.warning("allowed_hosts contains '*': Host header validation is disabled.")
     uvicorn.run(create_app(s), host=s.host, port=s.port, ssl_certfile=s.tls_certfile, ssl_keyfile=s.tls_keyfile,
                 proxy_headers=False, server_header=False, log_level=args.log_level, timeout_graceful_shutdown=10)
+    return 0
+
+
+def _vision_serve(args) -> int:
+    from .llm.vision_server import vision_server_command
+    from .settings import load_settings
+
+    settings = load_settings(args.config, args.root)
+    if not settings.vision_enabled:
+        print("Vision is disabled in the active configuration.", file=sys.stderr)
+        return 2
+    try:
+        command = vision_server_command(settings)
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    os.execv(command[0], command)
     return 0
 
 
@@ -109,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--host")
     sp.add_argument("--port", type=int)
     sp.add_argument("--log-level", default="info")
+    sub.add_parser("vision-serve", help="run the configured local vision model server")
     ca = sub.add_parser("create-admin")
     ca.add_argument("--username", required=True)
     ca.add_argument("--email", required=True)
@@ -119,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("import-corpus", help="explicitly import configured legacy knowledge files")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    return {"serve": _serve, "create-admin": _create_admin, "check": _check,
+    return {"serve": _serve, "vision-serve": _vision_serve, "create-admin": _create_admin, "check": _check,
             "import-corpus": _import_corpus}[args.cmd](args)
 
 

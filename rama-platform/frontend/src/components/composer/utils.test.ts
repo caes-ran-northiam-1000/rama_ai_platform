@@ -4,6 +4,7 @@ import {
   sanitizeFileName,
   validateSafeUrl,
   isTextFile,
+  isDocumentFile,
   isAudioFile,
   isVideoFile,
   mediaRecoveryHint,
@@ -52,6 +53,19 @@ describe('sanitizeFileName', () => {
 describe('validateSafeUrl', () => {
   it('accepts http URLs', () => {
     expect(validateSafeUrl('http://example.com')).toBe('http://example.com/')
+  })
+
+  describe('isDocumentFile', () => {
+    it('routes supported binary documents through local extraction', () => {
+      for (const name of ['brief.pdf', 'report.DOCX', 'budget.xlsx', 'book.epub']) {
+        expect(isDocumentFile(new File(['x'], name))).toBe(true)
+      }
+    })
+
+    it('leaves unsupported office formats explicit', () => {
+      expect(isDocumentFile(new File(['x'], 'slides.pptx'))).toBe(false)
+      expect(isDocumentFile(new File(['x'], 'archive.zip'))).toBe(false)
+    })
   })
 
   it('accepts https URLs', () => {

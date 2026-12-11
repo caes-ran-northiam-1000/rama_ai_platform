@@ -49,6 +49,11 @@ export function isTextFile(file: File): boolean {
   )
 }
 
+/** Formats that use Rama's bounded local document parser. */
+export function isDocumentFile(file: File): boolean {
+  return /\.(pdf|docx|xlsx|epub)$/i.test(file.name)
+}
+
 /**
  * Check if a file is an audio file (by MIME type or extension).
  */

@@ -121,10 +121,14 @@ def test_startup_migrations_unknown_db_reported(tmp_path):
 def test_ready_shape_and_health_unchanged(client):
     r = client.get("/api/ready")
     body = r.json()
-    expected_ready = all(check.get("ok") for check in body["checks"].values())
+    expected_ready = all(check.get("ok") for name, check in body["checks"].items()
+                         if name != "vision")
     assert body["ready"] is expected_ready
     assert r.status_code == (200 if expected_ready else 503)
-    assert body["status"] == ("ready" if expected_ready else "not_ready")
+    expected_status = ("not_ready" if not expected_ready else
+                       "degraded" if body["degraded"] else "ready")
+    assert body["status"] == expected_status
+    assert body["checks"]["vision"]["required"] is False
     assert body["version"]
     checks = body["checks"]
     assert checks["liveness"]["ok"] is True
@@ -144,6 +148,39 @@ def test_ready_shape_and_health_unchanged(client):
     hb = h.json()
     assert hb["ok"] is True and "version" in hb \
         and "model_backend" in hb and "uptime_s" in hb
+
+
+def test_ready_reports_unavailable_vision_as_optional_degradation(client, monkeypatch):
+    class ReadyVectorStore:
+        _loaded = None
+
+        def active_model(self):
+            return "test-embedding-model"
+
+        def _load(self):
+            return None
+
+    monkeypatch.setattr(client.app.state.models, "status", lambda: {
+        "backend": "daemon", "readiness": "ready", "last_error": None,
+    })
+    monkeypatch.setattr(client.app.state.index, "file_vector_store", ReadyVectorStore())
+    monkeypatch.setattr(client.app.state.sydney.health, "snapshot",
+                        lambda: {"status": "healthy", "checks": {}})
+    monkeypatch.setattr(
+        client.app.state.vision_manager, "snapshot",
+        lambda: {"enabled": True, "state": "degraded", "ok": False, "managed": False,
+                 "error": "local model is unavailable", "consecutive_failures": 3,
+                 "next_retry_in": 30.0},
+    )
+
+    response = client.get("/api/ready")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is True
+    assert body["status"] == "degraded"
+    assert body["degraded"] == ["vision"]
+    assert body["checks"]["vision"]["ok"] is False
 
 
 def test_ready_reports_storage_drift_as_not_ready(client, monkeypatch):

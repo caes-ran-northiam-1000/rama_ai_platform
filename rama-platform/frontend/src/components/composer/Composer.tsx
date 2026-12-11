@@ -44,6 +44,7 @@ import {
   isTextFile,
   isAudioFile,
   isVideoFile,
+  isDocumentFile,
   mediaRecoveryHint,
   formatFileSize,
   estimateTokens,
@@ -232,6 +233,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     a.addAttachment(base)
     fileRefs.current.set(id, file)
 
+    const documentFile = isDocumentFile(file)
     const textFile = isTextFile(file)
 
     if (isVideo) {
@@ -329,6 +331,29 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           : { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
       } catch {
         a.updateAttachment(id, { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
+      }
+    } else if (documentFile) {
+      a.updateAttachment(id, { status: 'reading', note: 'Extracting document text locally…' })
+      try {
+        const res = await api.chat.mediaDocumentText(file) as {
+          status?: string; text?: string; error?: string; truncated?: boolean
+        }
+        if (res?.status === 'ok' && res.text) {
+          const extractedText = String(res.text)
+          const wasTruncated = res.truncated || extractedText.length > MAX_ATTACHMENT_TEXT_LENGTH
+          a.updateAttachment(id, {
+            status: 'ready',
+            note: `Text extracted locally${wasTruncated ? ' (truncated to fit chat context)' : ''}; not persisted.`,
+            text: `--- ${safeName} (locally extracted document text) ---\n${extractedText.slice(0, MAX_ATTACHMENT_TEXT_LENGTH)}`,
+          })
+        } else {
+          a.updateAttachment(id, {
+            status: 'unsupported',
+            note: res?.error ?? 'This document could not be extracted locally.',
+          })
+        }
+      } catch {
+        a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local document processor. Check the backend connection, then retry.' })
       }
     } else if (!textFile) {
       a.updateAttachment(id, {

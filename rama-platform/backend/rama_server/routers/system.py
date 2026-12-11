@@ -22,14 +22,14 @@ def health(request: Request) -> dict:
 
 @router.get("/api/ready")
 async def ready(request: Request) -> JSONResponse:
-    """Readiness probe: liveness + critical dependency checks.
+    """Readiness probe for critical dependencies, with vision reported as optional.
 
     Distinct from ``/api/health`` (cheap liveness/version) — this endpoint
     verifies the platform DB is writable, the Sydney runtime's registered
     health checks pass (knowledge DB, job queue, worker pool, disk), and
     the V5 storage startup-migration gate reported no drift/errors.
-    Returns 503 when any critical check fails so orchestrators stop
-    routing traffic; the body always carries the per-check detail.
+    Returns 503 when a required check fails. Optional vision failures return
+    200 with a degraded status so the API remains available for fallback paths.
     """
     st = request.app.state
     checks: dict[str, dict] = {}
@@ -37,13 +37,13 @@ async def ready(request: Request) -> JSONResponse:
     # liveness: this handler answering is itself the signal
     checks["liveness"] = {"ok": True}
     model = st.models.status()
-    if st.settings.vision_enabled and getattr(st, "vision", None) is not None:
-        vision_health = await st.vision.health()
-        checks["vision"] = {"ok": bool(vision_health.get("ok")), **vision_health}
-    else:
-        checks["vision"] = {"ok": not st.settings.vision_enabled,
-                            "enabled": st.settings.vision_enabled,
-                            "error": "vision provider not initialized" if st.settings.vision_enabled else None}
+    vision = st.vision_manager.snapshot()
+    vision_state = vision["state"]
+    checks["vision"] = {
+        **vision,
+        "ok": vision_state in {"ready", "disabled"},
+        "required": False,
+    }
     checks["model"] = {"ok": model.get("backend") == "daemon"
                         and model.get("readiness") == "ready",
                         "backend": model.get("backend"),
@@ -97,9 +97,12 @@ async def ready(request: Request) -> JSONResponse:
             "busy": rep.get("busy") or [],
         }
 
-    is_ready = all(c.get("ok") for c in checks.values())
+    degraded = ["vision"] if vision_state in {"starting", "degraded"} else []
+    is_ready = all(c.get("ok") for key, c in checks.items() if key != "vision")
+    status = "not_ready" if not is_ready else "degraded" if degraded else "ready"
     body = {"ready": is_ready,
-            "status": "ready" if is_ready else "not_ready",
+            "status": status,
+            "degraded": degraded,
             "version": __version__,
             "uptime_s": round(time.time() - STARTED),
             "checks": checks}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createPaste, createPasteStore, derivePasteTitle, filterPastes, pasteStorageKey,
-  searchPastes, sortPastes, updatePaste, type PasteStorage,
+  searchPastes, sortPastes, updatePaste, type PasteCloudAdapter, type PasteCloudRecord, type PasteStorage,
 } from './pastetome'
 
 function memoryStorage(): PasteStorage {
@@ -66,5 +66,59 @@ describe('PasteToMe content and storage', () => {
     expect(store.error()).toContain('newer')
     expect(writes).toEqual([])
     store.dispose()
+  })
+})
+
+describe('PasteToMe Rama cloud sync', () => {
+  it('replays the outbox after reload, restores on another device, and propagates permanent deletion', async () => {
+    const remote = new Map<string, PasteCloudRecord>()
+    const cloud: PasteCloudAdapter = {
+      list: async () => [...remote.values()],
+      save: async paste => {
+        remote.set(paste.id, { id: paste.id, updatedAt: paste.updatedAt, paste })
+      },
+      purge: async (id, deletedAt) => {
+        remote.set(id, { id, updatedAt: deletedAt, deleted: true })
+      },
+    }
+    const localStorage = memoryStorage()
+    const paste = createPaste({
+      title: 'Cross-device note',
+      content: '<p>Saved through Rama</p>',
+      contentType: 'text',
+    }, 100)
+
+    const beforeReload = createPasteStore('sync-user', localStorage, cloud)
+    beforeReload.save(paste)
+    beforeReload.dispose()
+
+    const afterReload = createPasteStore('sync-user', localStorage, cloud)
+    await afterReload.sync()
+    expect(remote.get(paste.id)).toMatchObject({
+      id: paste.id,
+      paste: {
+        id: paste.id,
+        title: paste.title,
+        content: paste.content,
+        updatedAt: paste.updatedAt,
+      },
+    })
+    expect(afterReload.syncStatus()).toBe('synced')
+
+    const anotherDevice = createPasteStore('sync-user', memoryStorage(), cloud)
+    await anotherDevice.sync()
+    expect(anotherDevice.list()).toEqual([paste])
+
+    anotherDevice.purge(paste.id)
+    await anotherDevice.sync()
+    expect(remote.get(paste.id)).toMatchObject({ id: paste.id, deleted: true })
+
+    const restoredAgain = createPasteStore('sync-user', memoryStorage(), cloud)
+    await restoredAgain.sync()
+    expect(restoredAgain.list()).toEqual([])
+
+    afterReload.dispose()
+    anotherDevice.dispose()
+    restoredAgain.dispose()
   })
 })

@@ -100,6 +100,20 @@ class ProcessTests(unittest.TestCase):
         rows = [(30, ["python", "-m", "rama_server", "--root", "../..", "serve", "--port", "8798"], command)]
         self.assertEqual(match_external(spec, self._table(rows)), [30])
 
+    def test_vision_model_is_registered_before_backend_when_configured(self):
+        from rama_launchpad_core.ui.registry import get_apps
+        apps = get_apps(
+            Path("/repo"), "python", "python", "python", "rama-server", "npm",
+            "http://127.0.0.1:8798", "http://127.0.0.1:5173", "", lambda: {}, lambda: {},
+            vision_config={"url": "http://127.0.0.1:8080", "port": 8080, "setup_problem": None},
+        )
+        keys = [app["key"] for app in apps]
+        self.assertLess(keys.index("vision"), keys.index("platform"))
+        vision = next(app for app in apps if app["key"] == "vision")
+        self.assertEqual(vision["cmd"], ["rama-server", "--root", "/repo", "vision-serve"])
+        self.assertEqual(vision["probe"], "http://127.0.0.1:8080/health")
+        self.assertFalse(vision.get("external_stop", False))
+
 
 class LaunchdTests(unittest.TestCase):
     def test_failed_kickstart_falls_back_to_managed_launch(self):

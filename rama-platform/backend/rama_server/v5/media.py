@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_DOCUMENT_TEXT_CHARS = 100_000
 MAX_AUDIO_SECONDS = 600
 MAX_VIDEO_SECONDS = 600
 VIDEO_FRAME_COUNT = 4
@@ -88,6 +89,49 @@ def engines() -> dict[str, Any]:
                 "ocr": "tesseract" if st["ocr"] else None,
                 "stt": "whisper.cpp" if st["stt"] else None,
                 "video": "ffmpeg-keyframes" if st["video_frames"] else None}}
+
+
+def extract_document_text(data: bytes, filename: str) -> dict[str, Any]:
+    """Extract bounded text from supported documents without persisting input."""
+    from ..rag.parsers import ParseError, parse_file
+
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"status": "error", "error": "Document exceeds 25 MB limit."}
+    safe_name = Path((filename or "document").replace("\\", "/")).name[:255]
+    try:
+        with tempfile.TemporaryDirectory(prefix="rama-document-") as raw_dir:
+            path = Path(raw_dir) / f"upload{Path(safe_name).suffix.lower()}"
+            path.write_bytes(data)
+            kind, sections = parse_file(path, safe_name)
+    except ParseError as exc:
+        message = str(exc)
+        status = "unavailable" if (
+            "optional dependency" in message.lower()
+            or "requires the optional" in message.lower()
+        ) else "error"
+        return {"status": status, "error": message, "location": "local"}
+    except OSError:
+        return {"status": "error",
+                "error": "The uploaded document could not be staged for parsing."}
+
+    content = "\n\n".join(
+        (f"[Page {section['page']}]\n" if section.get("page") else "")
+        + str(section.get("text") or "")
+        for section in sections
+    ).strip()
+    if not content:
+        return {"status": "error", "error": "The document contains no extractable text."}
+    truncated = len(content) > MAX_DOCUMENT_TEXT_CHARS
+    return {
+        "status": "ok",
+        "filename": safe_name,
+        "kind": kind,
+        "text": content[:MAX_DOCUMENT_TEXT_CHARS],
+        "sections": len(sections),
+        "truncated": truncated,
+        "location": "local",
+        "persisted": False,
+    }
 
 
 def extract_video_frames(data: bytes, filename: str,

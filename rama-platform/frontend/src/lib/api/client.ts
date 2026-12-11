@@ -58,6 +58,7 @@ export const api = {
     mediaEngines: () => ramaApi.mediaEngines(),
     mediaVisionHealth: () => ramaApi.mediaVisionHealth(),
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
+    mediaDocumentText: (file: File) => ramaApi.mediaDocumentText(file),
     mediaTranscribe: (file: File | Blob, filename?: string) =>
       ramaApi.mediaTranscribe(file, filename),
     mediaVideoFrames: (file: File | Blob, filename?: string, frameCount?: number) =>
@@ -234,7 +235,8 @@ export const api = {
       ramaApi.updateMilestone(projectId, id, patch)
   },
   artifacts: {
-    list: (params?: { appId?: string }): Promise<Artifact[]> => ramaApi.listArtifacts(params),
+    list: (params?: { appId?: string; limit?: number; offset?: number }): Promise<Artifact[]> =>
+      ramaApi.listArtifacts(params),
     create: (title: string, kind: Artifact['kind'], content: string): Promise<Artifact> =>
       ramaApi.createArtifact(title, kind, content),
     upsert: (artifact: Artifact): Promise<Artifact> => ramaApi.upsertArtifact(artifact),

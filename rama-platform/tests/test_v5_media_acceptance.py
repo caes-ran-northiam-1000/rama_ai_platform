@@ -72,7 +72,7 @@ def test_local_whisper_transcribes_grounded_speech_fixture():
 
 
 def test_authenticated_video_route_returns_timestamped_keyframes(
-        client):
+        client, monkeypatch):
     from rama_server.v5.media import _engine_status
     if not _engine_status()["video_frames"]:
         pytest.skip("ffmpeg or ffprobe is unavailable")
@@ -105,9 +105,6 @@ def test_authenticated_video_route_returns_timestamped_keyframes(
     class Vision:
         calls = 0
 
-        async def health(self):
-            return {"ok": True}
-
         async def analyze(self, image, mime_type, question):
             assert image.startswith(b"\xff\xd8")
             assert mime_type == "image/jpeg"
@@ -116,7 +113,9 @@ def test_authenticated_video_route_returns_timestamped_keyframes(
             return f"Scene description {self.calls}."
 
     vision = Vision()
-    client.app.state.vision = vision
+    monkeypatch.setattr(client.app.state.vision_manager, "snapshot",
+                        lambda: {"state": "ready"})
+    monkeypatch.setattr(client.app.state.vision_manager, "run", vision.analyze)
     client.app.state.settings.vision_helper_model_id = "smol-local-helper"
     response = user.req("POST", "/api/chat/stream", json={
         "question": "Summarize this clip", "save": False,

@@ -42,6 +42,7 @@ from rama_launchpad_core.ui.constants import (
 )
 from rama_launchpad_core.ui.environment import (
     ENGINE_PY, ENGINE_PY_PROBLEM, GUI_PY, NPM, PLATFORM_SERVER, PY, ROOT, _frontend_env, _runtime_env,
+    _vision_config,
 )
 from rama_launchpad_core.ui.panels import DetailsDrawer, SettingsPage, open_path
 from rama_launchpad_core.ui.registry import get_apps
@@ -58,7 +59,7 @@ def build_registry(root: Path = ROOT) -> list[dict]:
         root=root, py=PY, engine_py=ENGINE_PY, gui_py=GUI_PY, platform_server=str(PLATFORM_SERVER),
         npm=NPM, backend_url=BACKEND_URL, v5_frontend_url=V5_FRONTEND_URL,
         v4_legacy_url=V4_LEGACY_URL, runtime_env=lambda: _runtime_env(root), frontend_env=_frontend_env,
-        engine_python_problem=ENGINE_PY_PROBLEM)
+        engine_python_problem=ENGINE_PY_PROBLEM, vision_config=_vision_config(root))
 
 
 # Built-in registry, kept as a module constant for tooling and tests.
@@ -102,6 +103,8 @@ class Launchpad(QWidget):
         self._headers: dict[str, QLabel] = {}
         self._model_loading = False
         self._stack_start_pending = False
+        self._vision_start_pending = False
+        self._vision_start_until = 0.0
         self._busy = False
         self._closing = False
         self._auto_load_until = 0.0
@@ -568,6 +571,21 @@ class Launchpad(QWidget):
             elif model["state"] == "err":
                 self._stack_start_pending = False
                 self.lp_say("Model did not load; backend and frontend were not started", "err")
+        if self._vision_start_pending and "vision" in snap:
+            vision = snap["vision"]
+            vision_failed = (
+                vision["state"] == "err"
+                or "vision" in self.pm.last_exit
+                or (self._vision_start_until and now > self._vision_start_until)
+            )
+            if vision["state"] == "up":
+                self._vision_start_pending = False
+                self._vision_start_until = 0.0
+                self._launch_stack_services()
+            elif vision_failed:
+                self._vision_start_pending = False
+                self._vision_start_until = 0.0
+                self.lp_say("Vision model did not become ready; backend and frontend were not started", "err")
         if self._drawer.isVisible():
             self._drawer.update_view()
         self._relayout()
@@ -822,7 +840,7 @@ class Launchpad(QWidget):
             self._model_loading = False
 
     # ── bulk actions ───────────────────────────────────────────────────────────
-    CORE = ("daemon", "platform", "frontend")
+    CORE = ("daemon", "vision", "platform", "frontend")
 
     def start_stack(self) -> None:
         self._stack_start_pending = True
@@ -840,13 +858,33 @@ class Launchpad(QWidget):
         self.lp_say("Starting the runtime daemon; remaining services start after the model is ready", "ok")
 
     def _launch_stack_services(self) -> None:
-        """Start dependent web services only after the shared model is ready."""
+        """Start the vision helper before the backend, then launch web services."""
+        vision_spec = next((spec for spec in self.apps if spec["key"] == "vision"), None)
+        if vision_spec:
+            vision_state = self._snap.get("vision", {}).get("state")
+            if vision_state != "up":
+                if (problem := self._problem(vision_spec)):
+                    self._stack_start_pending = False
+                    self.lp_say(f"Vision model unavailable: {problem}; backend and frontend were not started", "err")
+                    return
+                self._vision_start_pending = True
+                if not self._vision_start_until:
+                    self._vision_start_until = time.time() + 120
+                if vision_state not in ("warn", "starting"):
+                    self.launch(vision_spec, quiet=True)
+                self.lp_say("Starting the vision model before the backend…", "ok")
+                return
+            self._vision_start_pending = False
+            self._vision_start_until = 0.0
+
         for key in ("platform", "frontend"):
             if key in self.cards and self._snap.get(key, {}).get("state") not in ("up", "warn"):
                 self.launch(self._spec(key), quiet=True)
-        self.lp_say("Core stack started — daemon, model, backend and frontend", "ok")
+        self.lp_say("Core stack started — daemon, model, vision, backend and frontend", "ok")
 
     def stop_stack(self) -> None:
+        self._vision_start_pending = False
+        self._vision_start_until = 0.0
         for key in reversed(self.CORE):
             if key in self.cards and self._snap.get(key, {}).get("can_stop"):
                 self.stop(key, quiet=True)

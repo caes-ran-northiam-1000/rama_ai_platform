@@ -30,6 +30,7 @@ gguf = ["llama-cpp-python>=0.3"]
 transformers = ["transformers>=4.45", "torch>=2.5", "peft>=0.13"]
 epub = ["ebooklib>=0.18"]
 xlsx = ["openpyxl>=3.1"]
+pdf-ocr = ["pypdfium2>=4.30"]
 email = ["resend>=2.0"]
 dev = ["pytest>=8.3", "ruff>=0.7"]
 

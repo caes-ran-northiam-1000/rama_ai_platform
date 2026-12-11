@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 from rama_launchpad_core.config import discover_project_root
 from rama_launchpad_core.ui.constants import BACKEND_URL
@@ -77,4 +78,36 @@ def _runtime_env(root: Path = ROOT) -> dict[str, str]:
         "RAMA_PROJECT_ROOT": str(root),
         "RAMA_GENERATION_CONCURRENCY": os.environ.get("RAMA_GENERATION_CONCURRENCY", "2"),
         "PATH": os.pathsep.join(dict.fromkeys(path for path in runtime_path if path)),
+    }
+
+
+def _vision_config(root: Path = ROOT) -> dict[str, object] | None:
+    """Return effective local-vision settings using the backend's config loader."""
+    backend = root / "rama-platform" / "backend"
+    if not (backend / "rama_server" / "settings.py").is_file():
+        return None
+    backend_path = str(backend)
+    if backend_path not in sys.path:
+        sys.path.insert(0, backend_path)
+
+    from rama_server.settings import load_settings
+
+    settings = load_settings(project_root=root)
+    if not settings.vision_enabled:
+        return None
+    if urlparse(settings.vision_url).hostname not in {"127.0.0.1", "localhost", "::1"}:
+        return None
+
+    problem = None
+    if _find_executable("llama-server") == "llama-server":
+        problem = "llama-server not found; install llama.cpp and ensure it is on PATH"
+    elif not settings.vision_model_path or not settings.vision_model_path.is_file():
+        problem = f"vision model not found: {settings.vision_model_path}"
+    elif not settings.vision_projector_path or not settings.vision_projector_path.is_file():
+        problem = f"vision projector not found: {settings.vision_projector_path}"
+
+    return {
+        "url": settings.vision_url,
+        "port": settings.vision_port,
+        "setup_problem": problem,
     }

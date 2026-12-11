@@ -47,15 +47,16 @@ Launch, monitor and control the whole Rama platform from one window.
 Python 3.10+, `python -m pip install -r tools/rama_launchpad/requirements.txt`, then
 `python tools/rama_launchpad/main.py` from the repository root. Use **Start core stack**
 to start the daemon, load the model from the same config used by the backend, and start
-the V5 backend and frontend, in dependency order. The daemon and model must report ready
-before either web service is launched. Core services use this checkout's
+the configured local vision model, V5 backend and frontend, in dependency order. The daemon
+and model must report ready first; when local vision is enabled, its health endpoint must be
+ready before the backend launches. Core services use this checkout's
 `rama-platform/.venv`; Launchpad does not delegate the daemon to a machine-wide LaunchAgent
 that may point at another checkout.
 Set `RAMA_ROOT=/path/to/rama` if root discovery fails; `RAMA_CONFIG` and `RAMA_GENERATION_CONCURRENCY`
 choose the backend profile. Tests: `QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -t .`
 
 Launchpad-started apps keep running after the window closes (own process group). **Core Runtime**
-contains the active daemon, model, backend, and V5 frontend. **Old Frontends** contains link-only
+contains the active daemon, model, optional local vision service, backend, and V5 frontend. **Old Frontends** contains link-only
 historical UIs; it does not start or restart a server. Optional desktop apps and tools remain in
 their own sections. The active V5 backend and frontend use ports `:8798` and `:5173`.
 The Rama Shell V5 and platform modules are not bundled and must remain available.

@@ -73,8 +73,9 @@ class VersionIn(BaseModel):
 def list_artifacts(request: Request, thread_id: str | None = Query(default=None),
                    app_id: str | None = Query(default=None, max_length=80),
                    limit: int = Query(default=200, ge=1, le=500),
+                   offset: int = Query(default=0, ge=0),
                    p: Principal = Depends(require_verified)) -> dict:
-    items = _call(_store(request).list, p.user_id, thread_id, limit, app_id)
+    items = _call(_store(request).list, p.user_id, thread_id, limit, app_id, offset)
     return {"artifacts": items, "count": len(items)}
 
 

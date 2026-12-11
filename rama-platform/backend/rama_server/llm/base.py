@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 from collections.abc import AsyncIterator, Callable, Iterator
 
@@ -30,7 +30,47 @@ class ImagePart:
     token_estimate: int = 768
 
 
-ContentPart = TextPart | ImagePart
+@dataclass
+class AudioPart:
+    type: str
+    media_type: str
+    data: str
+    transcript: str | None = None
+    attachment_id: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class VideoPart:
+    type: str
+    media_type: str
+    data: str | None = None
+    frames: list[ImagePart] = field(default_factory=list)
+    transcript: str | None = None
+    attachment_id: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class DocumentPart:
+    type: str
+    media_type: str
+    filename: str
+    text: str
+    attachment_id: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ChartPart:
+    type: str
+    data: dict[str, Any]
+    alt_text: str = ""
+    attachment_id: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+ContentPart = TextPart | ImagePart | AudioPart | VideoPart | DocumentPart | ChartPart
 
 
 @dataclass
@@ -42,7 +82,13 @@ class ChatMessage:
 def message_text(message: ChatMessage) -> str:
     if isinstance(message.content, str):
         return message.content
-    return "".join(part.text for part in message.content if isinstance(part, TextPart))
+    return "".join(
+        part.text if isinstance(part, (TextPart, DocumentPart))
+        else part.transcript if isinstance(part, (AudioPart, VideoPart)) and part.transcript
+        else part.alt_text if isinstance(part, ChartPart)
+        else ""
+        for part in message.content
+    )
 
 
 def message_images(message: ChatMessage) -> list[ImagePart]:
@@ -58,12 +104,29 @@ def has_images(message: ChatMessage) -> bool:
 def serialize_message(message: ChatMessage) -> dict[str, Any]:
     if isinstance(message.content, str):
         return {"role": message.role, "content": message.content}
-    return {"role": message.role, "content": [part.__dict__.copy() for part in message.content]}
+    return {"role": message.role, "content": [
+        asdict(part) for part in message.content]}
+
+
+def _require_adapter_parts(message: ChatMessage, adapter: str,
+                           supported: tuple[type, ...]) -> None:
+    if isinstance(message.content, str):
+        return
+    unsupported = sorted({
+        part.type for part in message.content
+        if not isinstance(part, supported)
+    })
+    if unsupported:
+        names = ", ".join(unsupported)
+        raise BackendError(
+            f"{adapter} adapter cannot encode {names}; extract or route those "
+            "modalities before calling the language model.")
 
 
 def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
     if isinstance(message.content, str):
         return message.content
+    _require_adapter_parts(message, "OpenAI-compatible", (TextPart, ImagePart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
@@ -77,6 +140,7 @@ def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
 def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
     if isinstance(message.content, str):
         return message.content
+    _require_adapter_parts(message, "Anthropic", (TextPart, ImagePart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
@@ -90,6 +154,7 @@ def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
 def gemini_content(message: ChatMessage) -> list[dict[str, Any]]:
     if isinstance(message.content, str):
         return [{"text": message.content}]
+    _require_adapter_parts(message, "Gemini", (TextPart, ImagePart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
@@ -165,6 +230,8 @@ class ModelBackend:
 
 def render_chat_template(messages: list[ChatMessage]) -> str:
     """Neutral ChatML transcript for engines that only accept a raw prompt."""
+    for message in messages:
+        _require_adapter_parts(message, "text-only prompt", (TextPart,))
     parts = [f"<|im_start|>{m.role}\n{message_text(m)}<|im_end|>" for m in messages]
     parts.append("<|im_start|>assistant\n")
     return "\n".join(parts)

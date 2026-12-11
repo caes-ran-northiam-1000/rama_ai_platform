@@ -360,7 +360,7 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     s = request.app.state.settings
     vision_context: list[str] = []
     vision_descriptions: list[str] = []
-    vision = getattr(request.app.state, "vision", None)
+    vision = getattr(request.app.state, "vision_manager", None)
     image_route = None
     image_parts: list[dict[str, str]] = []
     if p is None:
@@ -418,7 +418,7 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
         profile_to_warm = (body.model_profile_id, provider, model_config)
 
     if body.image_attachments:
-        helper_health = await vision.health() if vision is not None else {"ok": False}
+        helper_health = vision.snapshot() if vision is not None else {"state": "disabled"}
         configured_vision = s.section("vision")
         vision_config = {"vision": {
             "native_enabled": configured_vision.get("native_enabled", True),
@@ -428,7 +428,7 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
         chat_model = dict(model_config) if body.model_profile_id else s.section("model")
         chat_model["supports_images"] = bool(chat_model.get("supports_images", False))
         image_route = select_image_path(chat_model, body.image_attachments,
-                                        vision_config, bool(helper_health.get("ok")))
+                                        vision_config, helper_health.get("state") == "ready")
         if image_route.path == "unsupported_too_many":
             raise HTTPException(422, image_route.reason)
         if image_route.path == "native":
@@ -451,8 +451,8 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                     raw = base64.b64decode(item.get("data", ""), validate=True)
                     if len(raw) > 4 * 1024 * 1024:
                         raise ValueError("Image exceeds 4 MiB vision limit.")
-                    answer = await vision.analyze(raw, item.get("mime_type", ""),
-                                                  body.question.strip() or "Describe this image.")
+                    answer = await vision.run(raw, item.get("mime_type", ""),
+                                              body.question.strip() or "Describe this image.")
                     vision_descriptions.append(answer)
                     vision_context.append(
                         f"--- {item.get('name', 'image')} (local vision helper: {s.vision_model}) ---\n"
@@ -462,6 +462,11 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
                     log.warning("vision analysis failed for %s: %s", item.get("name", "image"), exc)
                     image_route = type(image_route)("preview", f"Local vision helper failed: {exc}")
                     break
+        if image_route.path == "preview":
+            vision_context.append(
+                "Vision analysis is unavailable for this turn. Use only supplied OCR or preview text; "
+                "tell the user that image details could not be analyzed and do not infer them."
+            )
         if vision_context:
             body.attachments_text = "\n\n".join(filter(None, [body.attachments_text, *vision_context]))[:20000]
 
@@ -590,6 +595,12 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
             "Do not substitute a guess based on the image filename or general priors. "
             "Keep the answer consistent with the helper result and explicitly say it is "
             "based on the local vision helper's description, not direct visual access.",
+        ]))
+    elif image_route and image_route.path == "preview":
+        project_instructions = "\n\n".join(filter(None, [
+            project_instructions,
+            "Image analysis is unavailable for this turn. Be explicit about that limitation, "
+            "use only supplied OCR or preview text, and do not infer visual details.",
         ]))
     if body.assistant_instructions.strip():
         project_instructions = "\n\n".join(filter(None, [
@@ -1858,6 +1869,20 @@ async def media_ocr(request: Request, p: Principal = Depends(require_verified)) 
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
     return ocr_image(data, getattr(upload, "filename", "") or "image.png")
+
+
+@router.post("/api/media/document-text")
+async def media_document_text(request: Request,
+                              p: Principal = Depends(require_verified)) -> dict:
+    from ..v5.media import extract_document_text
+    form = await request.form()
+    upload = form.get("file")
+    if upload is None or not hasattr(upload, "read"):
+        raise HTTPException(422, "Multipart field 'file' is required.")
+    data = await upload.read(26 * 1024 * 1024 + 1)
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(413, "Document exceeds 25 MB limit.")
+    return extract_document_text(data, getattr(upload, "filename", "") or "document")
 
 
 @router.post("/api/media/transcribe")

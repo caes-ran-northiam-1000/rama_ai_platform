@@ -180,8 +180,9 @@ class ArtifactStore:
         return _row_to_artifact(row)
 
     def list(self, user_id: str, thread_id: str | None = None, limit: int = 200,
-             app_id: str | None = None) -> list[dict[str, Any]]:
+             app_id: str | None = None, offset: int = 0) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
         clauses = ["user_id=?"]
         params: list[Any] = [user_id]
         if thread_id:
@@ -190,11 +191,11 @@ class ArtifactStore:
         if app_id:
             clauses.append("json_extract(spec_json, '$.ramaAppId')=?")
             params.append(app_id)
-        params.append(limit)
+        params.extend((limit, offset))
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT * FROM artifacts WHERE {' AND '.join(clauses)} "
-                "ORDER BY updated_at DESC LIMIT ?", params).fetchall()
+                "ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?", params).fetchall()
         return [_row_to_artifact(row, include_app_data=bool(app_id)) for row in rows]
 
     def update(self, artifact_id: str, user_id: str, patch: dict[str, Any]) -> dict[str, Any]:

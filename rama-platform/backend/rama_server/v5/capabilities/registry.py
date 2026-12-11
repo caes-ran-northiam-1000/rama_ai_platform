@@ -43,6 +43,10 @@ class CapabilityKind(StrEnum):
     CHAT = "chat"
     EMBED = "embed"
     IMAGE = "image"
+    AUDIO_IN = "audio-in"
+    AUDIO_OUT = "audio-out"
+    IMAGE_GEN = "image-gen"
+    TOOL_USE = "tool-use"
     VIDEO = "video"
     FETCH = "fetch"
     SEARCH = "search"
@@ -269,6 +273,28 @@ _MODEL_FAILURES = {
     CapabilityKind.EMBED: ("provider_unavailable", "policy_denied",
                            "timeout"),
 }
+_PROFILE_CAPABILITY_IO = {
+    "audio-in": (
+        ({"name": "audio", "type": "audio"},),
+        ({"name": "transcript", "type": "text"},),
+    ),
+    "audio-out": (
+        ({"name": "text", "type": "text"},),
+        ({"name": "audio", "type": "audio"},),
+    ),
+    "video": (
+        ({"name": "video", "type": "video"},),
+        ({"name": "text", "type": "text"},),
+    ),
+    "image-gen": (
+        ({"name": "prompt", "type": "text"},),
+        ({"name": "image", "type": "image"},),
+    ),
+    "tool-use": (
+        ({"name": "tools", "type": "tool[]"},),
+        ({"name": "tool_calls", "type": "tool_call[]"},),
+    ),
+}
 _PROVIDER_CAP_KINDS = {
     ProviderCapability.CHAT: CapabilityKind.CHAT,
     ProviderCapability.EMBED: CapabilityKind.EMBED,
@@ -405,6 +431,31 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
                 status=CapabilityStatus.AVAILABLE,
                 source=source, scopes=("chat:write",), flags=flags,
                 description="image input explicitly declared by the model profile")
+            reg.register_spec(spec)
+            spec_ids.append(spec.id)
+            made.append(spec.id)
+        from ...llm.capabilities import declared_model_capabilities
+        declared = declared_model_capabilities(_model_profile(obj))
+        kind_by_capability = {
+            "audio-in": CapabilityKind.AUDIO_IN,
+            "audio-out": CapabilityKind.AUDIO_OUT,
+            "video": CapabilityKind.VIDEO,
+            "image-gen": CapabilityKind.IMAGE_GEN,
+            "tool-use": CapabilityKind.TOOL_USE,
+        }
+        for capability, kind in kind_by_capability.items():
+            if capability not in declared:
+                continue
+            inputs, outputs = _PROFILE_CAPABILITY_IO[capability]
+            spec = CapabilitySpec(
+                id=f"model.{name}.{kind.value}", kind=kind,
+                provider=name, version="1", inputs=inputs, outputs=outputs,
+                locality=locality, data_class_ceiling=_ceiling(locality),
+                streaming=False, failure_modes=("adapter_not_integrated",),
+                status=CapabilityStatus.DECLARED_ONLY, source=source,
+                scopes=("chat:write",), flags=flags,
+                description=f"{capability} declared in the model profile; "
+                            "no end-to-end route is currently registered")
             reg.register_spec(spec)
             spec_ids.append(spec.id)
             made.append(spec.id)

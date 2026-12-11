@@ -178,6 +178,14 @@ export const chatApi = {
     if (!res.ok) throw await parseError(res)
     return res.json()
   },
+  async mediaDocumentText(file: File): Promise<Record<string, unknown>> {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await timedFetch('/api/media/document-text', { method: 'POST',
+      credentials: 'same-origin', headers: authHeaders(false), body: fd }, LONG_TIMEOUT_MS)
+    if (!res.ok) throw await parseError(res)
+    return res.json()
+  },
   async mediaTranscribe(file: File | Blob, filename = 'audio.webm'):
       Promise<Record<string, unknown>> {
     const fd = new FormData()

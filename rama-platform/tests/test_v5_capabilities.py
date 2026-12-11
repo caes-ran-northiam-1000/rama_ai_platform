@@ -141,6 +141,22 @@ def test_image_capability_requires_shared_explicit_profile_declaration():
     assert image.status is CapabilityStatus.AVAILABLE
 
 
+def test_unintegrated_model_modalities_are_visible_but_not_marked_available():
+    manager = _FakeManager()
+    manager.profile = {
+        "backend": "remote",
+        "config": {"capabilities": [
+            "audio-in", "audio-out", "video", "image-gen", "tool-use",
+        ]},
+    }
+    reg = build_capability_registry(manager=manager)
+    for kind in ("audio-in", "audio-out", "video", "image-gen", "tool-use"):
+        spec = reg.get(f"model.local-daemon.{kind}")
+        assert spec.kind.value == kind
+        assert spec.status is CapabilityStatus.DECLARED_ONLY
+        assert spec.failure_modes == ("adapter_not_integrated",)
+
+
 def test_model_provider_health_is_reported_without_live_probe():
     reg = build_capability_registry(manager=_FakeManager())
     model = next(provider for provider in reg.providers()

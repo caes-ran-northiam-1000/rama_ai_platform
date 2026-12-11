@@ -15,12 +15,15 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 MAX_TEXT_CHARS = 5_000_000
 PARSE_TIMEOUT = 120
+MAX_PDF_OCR_PAGES = 12
+PDF_OCR_TIMEOUT = 8
 
 TEXT_KINDS = {".txt": "text", ".md": "text", ".markdown": "text", ".rst": "text",
               ".html": "html", ".htm": "html", ".csv": "csv", ".tsv": "tsv",
@@ -530,7 +533,7 @@ def _pdf(path: str) -> list[dict]:
                 raise ParseError("PDF is password protected.")
         except Exception as exc:
             raise ParseError("PDF is password protected.") from exc
-    sections, total = [], 0
+    sections, blank_pages, total = [], [], 0
     raw_meta = reader.metadata
     document_meta = {}
     document_meta["page_count"] = len(reader.pages)
@@ -552,11 +555,86 @@ def _pdf(path: str) -> list[dict]:
             sections.append({"text": text, "page": number,
                              **({"document_meta": document_meta} if number == 1 and document_meta else {})})
             total += len(text)
+        else:
+            blank_pages.append(number)
         if total > MAX_TEXT_CHARS:
             break
+    ocr_notice = None
+    if blank_pages:
+        ocr_sections, ocr_notice = _ocr_scanned_pdf(path, blank_pages)
+        remaining_chars = max(0, MAX_TEXT_CHARS - total)
+        normalized_ocr = {}
+        for number, text in ocr_sections.items():
+            if remaining_chars <= 0:
+                break
+            normalized_ocr[number] = text[:remaining_chars]
+            remaining_chars -= len(normalized_ocr[number])
+        sections.extend({
+            "text": text, "page": number,
+            "document_meta": {
+                **(document_meta if number == 1 else {}),
+                "ocr_engine": "tesseract+pypdfium2",
+            },
+        } for number, text in normalized_ocr.items())
+        sections.sort(key=lambda section: section.get("page", 0))
+        if ocr_notice and sections:
+            sections[0].setdefault("document_meta", {})["ocr_notice"] = ocr_notice
     if not sections:
-        raise ParseError("No extractable text (the PDF may be scanned images; OCR is not enabled).")
+        raise ParseError(ocr_notice or
+                         "No extractable text (the PDF may be scanned images).")
     return sections
+
+
+def _ocr_scanned_pdf(path: str, page_numbers: list[int]) -> tuple[dict[int, str], str | None]:
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return {}, ("Scanned PDF OCR requires the optional 'pdf-ocr' extra "
+                    "(pypdfium2) and Tesseract on PATH.")
+    tesseract = shutil.which("tesseract")
+    if not tesseract:
+        return {}, ("Scanned PDF OCR requires Tesseract on PATH; install it "
+                    "and the optional 'pdf-ocr' extra.")
+
+    try:
+        document = pdfium.PdfDocument(path)
+    except Exception as exc:
+        raise ParseError("Scanned PDF pages could not be opened for OCR.") from exc
+    output: dict[int, str] = {}
+    notice = None
+    try:
+        for number in page_numbers[:MAX_PDF_OCR_PAGES]:
+            page = document[number - 1]
+            try:
+                width, height = page.get_size()
+                scale = min(1.5, 2400 / max(width, height))
+                image = page.render(scale=scale).to_pil()
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                result = subprocess.run(
+                    [tesseract, "stdin", "stdout", "--psm", "6"],
+                    input=buffer.getvalue(), capture_output=True,
+                    timeout=PDF_OCR_TIMEOUT, check=False)
+                if result.returncode == 0:
+                    text = result.stdout.decode("utf-8", "replace").strip()
+                    if text:
+                        output[number] = text[:MAX_TEXT_CHARS]
+                    else:
+                        notice = f"OCR found no text on PDF page {number}."
+                else:
+                    notice = f"Tesseract failed on PDF page {number}."
+            except subprocess.TimeoutExpired:
+                notice = f"OCR timed out on PDF page {number}."
+            except Exception:
+                notice = f"OCR failed on PDF page {number}."
+            finally:
+                page.close()
+    finally:
+        document.close()
+    if len(page_numbers) > MAX_PDF_OCR_PAGES:
+        notice = (f"OCR is limited to {MAX_PDF_OCR_PAGES} scanned pages per PDF; "
+                  f"{len(page_numbers) - MAX_PDF_OCR_PAGES} pages were skipped.")
+    return output, notice
 
 
 def _docx(path: str) -> list[dict]:

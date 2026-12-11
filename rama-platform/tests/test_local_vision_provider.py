@@ -18,6 +18,27 @@ from rama_server.llm.base import (ChatMessage, ImagePart, TextPart,
                                   message_images, message_text, openai_content,
                                   serialize_message)
 from rama_server.llm.vision import LocalVisionProvider
+from rama_server.llm.vision_server import vision_server_command
+
+
+def test_vision_server_command_uses_configured_assets_and_port(tmp_path, monkeypatch):
+    model = tmp_path / "vision.gguf"
+    projector = tmp_path / "vision.mmproj"
+    model.touch()
+    projector.touch()
+    settings = type("VisionSettings", (), {
+        "vision_model_path": model,
+        "vision_projector_path": projector,
+        "vision_port": 8123,
+    })()
+    monkeypatch.setattr("rama_server.llm.vision_server.shutil.which", lambda _name: "/bin/llama-server")
+
+    assert vision_server_command(settings) == [
+        "/bin/llama-server", "-m", str(model), "--mmproj", str(projector),
+        "--image-min-tokens", "64", "--image-max-tokens", "64",
+        "--host", "127.0.0.1", "--port", "8123", "--ctx-size", "2048",
+        "--n-predict", "512",
+    ]
 
 
 def test_real_llama_server_smoke_when_local_model_is_available(tmp_path):

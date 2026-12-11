@@ -59,6 +59,64 @@ class WindowRegressionTests(unittest.TestCase):
         self.win, self.tmp = make_window()
         self.addCleanup(self.win.close)
 
+    def test_core_stack_waits_for_vision_health_before_launching_web_services(self):
+        apps = [dict(app) for app in FAKE_APPS]
+        apps.extend([
+            {"key": "vision", "name": "Vision", "glyph": "V", "desc": "vision", "kind": "service",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:8080/health"},
+            {"key": "platform", "name": "Backend", "glyph": "P", "desc": "backend", "kind": "service",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:8798/api/ready"},
+            {"key": "frontend", "name": "Frontend", "glyph": "F", "desc": "frontend", "kind": "web",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:5173"},
+        ])
+        self.win, _ = make_window(apps=apps)
+        self.addCleanup(self.win.close)
+        self.win._snap = {
+            key: {"state": "off"} for key in ("vision", "platform", "frontend")
+        }
+
+        with patch.object(self.win, "launch") as launch:
+            self.win._launch_stack_services()
+            launch.assert_called_once_with(self.win._spec("vision"), quiet=True)
+        self.assertTrue(self.win._vision_start_pending)
+
+        healthy = {
+            key: {"state": "off", "short": "", "text": "", "btn": "Launch", "can_launch": True,
+                  "can_stop": False, "ms": None, "problem": None, "pids": [], "owned": False}
+            for key in self.win.cards
+        }
+        healthy["vision"].update(state="up", short="2 ms", text="running")
+        with patch.object(self.win, "launch") as launch:
+            self.win._apply_snap(healthy)
+        self.assertEqual([call.args[0]["key"] for call in launch.call_args_list], ["platform", "frontend"])
+        self.assertFalse(self.win._vision_start_pending)
+
+    def test_core_stack_does_not_launch_backend_when_vision_start_times_out(self):
+        apps = [dict(app) for app in FAKE_APPS]
+        apps.extend([
+            {"key": "vision", "name": "Vision", "glyph": "V", "desc": "vision", "kind": "service",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:8080/health"},
+            {"key": "platform", "name": "Backend", "glyph": "P", "desc": "backend", "kind": "service",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:8798/api/ready"},
+            {"key": "frontend", "name": "Frontend", "glyph": "F", "desc": "frontend", "kind": "web",
+             "section": "Core Runtime", "cmd": ["true"], "probe": "http://127.0.0.1:5173"},
+        ])
+        self.win, _ = make_window(apps=apps)
+        self.addCleanup(self.win.close)
+        self.win._vision_start_pending = True
+        self.win._vision_start_until = time.time() - 1
+        snap = {
+            key: {"state": "off", "short": "", "text": "", "btn": "Launch", "can_launch": True,
+                  "can_stop": False, "ms": None, "problem": None, "pids": [], "owned": False}
+            for key in self.win.cards
+        }
+        snap["vision"]["state"] = "warn"
+
+        with patch.object(self.win, "launch") as launch:
+            self.win._apply_snap(snap)
+        launch.assert_not_called()
+        self.assertFalse(self.win._vision_start_pending)
+
     def test_status_refresh_actually_runs_on_the_pool(self):
         # Regression: `if not pool.shutdown` was always False, so nothing ever ran.
         self.win._refresh_status(); pump(1.0)

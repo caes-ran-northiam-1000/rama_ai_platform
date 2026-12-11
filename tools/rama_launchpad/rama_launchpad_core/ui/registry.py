@@ -28,6 +28,7 @@ def get_apps(
     runtime_env: Callable[[], dict[str, str]],
     frontend_env: Callable[[], dict[str, str]],
     engine_python_problem: str | None = None,
+    vision_config: dict[str, object] | None = None,
 ) -> list[dict]:
     """Build the app registry with injected dependencies.
 
@@ -50,7 +51,7 @@ def get_apps(
     desktop = Path.home() / "Desktop"
     d = lambda name: str(desktop / name)                     # noqa: E731
     first_existing = lambda *c: next((str(p) for p in map(Path, c) if p.exists()), gui_py)  # noqa: E731
-    return [
+    apps = [
         # -- core runtime ---------------------------------------------------------
         {
             "key": "daemon", "name": "Runtime Daemon", "glyph": "●",
@@ -68,6 +69,20 @@ def get_apps(
                     "default_embedding_model/default.gguf.",
             "kind": "daemonload", "section": "Core Runtime",
         },
+        *([{
+            "key": "vision", "name": "Vision Model", "glyph": "◎",
+            "desc": "Local image-understanding model. Starts before the backend "
+                    "when enabled in config.",
+            "kind": "service", "section": "Core Runtime",
+            "cmd": [str(platform_server), "--root", str(root), "vision-serve"],
+            "cwd": "rama-platform/backend",
+            "env": {**runtime_env()},
+            "probe": f"{str(vision_config['url']).rstrip('/')}/health",
+            "process_pattern": (
+                rf"llama-server.*--port(?:\s+|=){int(vision_config['port'])}\b"
+            ),
+            "setup_problem": vision_config.get("setup_problem"),
+        }] if vision_config else []),
         {
             "key": "platform", "name": "Rama V5 Backend", "glyph": "◆",
             "desc": "Primary V5 API and services on :8798. The V5 frontend "
@@ -324,3 +339,4 @@ def get_apps(
             "stop": False,
         },
     ]
+    return apps
