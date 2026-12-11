@@ -11,6 +11,12 @@ from rama_launchpad_core.ui.environment import _runtime_env
 
 
 class RegistryTests(unittest.TestCase):
+    def test_runtime_env_includes_llama_server_directory(self):
+        with patch("rama_launchpad_core.ui.environment._find_executable",
+                   return_value="/opt/homebrew/bin/llama-server"):
+            env = _runtime_env()
+        self.assertIn("/opt/homebrew/bin", env["PATH"].split(os.pathsep))
+
     def test_builtin_registry_is_portable_and_consistent(self):
         keys = [a["key"] for a in APPS]
         self.assertEqual(len(keys), len(set(keys)))

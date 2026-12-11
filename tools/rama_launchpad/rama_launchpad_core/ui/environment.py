@@ -69,8 +69,12 @@ def _runtime_env(root: Path = ROOT) -> dict[str, str]:
     config = Path(os.environ.get("RAMA_CONFIG") or root / "config" / "config.json").expanduser()
     if not config.is_absolute():
         config = root / config
+    llama_server = _find_executable("llama-server")
+    runtime_path = ([str(Path(llama_server).parent)] if os.sep in llama_server
+                    else []) + os.environ.get("PATH", "").split(os.pathsep)
     return {
         "RAMA_CONFIG": str(config.resolve()),
         "RAMA_PROJECT_ROOT": str(root),
         "RAMA_GENERATION_CONCURRENCY": os.environ.get("RAMA_GENERATION_CONCURRENCY", "2"),
+        "PATH": os.pathsep.join(dict.fromkeys(path for path in runtime_path if path)),
     }
