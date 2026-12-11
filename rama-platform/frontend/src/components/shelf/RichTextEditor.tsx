@@ -9,6 +9,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { useEffect, useCallback, useState } from 'react'
 import PromptDialog from '../common/PromptDialog'
+import Icon from '../common/Icon'
 
 interface RichTextEditorProps {
   content: string
@@ -124,12 +125,6 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
     // emitUpdate=false — toggling editable must not look like a content edit
     editor?.setEditable(!readOnly && !preview, false)
   }, [editor, readOnly, preview])
-
-  // Consumers can switch between a read-only preview and editing mode without
-  // remounting the editor (the library document workspace does this on Edit).
-  useEffect(() => {
-    setPreview(defaultPreview)
-  }, [defaultPreview])
 
   const [promptDlg, setPromptDlg] = useState<{
     title: string; initial?: string; submitLabel?: string
@@ -391,9 +386,10 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
             type="button"
             onClick={() => setPreview(p => !p)}
             className={`toolbar-btn ${preview ? 'active' : ''}`}
+            aria-label={preview ? 'Back to editor' : 'Preview rendered note'}
             title={preview ? 'Back to editor' : 'Preview rendered note'}
           >
-            {preview ? '✎' : '👁'}
+            {preview ? <Icon name="edit-mark" size={14} /> : '👁'}
           </button>
           {onToggleExpand && <button
             type="button"
@@ -417,7 +413,7 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
             {saving ? 'Saving…' : 'Save'}
           </button>}
           {onEdit && !editing && <button type="button" className="toolbar-btn"
-            onClick={onEdit} disabled={saving} aria-label="Edit record" title="Edit record">✎</button>}
+            onClick={onEdit} disabled={saving} aria-label="Edit record" title="Edit record"><Icon name="edit-mark" size={14} /></button>}
           {onCancel && editing && <button type="button" className="toolbar-btn"
             onClick={onCancel} disabled={saving} aria-label="Cancel changes" title="Cancel changes">↶</button>}
           {onSave && editing && <button type="button" className="toolbar-btn"

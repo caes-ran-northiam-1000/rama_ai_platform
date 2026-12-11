@@ -13,6 +13,7 @@ import type { ContentBlock } from '../rich/protocol'
 import type { RamaUser } from '../api/ramaAdapter'
 import { pathForView, parseRoute, surfaceForView } from '../navigation/routes'
 import { conversations } from '../chat/conversations'
+import { normalizeThreadId } from '../chat/canvas'
 import { artifactEvents, onArtifactEvent } from '../artifacts/artifactEvents'
 import { createArtifactActions } from './artifactActions'
 import { createProjectActions } from './projectActions'
@@ -148,6 +149,8 @@ interface AppState {
   deleteArtifact: (artifactId: string) => void
   branchArtifact: (artifactId: string) => void
   addArtifactToActiveCanvas: (artifactId: string) => string | null
+  archiveLegacyShelfNoteCopies: (noteId: string) => boolean
+  unpinArtifactFromActiveCanvas: (artifactId: string) => boolean
   createPlaceholderArtifact: (input: { title: string; kind?: Artifact['kind']; spec?: Record<string, unknown> }) => string
   updateArtifactProgress: (artifactId: string, content: string, title?: string) => void
   setArtifactStatus: (artifactId: string, status: 'ready' | 'failed', content?: string) => void
@@ -462,7 +465,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch { /* corrupted record — keep defaults */ }
     try {
       const t = localStorage.getItem(k('thread'))
-      if (t && !t.startsWith('pending:')) setActiveThreadId(t)
+      if (t && !t.startsWith('pending:')) setActiveThreadId(normalizeThreadId(t) || null)
     } catch { /* ignore */ }
   }, [authReady, user])
 

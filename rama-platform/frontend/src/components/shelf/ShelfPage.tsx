@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
+  saveShelfNoteRevision,
   shelfNotes,
   flushOutbox,
   syncDown,
@@ -24,9 +25,8 @@ const CytoscapeGraph = lazy(() => import('../chat/renderers/CytoscapeGraph'))
 
 // Extra Prompt 03 — Shelf: personal knowledge notes (V5 shelf_notes).
 // All state is backend truth via the shelfNotes ApiResult boundary —
-// the page renders exactly what /api/v5/shelf/notes* returns. Edits are
-// optimistic-concurrency guarded (expected_revision → 409 surfaced
-// honestly as a conflict, never silently retried).
+// the page renders exactly what /api/v5/shelf/notes* returns. Stale edits
+// retry against the latest revision so both edits remain in the history.
 
 function errText(kind: ApiErrorKind | undefined, fallback: string,
                  message?: string): string {
@@ -530,12 +530,12 @@ export default function ShelfPage() {
   const doSave = useCallback(async (manual = false) => {
     if (!selected || !edit) return false
     if (!manual) setSaveStatus('saving')
-    const success = await run('save', () => shelfNotes.update(selected.note_id, {
+    const success = await run('save', () => saveShelfNoteRevision(selected.note_id, {
       title: edit.title.trim() || undefined,
       body: edit.bodyHtml,
       tags: edit.tags.split(',').map(t => t.trim()).filter(Boolean),
       icon: edit.icon.trim() || '',
-      change_summary: edit.summary.trim() || undefined,
+      change_summary: edit.summary.trim() || `Shelf edit · rev ${selected.current_revision + 1}`,
       expected_revision: selected.current_revision,
     }), 'Note saved — a new revision was appended.', selected.note_id)
     if (success) {
@@ -1431,7 +1431,7 @@ export default function ShelfPage() {
                 onChange={e => patchEdit({ tags: e.target.value })}
                 aria-label="Edit tags" style={{ marginTop: 8 }} />
               <input className="input" value={edit.summary}
-                placeholder="Change summary (optional)"
+                placeholder="Version label (optional)"
                 onChange={e => patchEdit({ summary: e.target.value })}
                 aria-label="Change summary" style={{ marginTop: 8 }} />
               <div className="src-actions shelf-primary-save">

@@ -58,6 +58,7 @@ export default function SourceDocumentWorkspace({
     {notice && <p className="lv2-sub lv2-workspace-notice" role="status">{notice}</p>}
     <div className="lv2-workspace-content lv2-editor-canvas">
       <RichTextEditor
+        key={editing ? 'edit' : 'preview'}
         content={draftHtml}
         defaultPreview={!editing}
         readOnly={loading || saving}

@@ -18,7 +18,7 @@ import { sanitizeSpec,
   blockHash, buildBlocks, canvasKindOf, collapseBlocks, diffLines, diffHunks, applyHunkSelection, diffStats,
   exportPayload, inferLanguageFromArtifact, isSafeImageSrc, isSafeMediaUrl,
   normalizeCanvasContent, parseDelimited, parseFence, parseJson, syncState,
-  unwrapFence, versionOf,
+  normalizeThreadId, selectActiveThreadItems, selectThreadItems, unwrapFence, versionOf,
 } from './canvas'
 import { createDraftStorage } from '../../hooks/useLocalDrafts'
 import { IncrementalScanner } from '../../components/chat/scanBlocks'
@@ -101,6 +101,38 @@ describe('exportPayload', () => {
   })
 })
 
+describe('thread workspace artifacts', () => {
+  it('only includes active-thread, non-archived artifacts in a thread workspace', () => {
+    const items = [
+      artifact({ id: 'active', threadId: 'thread-1', updatedAt: '2026-03-03T00:00:00Z' }),
+      artifact({ id: 'encoded', threadId: '"\\"thread-1\\""', updatedAt: '2026-03-02T00:00:00Z' }),
+      artifact({ id: 'unassigned', updatedAt: '2026-03-04T00:00:00Z' }),
+      artifact({ id: 'other-thread', threadId: 'thread-2' }),
+      artifact({ id: 'archived', threadId: 'thread-1', archived: true }),
+    ]
+
+    expect(selectThreadItems(items, 'thread-1').map(item => item.id))
+      .toEqual(['active', 'encoded'])
+    expect(selectThreadItems(items, '').map(item => item.id)).toEqual([])
+    expect(selectThreadItems(items, null)).toHaveLength(items.length)
+  })
+
+  it('treats deeply encoded empty thread IDs as global workspace items', () => {
+    const encodedEmpty = Array.from({ length: 20 }, () => '')
+      .reduce<string>(value => JSON.stringify(value), '')
+    const items = [
+      artifact({ id: 'legacy-global', threadId: encodedEmpty }),
+      artifact({ id: 'global', threadId: '""' }),
+      artifact({ id: 'thread', threadId: 'thread-1' }),
+      artifact({ id: 'archived-global', threadId: encodedEmpty, archived: true }),
+    ]
+
+    expect(normalizeThreadId(encodedEmpty)).toBe('')
+    expect(selectActiveThreadItems(items, encodedEmpty).map(item => item.id))
+      .toEqual(['legacy-global', 'global'])
+  })
+})
+
 describe('kinds and versions', () => {
   it('canvasKindOf maps artifact kinds', () => {
     expect(canvasKindOf(artifact({ kind: 'chart' }))).toBe('chart')
@@ -110,6 +142,7 @@ describe('kinds and versions', () => {
     expect(canvasKindOf(artifact({ spec: { lang: 'python' } }))).toBe('code')
     expect(canvasKindOf(artifact({ spec: { lang: 'html' } }))).toBe('html')
   })
+
   it('inferLanguageFromArtifact prefers spec.lang then filename', () => {
     expect(inferLanguageFromArtifact(artifact({ spec: { lang: 'Rust' } }))).toBe('rust')
     expect(inferLanguageFromArtifact(artifact({ spec: { filename: 'app.tsx' } }))).toBe('tsx')

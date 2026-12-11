@@ -113,17 +113,59 @@ export function toCanvasItem(item: Artifact): CanvasItem {
   return { ...item, spec: sanitizeSpec(item.spec), canvasKind: canvasKindOf(item) }
 }
 
+export function normalizeThreadId(value?: string | null): string {
+  let normalized = value?.trim() ?? ''
+  for (let depth = 0; depth < 64 && normalized.startsWith('"'); depth += 1) {
+    try {
+      const decoded: unknown = JSON.parse(normalized)
+      if (typeof decoded !== 'string' || decoded === normalized) break
+      normalized = decoded.trim()
+    } catch {
+      break
+    }
+  }
+  return normalized
+}
+
 export function selectThreadItems(
   artifacts: Artifact[],
   threadId?: string | null,
 ): CanvasItem[] {
-  const visible = threadId
-    ? artifacts.filter(item => !item.threadId || item.threadId === threadId)
+  const activeThreadId = normalizeThreadId(threadId)
+  const visible = threadId !== undefined && threadId !== null
+    ? activeThreadId
+      ? artifacts.filter(item =>
+        !item.archived && normalizeThreadId(item.threadId) === activeThreadId)
+      : []
     : artifacts
 
   return [...visible]
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .map(toCanvasItem)
+}
+
+export function selectActiveThreadItems(
+  artifacts: Artifact[],
+  threadId?: string | null,
+): CanvasItem[] {
+  const activeThreadId = normalizeThreadId(threadId)
+  if (activeThreadId) return selectThreadItems(artifacts, activeThreadId)
+  return selectThreadItems(artifacts, null)
+    .filter(item => !item.archived && !normalizeThreadId(item.threadId))
+}
+
+export function isArtifactPinnedToWorkspace(
+  source: Artifact | null,
+  activeItems: Artifact[],
+): boolean {
+  if (!source) return false
+  return activeItems.some(item =>
+    item.id === source.id ||
+    item.spec?.workspacePinOf === source.id ||
+    (item.spec?.branchOf === source.id &&
+      item.title === source.title &&
+      item.content === source.content),
+  )
 }
 
 export function versionOf(item: Artifact): CanvasVersion[] {

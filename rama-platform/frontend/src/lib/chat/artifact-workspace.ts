@@ -4,6 +4,7 @@ export interface CanvasWorkspaceState {
   selectedId: string | null
   mode: CanvasMode
   width: number
+  pinnedShelfNoteIds: string[]
 }
 
 const PREFIX = 'rama.canvasWorkspace.'
@@ -14,7 +15,12 @@ export function canvasWorkspaceKey(threadId?: string | null): string {
 }
 
 export function readCanvasWorkspace(threadId?: string | null): CanvasWorkspaceState {
-  const fallback: CanvasWorkspaceState = { selectedId: null, mode: 'preview', width: DEFAULT_WIDTH }
+  const fallback: CanvasWorkspaceState = {
+    selectedId: null,
+    mode: 'preview',
+    width: DEFAULT_WIDTH,
+    pinnedShelfNoteIds: [],
+  }
   try {
     const raw = window.localStorage.getItem(canvasWorkspaceKey(threadId))
     if (!raw) return fallback
@@ -23,6 +29,9 @@ export function readCanvasWorkspace(threadId?: string | null): CanvasWorkspaceSt
       selectedId: typeof parsed.selectedId === 'string' ? parsed.selectedId : null,
       mode: MODES.has(parsed.mode as CanvasMode) ? parsed.mode as CanvasMode : 'preview',
       width: typeof parsed.width === 'number' ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, parsed.width)) : DEFAULT_WIDTH,
+      pinnedShelfNoteIds: Array.isArray(parsed.pinnedShelfNoteIds)
+        ? [...new Set(parsed.pinnedShelfNoteIds.filter((id): id is string => typeof id === 'string'))]
+        : [],
     }
   } catch {
     return fallback
@@ -35,6 +44,7 @@ export function writeCanvasWorkspace(threadId: string | null | undefined, state:
       selectedId: state.selectedId,
       mode: state.mode,
       width: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, state.width)),
+      pinnedShelfNoteIds: [...new Set(state.pinnedShelfNoteIds)],
     }))
   } catch {
     // Storage can be unavailable or full; the in-memory workspace still works.
@@ -43,6 +53,17 @@ export function writeCanvasWorkspace(threadId: string | null | undefined, state:
 
 export function selectWorkspaceArtifact(state: CanvasWorkspaceState, artifactId: string): CanvasWorkspaceState {
   return { ...state, selectedId: artifactId, mode: 'preview' }
+}
+
+export function setWorkspaceShelfNotePinned(
+  state: CanvasWorkspaceState,
+  noteId: string,
+  pinned: boolean,
+): CanvasWorkspaceState {
+  const noteIds = new Set(state.pinnedShelfNoteIds)
+  if (pinned) noteIds.add(noteId)
+  else noteIds.delete(noteId)
+  return { ...state, pinnedShelfNoteIds: [...noteIds] }
 }
 
 // Cross-surface "open this artifact in Canvas" requests (e.g. artifact chips

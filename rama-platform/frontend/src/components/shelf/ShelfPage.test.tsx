@@ -20,7 +20,11 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../../lib/shelf/notes', () => ({ shelfNotes: mocks.shelfNotes }))
+vi.mock('../../lib/shelf/notes', () => ({
+  shelfNotes: mocks.shelfNotes,
+  saveShelfNoteRevision: (id: string, input: Record<string, unknown>) =>
+    mocks.shelfNotes.update(id, input),
+}))
 // ShelfPage reads requestConfirm via useAppActions and user via useAppState.
 vi.mock('../../lib/store/AppStore', () => ({
   useAppActions: () => ({ requestConfirm: (req: { run: () => void }) => req.run() }),
@@ -121,7 +125,7 @@ describe('ShelfPage', () => {
       expect.objectContaining({ title: 'First line title' })))
   })
 
-  it('save sends expected_revision and surfaces a 409 conflict', async () => {
+  it('surfaces a conflict when revision retries are exhausted', async () => {
     render(<ShelfPage />)
     await waitFor(() => screen.getByText('First thought'))
     fireEvent.click(screen.getByText('First thought'))
@@ -135,7 +139,11 @@ describe('ShelfPage', () => {
       { target: { value: 'changed title' } })
     fireEvent.click(screen.getByText('Save now'))
     await waitFor(() => expect(api.update).toHaveBeenCalledWith('sn_1',
-      expect.objectContaining({ title: 'changed title', expected_revision: 1 })))
+      expect.objectContaining({
+        title: 'changed title',
+        change_summary: 'Shelf edit · rev 2',
+        expected_revision: 1,
+      })))
     await waitFor(() => expect(
       screen.getByText(/note is at revision 2; expected 1/))
       .toBeInTheDocument())

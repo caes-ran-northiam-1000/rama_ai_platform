@@ -3,6 +3,7 @@ import type { CanvasMode } from '../lib/chat/canvas'
 import {
   ARTIFACT_SELECT_EVENT,
   readCanvasWorkspace,
+  setWorkspaceShelfNotePinned,
   selectWorkspaceArtifact,
   writeCanvasWorkspace,
   type CanvasWorkspaceState,
@@ -35,6 +36,11 @@ export function useCanvasWorkspace(threadId?: string | null) {
 
   const setSelectedId = useCallback(
     (selectedId: string | null) => update(current => ({ ...current, selectedId })),
+    [update],
+  )
+  const setShelfNotePinned = useCallback(
+    (noteId: string, pinned: boolean) =>
+      update(current => setWorkspaceShelfNotePinned(current, noteId, pinned)),
     [update],
   )
   // External selection requests (artifact chips in chat, share links, etc.)
@@ -72,6 +78,7 @@ export function useCanvasWorkspace(threadId?: string | null) {
     mode: state.mode,
     width: state.width,
     setSelectedId,
+    setShelfNotePinned,
     setMode,
     setWidth,
     openArtifact,

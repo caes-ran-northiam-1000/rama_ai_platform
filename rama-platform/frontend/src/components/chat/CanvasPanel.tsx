@@ -21,7 +21,10 @@ import {
   diffLines, diffHunks, applyHunkSelection,
   diffStats,
   exportPayload,
+  isArtifactPinnedToWorkspace,
+  normalizeThreadId,
   parseFence,
+  selectActiveThreadItems,
   selectThreadItems,
   syncState,
   unwrapFence,
@@ -40,7 +43,12 @@ import RichTextEditor from '../shelf/RichTextEditor'
 import { useCanvasWorkspace } from '../../hooks/useCanvasWorkspace'
 import { useDiffLines } from '../../lib/chat/useDiffLines'
 import { api } from '../../lib/api/client'
-import { shelfNotes, type ShelfFolder } from '../../lib/shelf/notes'
+import {
+  saveShelfNoteRevision,
+  shelfNotes,
+  type ShelfFolder,
+  type ShelfNote,
+} from '../../lib/shelf/notes'
 import { markdownToHtml } from '../../lib/shelf/markdown'
 import { resolveContextRefs } from '../../lib/chat/contextRefs'
 import { downloadBytes, exportImage } from '../../lib/export/exporters'
@@ -300,18 +308,43 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   
   const host = useCanvasHost()
   const dark = !!st.dark
+  const activeThreadId = normalizeThreadId(st.activeThreadId) || null
+  const workspace = useCanvasWorkspace(activeThreadId)
+  const { selectedId, setSelectedId, mode, setMode, width, setWidth } = workspace
 
+  const [shelfNoteItems, setShelfNoteItems] = useState<ShelfNote[]>([])
   const items = useMemo(
-    () => selectThreadItems(st.artifacts, null),
+    () => selectThreadItems(st.artifacts, null).filter(item => !item.spec?.sourceShelfNoteId),
     [st.artifacts],
   )
-  const activeItems = useMemo(
-    () => selectThreadItems(st.artifacts, st.activeThreadId),
-    [st.artifacts, st.activeThreadId],
+  const allActiveItems = useMemo(
+    () => selectActiveThreadItems(st.artifacts, activeThreadId),
+    [st.artifacts, activeThreadId],
   )
-
-  const workspace = useCanvasWorkspace(st.activeThreadId)
-  const { selectedId, setSelectedId, mode, setMode, width, setWidth } = workspace
+  const activeItems = useMemo(
+    () => allActiveItems.filter(item => !item.spec?.sourceShelfNoteId),
+    [allActiveItems],
+  )
+  const legacyShelfNoteIds = useMemo(
+    () => [...new Set(allActiveItems
+      .map(item => item.spec?.sourceShelfNoteId)
+      .filter((id): id is string => typeof id === 'string'))],
+    [allActiveItems],
+  )
+  const workspaceShelfNoteIds = useMemo(
+    () => [...new Set([...workspace.state.pinnedShelfNoteIds, ...legacyShelfNoteIds])],
+    [workspace.state.pinnedShelfNoteIds, legacyShelfNoteIds],
+  )
+  const workspaceShelfNoteIdSet = useMemo(
+    () => new Set(workspaceShelfNoteIds),
+    [workspaceShelfNoteIds],
+  )
+  const workspaceShelfNotes = useMemo(
+    () => workspaceShelfNoteIds
+      .map(id => shelfNoteItems.find(note => note.note_id === id))
+      .filter((note): note is ShelfNote => note !== undefined),
+    [workspaceShelfNoteIds, shelfNoteItems],
+  )
 
   // Unsaved working copies by artifact id. They survive switching artifacts
   // and reloads (autosaved per device), so no edit is discarded silently.
@@ -340,6 +373,18 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const [openLibraryMenuId, setOpenLibraryMenuId] = useState<string | null>(null)
   const [shelfNoteDialog, setShelfNoteDialog] = useState<ShelfNoteDialogState | null>(null)
   const [libraryExpanded, setLibraryExpanded] = useState(false)
+  const [shelfNotesExpanded, setShelfNotesExpanded] = useState(false)
+  const [shelfFolders, setShelfFolders] = useState<ShelfFolder[]>([])
+  const [shelfCanvasNote, setShelfCanvasNote] = useState<ShelfNote | null>(null)
+  const [shelfCanvasDraft, setShelfCanvasDraft] = useState<{ title: string; body: string; versionLabel: string } | null>(null)
+  const [shelfCanvasEditing, setShelfCanvasEditing] = useState(false)
+  const [shelfCanvasSaving, setShelfCanvasSaving] = useState(false)
+  const [shelfCanvasConflict, setShelfCanvasConflict] = useState(false)
+  const [shelfCanvasLoading, setShelfCanvasLoading] = useState(false)
+  const [shelfCanvasError, setShelfCanvasError] = useState<string | null>(null)
+  const [workspaceNoteLoadError, setWorkspaceNoteLoadError] = useState<string | null>(null)
+  const [shelfNotesLoading, setShelfNotesLoading] = useState(false)
+  const [shelfNotesError, setShelfNotesError] = useState<string | null>(null)
   const [libraryWidth, setLibraryWidth] = useState(readLibraryWidth)
   const [panelWidth, setPanelWidth] = useState(width)
   const [maxPanelWidth, setMaxPanelWidth] = useState(MAX_WIDTH)
@@ -351,6 +396,8 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const libraryDragRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const renameTargetRef = useRef<string | null>(null)
+  const shelfLoadSequence = useRef(0)
+  const shelfCanvasRequestSequence = useRef(0)
   const isOverlay = maxPanelWidth < MIN_WIDTH
   const renderedWidth = isOverlay ? width : Math.min(width, maxPanelWidth)
 
@@ -361,10 +408,51 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     overscan: 8,
   })
 
-  const effectiveId = items.some(item => item.id === selectedId)
+  useEffect(() => {
+    const loadedIds = new Set(shelfNoteItems.map(note => note.note_id))
+    const missingIds = workspaceShelfNoteIds.filter(id => !loadedIds.has(id))
+    if (!missingIds.length) {
+      setWorkspaceNoteLoadError(null)
+      return
+    }
+
+    let cancelled = false
+    void Promise.all(missingIds.map(id => shelfNotes.get(id)))
+      .then(results => {
+        if (cancelled) return
+        const found = results.flatMap(result => result.ok ? [result.value] : [])
+        const failures = results.flatMap((result, index) =>
+          result.ok ? [] : [`${missingIds[index]}${result.message ? `: ${result.message}` : ''}`],
+        )
+        if (found.length) {
+          setShelfNoteItems(current => [
+            ...found.filter(note => !current.some(existing => existing.note_id === note.note_id)),
+            ...current,
+          ])
+        }
+        setWorkspaceNoteLoadError(failures.length
+          ? `Could not load pinned Shelf notes: ${failures.join('; ')}`
+          : null)
+      })
+      .catch(error => {
+        if (cancelled) return
+        setWorkspaceNoteLoadError(
+          `Could not load pinned Shelf notes: ${error instanceof Error ? error.message : 'unexpected error'}`,
+        )
+      })
+    return () => { cancelled = true }
+  }, [workspaceShelfNoteIds, shelfNoteItems])
+
+  const effectiveId = shelfCanvasNote
+    ? null
+    : items.some(item => item.id === selectedId)
     ? selectedId
     : activeItems[0]?.id ?? items[0]?.id ?? null
   const selected = items.find(item => item.id === effectiveId) ?? null
+  const selectedPinned = isArtifactPinnedToWorkspace(selected, activeItems)
+  const shelfCanvasNotePinned = shelfCanvasNote
+    ? workspaceShelfNoteIdSet.has(shelfCanvasNote.note_id)
+    : false
   const selectedKey = selected?.id ?? null
   const savedContent = selected?.content ?? ''
   const hasDraft = selected !== null && drafts[selected.id] !== undefined
@@ -376,6 +464,35 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     ? body
     : `\`\`\`${fenceLanguage}\n${body}\n\`\`\``
   const versions = selected ? versionOf(selected) : []
+  const shelfFolderRows = useMemo(() => {
+    const foldersByParent = new Map<string | null, ShelfFolder[]>()
+    for (const folder of shelfFolders) {
+      const parentId = folder.parent_id && shelfFolders.some(candidate => candidate.folder_id === folder.parent_id)
+        ? folder.parent_id
+        : null
+      const siblings = foldersByParent.get(parentId) ?? []
+      siblings.push(folder)
+      foldersByParent.set(parentId, siblings)
+    }
+    for (const siblings of foldersByParent.values()) {
+      siblings.sort((a, b) => a.name.localeCompare(b.name))
+    }
+    const rows: Array<{ folder: ShelfFolder; depth: number }> = []
+    const visited = new Set<string>()
+    const append = (folder: ShelfFolder, depth: number) => {
+      if (visited.has(folder.folder_id)) return
+      visited.add(folder.folder_id)
+      rows.push({ folder, depth })
+      for (const child of foldersByParent.get(folder.folder_id) ?? []) append(child, depth + 1)
+    }
+    for (const folder of foldersByParent.get(null) ?? []) append(folder, 0)
+    for (const folder of shelfFolders) append(folder, 0)
+    return rows
+  }, [shelfFolders])
+  const shelfFolderIds = useMemo(
+    () => new Set(shelfFolders.map(folder => folder.folder_id)),
+    [shelfFolders],
+  )
   const selectedVersion = compareVersion == null
     ? null
     : versions.find(version => version.n === compareVersion) ?? null
@@ -456,6 +573,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const selectItem = (item: CanvasItem) => {
     if (item.id === selectedKey) return
     flushDraft()
+    clearShelfNotePreview()
     setSelectedId(item.id)
     setCompareVersion(null)
   }
@@ -463,6 +581,46 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const closeArtifactMenus = () => {
     setMenuOpen(false)
     setOpenLibraryMenuId(null)
+  }
+
+  const clearShelfNotePreview = () => {
+    shelfCanvasRequestSequence.current += 1
+    setShelfCanvasNote(null)
+    setShelfCanvasDraft(null)
+    setShelfCanvasEditing(false)
+    setShelfCanvasConflict(false)
+    setShelfCanvasLoading(false)
+    setShelfCanvasError(null)
+  }
+
+  const toggleShelfNotes = () => {
+    if (shelfNotesExpanded) {
+      shelfLoadSequence.current += 1
+      setShelfNotesExpanded(false)
+      return
+    }
+    setLibraryExpanded(false)
+    setShelfNotesExpanded(true)
+    setShelfNotesLoading(true)
+    setShelfNotesError(null)
+    const requestId = ++shelfLoadSequence.current
+    void Promise.all([
+      shelfNotes.list({ limit: 1000, sort: 'updated', include_archived: true }),
+      shelfNotes.listFolders({ flat: true }),
+    ]).then(([notesResult, foldersResult]) => {
+      if (requestId !== shelfLoadSequence.current) return
+      const errors: string[] = []
+      if (!notesResult.ok) errors.push(`Notes could not be loaded${notesResult.message ? `: ${notesResult.message}` : '.'}`)
+      if (!foldersResult.ok) errors.push(`Folders could not be loaded${foldersResult.message ? `: ${foldersResult.message}` : '.'}`)
+      setShelfNoteItems(notesResult.ok ? notesResult.value.items : [])
+      setShelfFolders(foldersResult.ok ? foldersResult.value : [])
+      setShelfNotesError(errors.length ? errors.join(' ') : null)
+      setShelfNotesLoading(false)
+    }).catch(error => {
+      if (requestId !== shelfLoadSequence.current) return
+      setShelfNotesLoading(false)
+      setShelfNotesError(`Could not load Shelf notes: ${error instanceof Error ? error.message : 'unexpected error'}`)
+    })
   }
 
   const openSaveToShelfDialog = async () => {
@@ -560,11 +718,112 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
       return
     }
     flushDraft()
+    clearShelfNotePreview()
     setSelectedId(addedId)
     setCompareVersion(null)
     announce(addedId === item.id
-      ? `"${item.title || 'Untitled artifact'}" is already available in this Canvas.`
-      : `Added "${item.title || 'Untitled artifact'}" to the active Canvas.`)
+      ? `"${item.title || 'Untitled artifact'}" is already pinned to this workspace.`
+      : `Pinned "${item.title || 'Untitled artifact'}" to this workspace.`)
+  }
+
+  const openShelfNoteInCanvas = async (note: ShelfNote) => {
+    flushDraft()
+    setShelfCanvasNote(note)
+    setShelfCanvasDraft(null)
+    setShelfCanvasEditing(false)
+    setShelfCanvasConflict(false)
+    setShelfCanvasLoading(true)
+    setShelfCanvasError(null)
+    setMode('preview')
+    setCompareVersion(null)
+    const requestId = ++shelfCanvasRequestSequence.current
+    try {
+      const result = await shelfNotes.get(note.note_id)
+      if (requestId !== shelfCanvasRequestSequence.current) return
+      if (!result.ok) {
+        setShelfCanvasError(`Could not load note content${result.message ? `: ${result.message}` : '.'}`)
+        return
+      }
+      setShelfCanvasNote(result.value)
+    } catch (error) {
+      if (requestId !== shelfCanvasRequestSequence.current) return
+      setShelfCanvasError(`Could not load note content: ${error instanceof Error ? error.message : 'unexpected error'}`)
+    } finally {
+      if (requestId === shelfCanvasRequestSequence.current) setShelfCanvasLoading(false)
+    }
+  }
+
+  const pinShelfNoteInWorkspace = (note: ShelfNote) => {
+    workspace.setShelfNotePinned(note.note_id, true)
+    setShelfNoteItems(current => current.some(item => item.note_id === note.note_id)
+      ? current
+      : [note, ...current])
+    app.showToast(`Pinned "${note.title || 'Untitled note'}" to workspace`)
+  }
+
+  const unpinShelfNoteFromWorkspace = (note: ShelfNote) => {
+    workspace.setShelfNotePinned(note.note_id, false)
+    const archivedLegacyCopies = app.archiveLegacyShelfNoteCopies(note.note_id)
+    if (!archivedLegacyCopies) {
+      app.showToast(`Unpinned "${note.title || 'Untitled note'}" from workspace`)
+    }
+  }
+
+  const startShelfNoteEdit = () => {
+    if (!shelfCanvasNote || shelfCanvasNote.status === 'archived') return
+    if (!shelfCanvasDraft) {
+      setShelfCanvasDraft({
+        title: shelfCanvasNote.title,
+        body: shelfCanvasNote.body ?? '',
+        versionLabel: `Canvas edit · rev ${shelfCanvasNote.current_revision + 1}`,
+      })
+      setShelfCanvasError(null)
+      setShelfCanvasConflict(false)
+    }
+    setShelfCanvasEditing(true)
+  }
+
+  const cancelShelfNoteEdit = () => {
+    setShelfCanvasDraft(null)
+    setShelfCanvasEditing(false)
+    setShelfCanvasError(null)
+    setShelfCanvasConflict(false)
+  }
+
+  const saveShelfNoteEdit = async () => {
+    if (!shelfCanvasNote || !shelfCanvasDraft || shelfCanvasSaving || shelfCanvasConflict) return
+    setShelfCanvasSaving(true)
+    setShelfCanvasError(null)
+    try {
+      const result = await saveShelfNoteRevision(shelfCanvasNote.note_id, {
+        title: shelfCanvasDraft.title.trim() || undefined,
+        body: shelfCanvasDraft.body,
+        change_summary: shelfCanvasDraft.versionLabel.trim() ||
+          `Canvas edit · rev ${shelfCanvasNote.current_revision + 1}`,
+        expected_revision: shelfCanvasNote.current_revision,
+      })
+      if (!result.ok) {
+        const conflict = result.kind === 'validation' && /revision/i.test(result.message)
+        setShelfCanvasConflict(conflict)
+        setShelfCanvasError(conflict
+          ? 'This note changed elsewhere.'
+          : `Could not save this note${result.message ? `: ${result.message}` : '.'}`)
+        return
+      }
+
+      setShelfCanvasNote(result.value)
+      setShelfNoteItems(current => current.map(note =>
+        note.note_id === result.value.note_id ? result.value : note,
+      ))
+      setShelfCanvasDraft(null)
+      setShelfCanvasEditing(false)
+      setShelfCanvasConflict(false)
+      app.showToast(`Saved "${result.value.title}" as revision ${result.value.current_revision}`)
+    } catch (error) {
+      setShelfCanvasError(`Could not save this note: ${error instanceof Error ? error.message : 'unexpected error'}`)
+    } finally {
+      setShelfCanvasSaving(false)
+    }
   }
 
   const save = () => {
@@ -624,6 +883,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
 
   const createDocument = () => {
     const id = app.createBlankDocument()
+    clearShelfNotePreview()
     setSelectedId(id)
     setMode('edit')
     setCompareVersion(null)
@@ -992,7 +1252,8 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
-      if (mode === 'edit') save()
+      if (shelfCanvasEditing) void saveShelfNoteEdit()
+      else if (mode === 'edit') save()
       return
     }
     if (event.key === 'Escape' && onClose && !isEditableTarget(event.target)) {
@@ -1020,20 +1281,31 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
   }
 
   const onWorkspaceKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!activeItems.length) return
-    const index = activeItems.findIndex(item => item.id === selected?.id)
+    const activeArtifactIndex = activeItems.findIndex(item => item.id === selected?.id)
+    const activeNoteIndex = workspaceShelfNotes.findIndex(note => note.note_id === shelfCanvasNote?.note_id)
+    const index = activeArtifactIndex >= 0
+      ? activeArtifactIndex
+      : activeNoteIndex >= 0 ? activeItems.length + activeNoteIndex : -1
+    const count = activeItems.length + workspaceShelfNotes.length
+    if (!count) return
     let next: number
     switch (event.key) {
-      case 'ArrowDown': next = Math.min(activeItems.length - 1, Math.max(0, index + 1)); break
+      case 'ArrowDown': next = Math.min(count - 1, Math.max(0, index + 1)); break
       case 'ArrowUp': next = Math.max(0, index - 1); break
       case 'Home': next = 0; break
-      case 'End': next = activeItems.length - 1; break
+      case 'End': next = count - 1; break
       default: return
     }
     event.preventDefault()
-    const target = activeItems[next]
-    selectItem(target)
-    requestAnimationFrame(() => document.getElementById(`cv-workspace-opt-${target.id}`)?.focus())
+    if (next < activeItems.length) {
+      const target = activeItems[next]
+      selectItem(target)
+      requestAnimationFrame(() => document.getElementById(`cv-workspace-opt-${target.id}`)?.focus())
+    } else {
+      const target = workspaceShelfNotes[next - activeItems.length]
+      void openShelfNoteInCanvas(target)
+      requestAnimationFrame(() => document.getElementById(`cv-workspace-note-opt-${target.note_id}`)?.focus())
+    }
   }
 
   const onLibraryResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1084,6 +1356,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         <>
           <DropdownMenu.Label className="menu-label">View</DropdownMenu.Label>
           <DropdownMenu.RadioGroup
+            className="cv-view-grid"
             aria-label="Canvas view"
             value={mode}
             onValueChange={value => {
@@ -1114,7 +1387,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
               <span className="cv-menu-chevron" aria-hidden="true">›</span>
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="Export artifact as">
+              <DropdownMenu.SubContent className="menu-pop cv-action-submenu" sideOffset={6} alignOffset={-5} aria-label="Export artifact as">
                 <DropdownMenu.Label className="menu-label">Layout</DropdownMenu.Label>
                 <DropdownMenu.RadioGroup value={exportPresetId} onValueChange={setExportPresetId}>
                   {PRESETS.map(preset => (
@@ -1148,7 +1421,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                 <span className="cv-menu-chevron" aria-hidden="true">›</span>
               </DropdownMenu.SubTrigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.SubContent className="menu-pop" sideOffset={6} alignOffset={-5} aria-label="AI edit artifact">
+                <DropdownMenu.SubContent className="menu-pop cv-action-submenu" sideOffset={6} alignOffset={-5} aria-label="AI edit artifact">
                   <DropdownMenu.Item onSelect={() => void runAiEdit('Make this shorter and tighter. Keep all facts.')}><Icon name="edit" size={14} /> Shorten</DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => void runAiEdit('Fix grammar, spelling and unclear phrasing. Keep the meaning.')}><Icon name="edit" size={14} /> Fix writing</DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => void runAiEdit('Expand with more detail and structure. Keep the existing content.')}><Icon name="edit" size={14} /> Expand</DropdownMenu.Item>
@@ -1176,11 +1449,15 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         </DropdownMenu.Item>
       )}
       <DropdownMenu.Item
-        disabled={!selected || !st.activeThreadId || activeItems.some(item => item.id === selected.id)}
-        onSelect={() => { if (selected) addLibraryItemToActiveCanvas(selected) }}
+        disabled={!selected}
+        onSelect={() => {
+          if (!selected) return
+          if (selectedPinned) app.unpinArtifactFromActiveCanvas(selected.id)
+          else addLibraryItemToActiveCanvas(selected)
+        }}
       >
-        <Icon name="plus" size={14} />
-        Add to active canvas
+        <Icon name={selectedPinned ? 'close' : 'plus'} size={14} />
+        {selectedPinned ? 'Unpin from workspace' : 'Pin to workspace'}
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => { if (selected) renameLibraryItem(selected) }}>
         <Icon name="edit" size={14} />
@@ -1191,6 +1468,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         Branch as new artifact
       </DropdownMenu.Item>
       <DropdownMenu.Separator />
+      <DropdownMenu.Label className="menu-label">Sharing</DropdownMenu.Label>
       <DropdownMenu.Item onSelect={() => void shareArtifact()}>
         <Icon name="link" size={14} />
         Copy share link
@@ -1200,6 +1478,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         Revoke share links
       </DropdownMenu.Item>
       <DropdownMenu.Separator />
+      <DropdownMenu.Label className="menu-label">Danger zone</DropdownMenu.Label>
       <DropdownMenu.Item className="danger" onSelect={removeArtifact}>
         <Icon name="trash" size={14} />
         Delete artifact
@@ -1211,19 +1490,91 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
     <select
       className="cv-switcher-select"
       aria-label="Choose artifact"
-      value={selected?.id ?? ''}
+      value={selected && activeItems.some(item => item.id === selected.id) ? selected.id : ''}
       onChange={event => {
-        const item = items.find(candidate => candidate.id === event.target.value)
+        const item = activeItems.find(candidate => candidate.id === event.target.value)
         if (item) selectItem(item)
       }}
     >
-      {items.map(item => (
+      {activeItems.map(item => (
         <option key={item.id} value={item.id}>
           {item.title || 'Untitled artifact'} · {artifactKindLabel(item)}
         </option>
       ))}
     </select>
   )
+
+  const renderShelfNoteRow = (note: ShelfNote, depth = 0) => {
+    const pinned = workspaceShelfNoteIdSet.has(note.note_id)
+    return (
+      <div
+        key={note.note_id}
+        className="cv-artifact-row cv-shelf-note-entry"
+        role="listitem"
+        style={{ marginLeft: 8 + depth * 14 }}
+      >
+        <button
+          type="button"
+          className="cv-artifact-select"
+          aria-pressed={shelfCanvasNote?.note_id === note.note_id}
+          onClick={() => void openShelfNoteInCanvas(note)}
+          title={note.title || 'Untitled note'}
+        >
+          <span className="cv-item-icon"><Icon name="bookmark" size={15} /></span>
+          <span className="cv-item-copy">
+            <strong>{note.title || 'Untitled note'}</strong>
+            <small>{note.status}{note.tags?.length ? ` · ${note.tags.join(', ')}` : ''}</small>
+          </span>
+          {shelfCanvasNote?.note_id === note.note_id && <span className="cv-item-active-dot" />}
+        </button>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              className="cv-library-item-menu"
+              aria-label={`Options for ${note.title || 'Untitled note'}`}
+              title="Shelf note options"
+            >
+              <Icon name="more" size={15} />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              className="menu-pop cv-action-popup"
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              collisionPadding={12}
+              aria-label={`Shelf note actions for ${note.title || 'Untitled note'}`}
+            >
+              <DropdownMenu.Item onSelect={() => void openShelfNoteInCanvas(note)}>
+                <Icon name="panel" size={14} />
+                Open in Canvas
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => {
+                if (pinned) unpinShelfNoteFromWorkspace(note)
+                else pinShelfNoteInWorkspace(note)
+              }}>
+                <Icon name={pinned ? 'close' : 'plus'} size={14} />
+                {pinned ? 'Unpin from workspace' : 'Pin to workspace'}
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </div>
+    )
+  }
+
+  const shelfCanvasDirty = Boolean(
+    shelfCanvasNote &&
+    shelfCanvasDraft &&
+    (
+      shelfCanvasDraft.title !== shelfCanvasNote.title ||
+      shelfCanvasDraft.body !== (shelfCanvasNote.body ?? '') ||
+      shelfCanvasDraft.versionLabel !== `Canvas edit · rev ${shelfCanvasNote.current_revision + 1}`
+    ),
+  )
+  const shelfCanvasFooterNote = shelfCanvasNote
 
   return (
     <aside
@@ -1261,20 +1612,35 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
             <small>{items.length} saved artifact{items.length === 1 ? '' : 's'}</small>
           </div>
         </div>
-        {compact && items.length > 0 && (
+        {compact && activeItems.length > 0 && (
           <div className="cv-header-switcher">{librarySelect}</div>
         )}
         <div className="cv-header-actions">
           <button
             type="button"
             className="cv-icon-button"
-            onClick={() => setLibraryExpanded(value => !value)}
+            onClick={() => {
+              shelfLoadSequence.current += 1
+              setShelfNotesExpanded(false)
+              setLibraryExpanded(value => !value)
+            }}
             aria-label={libraryExpanded ? 'Hide saved artifacts' : 'Show saved artifacts'}
             aria-expanded={libraryExpanded}
             aria-controls={libraryExpanded ? 'cv-saved-library-list' : undefined}
             title={libraryExpanded ? 'Hide saved artifacts' : 'Show saved artifacts'}
           >
             <Icon name="shelf" size={16} />
+          </button>
+          <button
+            type="button"
+            className="cv-icon-button"
+            onClick={toggleShelfNotes}
+            aria-label={shelfNotesExpanded ? 'Hide Shelf notes' : 'Show Shelf notes'}
+            aria-expanded={shelfNotesExpanded}
+            aria-controls={shelfNotesExpanded ? 'cv-shelf-notes-list' : undefined}
+            title={shelfNotesExpanded ? 'Hide Shelf notes' : 'Show Shelf notes'}
+          >
+            <Icon name="bookmark" size={16} />
           </button>
           <DropdownMenu.Root open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
             <DropdownMenu.Trigger asChild>
@@ -1317,9 +1683,12 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
           <nav className="cv-library" aria-label="Canvas workspace">
             <div className="cv-library-heading">
               <span>WORKSPACE</span>
-              <span>{activeItems.length}</span>
+              <span>{activeItems.length + workspaceShelfNoteIds.length}</span>
             </div>
-            {activeItems.length === 0 ? (
+            {workspaceNoteLoadError && (
+              <p className="cv-shelf-notes-error" role="alert">{workspaceNoteLoadError}</p>
+            )}
+            {activeItems.length === 0 && workspaceShelfNotes.length === 0 ? (
               <div className="cv-library-empty">
                 <Icon name="shelf" size={21} />
                 <strong>Nothing here yet</strong>
@@ -1352,7 +1721,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
               <div
                 className="cv-library-list"
                 role="listbox"
-                aria-label="Artifacts in the active workspace"
+                aria-label="Items in the active workspace"
                 onKeyDown={onWorkspaceKeyDown}
               >
                 {activeItems.map(item => {
@@ -1379,12 +1748,172 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     </button>
                   )
                 })}
+                {workspaceShelfNotes.map(note => {
+                  const isSelected = shelfCanvasNote?.note_id === note.note_id
+                  return (
+                    <button
+                      key={note.note_id}
+                      type="button"
+                      id={`cv-workspace-note-opt-${note.note_id}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={`cv-library-item${isSelected ? ' is-active' : ''}`}
+                      onClick={() => void openShelfNoteInCanvas(note)}
+                    >
+                      <span className="cv-item-icon"><Icon name="bookmark" size={16} /></span>
+                      <span className="cv-item-copy">
+                        <strong>{note.title || 'Untitled note'}</strong>
+                        <small>Shelf note · rev {note.current_revision}</small>
+                      </span>
+                      {isSelected && <span className="cv-item-active-dot" />}
+                    </button>
+                  )
+                })}
+                {workspaceShelfNoteIds.length > workspaceShelfNotes.length && (
+                  <p className="cv-saved-library-empty" role="status">Loading pinned Shelf notes…</p>
+                )}
               </div>
             )}
           </nav>
         )}
         <main className="cv-main">
-          {!selected ? (
+          {shelfCanvasNote ? (
+            <>
+              <div className="cv-artifact-heading">
+                <div className="cv-artifact-title">
+                  {shelfCanvasEditing && shelfCanvasDraft ? (
+                    <input
+                      className="cv-shelf-note-title-input"
+                      aria-label="Shelf note title"
+                      value={shelfCanvasDraft.title}
+                      onChange={event => setShelfCanvasDraft(current => current
+                        ? { ...current, title: event.target.value }
+                        : current)}
+                      maxLength={500}
+                    />
+                  ) : (
+                    <h2 title={shelfCanvasDraft?.title || shelfCanvasNote.title}>
+                      {shelfCanvasDraft?.title || shelfCanvasNote.title || 'Untitled note'}
+                    </h2>
+                  )}
+                  <small>Shelf note · {shelfCanvasNote.status} · rev {shelfCanvasNote.current_revision}</small>
+                </div>
+                <div className="cv-artifact-heading-actions">
+                  {shelfCanvasNote.status !== 'archived' && (
+                    <button
+                      type="button"
+                      className={`cv-content-edit-button${shelfCanvasEditing ? ' is-active' : ''}`}
+                      disabled={shelfCanvasLoading || shelfCanvasSaving}
+                      onClick={() => shelfCanvasEditing
+                        ? setShelfCanvasEditing(false)
+                        : startShelfNoteEdit()}
+                      aria-label={shelfCanvasEditing ? 'Preview Shelf note' : 'Edit Shelf note'}
+                      title={shelfCanvasEditing ? 'Preview Shelf note' : 'Edit Shelf note'}
+                      aria-pressed={shelfCanvasEditing}
+                    >
+                      <Icon name="edit-mark" size={14} />
+                    </button>
+                  )}
+                  <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+                    <DropdownMenu.Trigger asChild>
+                      <button
+                        type="button"
+                        className="cv-mode-more"
+                        aria-label="Shelf note actions"
+                        title="Shelf note actions"
+                      >
+                        <Icon name="more" size={14} />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        className="menu-pop cv-action-popup"
+                        side="bottom"
+                        align="end"
+                        sideOffset={6}
+                        collisionPadding={12}
+                        aria-label={`Shelf note actions for ${shelfCanvasNote.title || 'Untitled note'}`}
+                      >
+                        <DropdownMenu.Item
+                          disabled={shelfCanvasLoading || shelfCanvasSaving ||
+                            (!shelfCanvasNotePinned && shelfCanvasNote.status === 'archived')}
+                          onSelect={() => shelfCanvasNotePinned
+                            ? unpinShelfNoteFromWorkspace(shelfCanvasNote)
+                            : pinShelfNoteInWorkspace(shelfCanvasNote)}
+                        >
+                          <Icon name={shelfCanvasNotePinned ? 'close' : 'plus'} size={14} />
+                          {shelfCanvasNotePinned ? 'Unpin from workspace' : 'Pin to workspace'}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item onSelect={clearShelfNotePreview}>
+                          <Icon name="close" size={14} />
+                          Close note preview
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                  {shelfCanvasDirty && <span className="cv-dirty-indicator" role="status">Unsaved changes</span>}
+                </div>
+              </div>
+              <div
+                className={`cv-body${shelfCanvasEditing ? ' is-document-editing' : ''}`}
+                role="region"
+                aria-label="Shelf note content"
+                tabIndex={0}
+              >
+                {shelfCanvasLoading ? (
+                  <p className="cv-saved-library-empty" role="status">Loading note content…</p>
+                ) : shelfCanvasError && !shelfCanvasConflict ? (
+                  <div className="cv-shelf-notes-error" role="alert">
+                    {shelfCanvasError}
+                  </div>
+                ) : (
+                  <>
+                    {shelfCanvasConflict && shelfCanvasError && (
+                      <div className="cv-shelf-notes-error" role="alert">
+                        {shelfCanvasError} Your local edits remain below, but cannot be saved against this stale revision.
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => void openShelfNoteInCanvas(shelfCanvasNote)}
+                        >Reload latest and discard local edits</button>
+                      </div>
+                    )}
+                    {shelfCanvasEditing && shelfCanvasDraft ? (
+                      <div className="cv-editor">
+                        <div className="cv-editor-toolbar">
+                          <span>Shelf note editing · saved as a new revision</span>
+                          <span>
+                            {new DOMParser().parseFromString(shelfCanvasDraft.body, 'text/html')
+                              .body.textContent?.length ?? 0} characters
+                          </span>
+                        </div>
+                        <div className="cv-document-rich-editor">
+                          <RichTextEditor
+                            key={shelfCanvasNote.note_id}
+                            content={shelfCanvasDraft.body}
+                            onChange={body => setShelfCanvasDraft(current => current
+                              ? { ...current, body }
+                              : current)}
+                            editorLabel="Shelf note content"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className="cv-markdown-preview shelf-note-preview"
+                        dangerouslySetInnerHTML={{
+                          __html: (shelfCanvasDraft?.body ?? shelfCanvasNote.body) ||
+                            '<p class="muted">Nothing to preview.</p>',
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          ) : !selected ? (
             <div className="cv-empty-main">
               <Icon name="panel" size={34} />
               <h2>Your working canvas</h2>
@@ -1437,9 +1966,6 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                           {selected.title || 'Untitled artifact'}
                         </button>
                       </h2>
-                      <button type="button" className="cv-title-edit-button" onClick={beginTitleEdit} aria-label="Rename artifact" title="Rename artifact">
-                        <Icon name="edit" size={14} />
-                      </button>
                     </div>
                   )}
                   <small>
@@ -1463,10 +1989,7 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
                     title={mode === 'edit' ? 'Preview artifact' : 'Edit artifact'}
                     aria-pressed={mode === 'edit'}
                   >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ flex: '0 0 auto', display: 'block' }}>
-                      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"></path>
-                      <path d="m13.5 6.5 4 4"></path>
-                    </svg>
+                    <Icon name="edit-mark" size={14} />
                   </button>
                   <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
                     <DropdownMenu.Trigger asChild>
@@ -1726,18 +2249,56 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         )}
             </>
           )}
+          {shelfCanvasFooterNote && (
+            <footer className={`cv-footer${shelfCanvasDraft ? ' is-editing' : ''}`}>
+              <span className="cv-footer-meta" role="status">
+                Revision {shelfCanvasFooterNote.current_revision} · {shelfCanvasDirty ? 'Unsaved' : 'Saved'}
+              </span>
+              {shelfCanvasDraft && (
+                <>
+                  <input
+                    className="cv-version-label"
+                    value={shelfCanvasDraft.versionLabel}
+                    onChange={event => setShelfCanvasDraft(current => current
+                      ? { ...current, versionLabel: event.target.value }
+                      : current)}
+                    placeholder="Version label"
+                    aria-label="Version label"
+                    maxLength={80}
+                  />
+                  <button
+                    type="button"
+                    className="cv-secondary"
+                    onClick={cancelShelfNoteEdit}
+                    disabled={!shelfCanvasDirty || shelfCanvasSaving}
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-primary"
+                    onClick={() => void saveShelfNoteEdit()}
+                    disabled={!shelfCanvasDirty || shelfCanvasSaving || shelfCanvasConflict}
+                  >
+                    <Icon name="check" size={14} />
+                    {shelfCanvasSaving ? 'Saving…' : 'Save version'}
+                  </button>
+                </>
+              )}
+            </footer>
+          )}
         </main>
-          {libraryExpanded && <section
+          {(libraryExpanded || shelfNotesExpanded) && <section
             className="cv-saved-library is-expanded"
             style={{ '--cv-library-width': `${libraryWidth}px` } as React.CSSProperties}
-            aria-label="Saved artifacts"
+            aria-label={shelfNotesExpanded ? 'Shelf notes' : 'Saved artifacts'}
           >
-            {libraryExpanded && (
+            {(libraryExpanded || shelfNotesExpanded) && (
               <div
                 className="cv-saved-library-resizer"
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize saved artifacts panel"
+                aria-label={`Resize ${shelfNotesExpanded ? 'Shelf notes' : 'saved artifacts'} panel`}
                 aria-valuemin={MIN_LIBRARY_WIDTH}
                 aria-valuemax={MAX_LIBRARY_WIDTH}
                 aria-valuenow={libraryWidth}
@@ -1750,80 +2311,120 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
               />
             )}
             <div className="cv-saved-library-heading">
-              <span>Saved artifacts</span>
-              <small>{items.length}</small>
+              <span>{shelfNotesExpanded ? 'Shelf notes' : 'Saved artifacts'}</span>
+              <small>{shelfNotesExpanded ? shelfNoteItems.length : items.length}</small>
             </div>
-            <div
-              id="cv-saved-library-list"
-              className="cv-saved-library-list"
-              ref={libraryRef}
-              role="list"
-              aria-label="All saved artifacts, newest first"
-              onKeyDown={onLibraryKeyDown}
-            >
-              {items.length ? (
-                <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-                  {virtualizer.getVirtualItems().map(vRow => {
-                    const item = items[vRow.index]
-                    const isSelected = selected?.id === item.id
-                    const inActiveCanvas = activeItems.some(active => active.id === item.id)
-                    return (
-                      <div
-                        key={item.id}
-                        ref={virtualizer.measureElement}
-                        data-index={vRow.index}
-                        role="listitem"
-                        className={`cv-artifact-row${isSelected ? ' is-active' : ''}`}
-                        onMouseEnter={() => prefetchArtifact(item)}
-                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vRow.start}px)` }}
-                      >
-                        <button
-                          type="button"
-                          id={`cv-opt-${item.id}`}
-                          className="cv-artifact-select"
-                          aria-pressed={isSelected}
-                          tabIndex={isSelected ? 0 : -1}
-                          onClick={() => selectItem(item)}
-                          onFocus={() => prefetchArtifact(item)}
+            {libraryExpanded ? (
+              <div
+                id="cv-saved-library-list"
+                className="cv-saved-library-list"
+                ref={libraryRef}
+                role="list"
+                aria-label="All saved artifacts, newest first"
+                onKeyDown={onLibraryKeyDown}
+              >
+                {items.length ? (
+                  <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+                    {virtualizer.getVirtualItems().map(vRow => {
+                      const item = items[vRow.index]
+                      const isSelected = selected?.id === item.id
+                      const inActiveCanvas = activeItems.some(active => active.id === item.id)
+                      return (
+                        <div
+                          key={item.id}
+                          ref={virtualizer.measureElement}
+                          data-index={vRow.index}
+                          role="listitem"
+                          className={`cv-artifact-row${isSelected ? ' is-active' : ''}`}
+                          onMouseEnter={() => prefetchArtifact(item)}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vRow.start}px)` }}
                         >
-                          <span className="cv-item-icon"><Icon name={artifactIconFor(item)} size={16} /></span>
-                          <span className="cv-item-copy">
-                            <strong>{item.title || 'Untitled artifact'}</strong>
-                            <small>{artifactKindLabel(item)} · {clockTime(item.updatedAt)}{inActiveCanvas ? ' · In active canvas' : ''}</small>
-                          </span>
-                          {isSelected && <span className="cv-item-active-dot" />}
-                        </button>
-                        <DropdownMenu.Root
-                          open={openLibraryMenuId === item.id}
-                          onOpenChange={open => {
-                            if (open) {
-                              selectItem(item)
-                              setOpenLibraryMenuId(item.id)
-                            } else if (openLibraryMenuId === item.id) {
-                              setOpenLibraryMenuId(null)
-                            }
-                          }}
-                        >
-                          <DropdownMenu.Trigger asChild>
-                            <button
-                              type="button"
-                              className="cv-library-item-menu"
-                              aria-label={`Options for ${item.title || 'Untitled artifact'}`}
-                              title="Artifact options"
-                            >
-                              <Icon name="more" size={15} />
-                            </button>
-                          </DropdownMenu.Trigger>
-                          <DropdownMenu.Portal>{renderArtifactActions(true)}</DropdownMenu.Portal>
-                        </DropdownMenu.Root>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <p className="cv-saved-library-empty">Saved artifacts will appear here, newest first.</p>
-              )}
-            </div>
+                          <button
+                            type="button"
+                            id={`cv-opt-${item.id}`}
+                            className="cv-artifact-select"
+                            aria-pressed={isSelected}
+                            tabIndex={isSelected ? 0 : -1}
+                            onClick={() => selectItem(item)}
+                            onFocus={() => prefetchArtifact(item)}
+                          >
+                            <span className="cv-item-icon"><Icon name={artifactIconFor(item)} size={16} /></span>
+                            <span className="cv-item-copy">
+                              <strong>{item.title || 'Untitled artifact'}</strong>
+                              <small>{artifactKindLabel(item)} · {clockTime(item.updatedAt)}{inActiveCanvas ? ' · In active canvas' : ''}</small>
+                            </span>
+                            {isSelected && <span className="cv-item-active-dot" />}
+                          </button>
+                          <DropdownMenu.Root
+                            open={openLibraryMenuId === item.id}
+                            onOpenChange={open => {
+                              if (open) {
+                                selectItem(item)
+                                setOpenLibraryMenuId(item.id)
+                              } else if (openLibraryMenuId === item.id) {
+                                setOpenLibraryMenuId(null)
+                              }
+                            }}
+                          >
+                            <DropdownMenu.Trigger asChild>
+                              <button
+                                type="button"
+                                className="cv-library-item-menu"
+                                aria-label={`Options for ${item.title || 'Untitled artifact'}`}
+                                title="Artifact options"
+                              >
+                                <Icon name="more" size={15} />
+                              </button>
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Portal>{renderArtifactActions(true)}</DropdownMenu.Portal>
+                          </DropdownMenu.Root>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="cv-saved-library-empty">Saved artifacts will appear here, newest first.</p>
+                )}
+              </div>
+            ) : (
+              <div
+                id="cv-shelf-notes-list"
+                className="cv-saved-library-list cv-shelf-notes-list"
+                role="list"
+                aria-label="Shelf notes arranged by folder"
+              >
+                {shelfNotesLoading && <p className="cv-saved-library-empty" role="status">Loading Shelf notes…</p>}
+                {shelfNotesError && <p className="cv-shelf-notes-error" role="alert">{shelfNotesError}</p>}
+                {!shelfNotesLoading && !shelfNotesError && shelfNoteItems.length === 0 && shelfFolders.length === 0 && (
+                  <p className="cv-saved-library-empty">No Shelf notes or folders yet.</p>
+                )}
+                {shelfFolderRows.map(({ folder, depth }) => (
+                  <div key={folder.folder_id}>
+                    <div className="cv-shelf-folder-row" role="listitem" style={{ paddingLeft: 8 + depth * 14 }}>
+                      <span className="cv-item-icon"><Icon name="folder" size={15} /></span>
+                      <span className="cv-item-copy"><strong>{folder.name}</strong><small>Folder</small></span>
+                    </div>
+                    {shelfNoteItems
+                      .filter(note => note.folder_id === folder.folder_id)
+                      .map(note => renderShelfNoteRow(note, depth + 1))}
+                  </div>
+                ))}
+                {shelfNoteItems.some(note => !note.folder_id || !shelfFolderIds.has(note.folder_id)) && (
+                  <>
+                    <div className="cv-shelf-folder-row" role="listitem">
+                      <span className="cv-item-icon"><Icon name="folder" size={15} /></span>
+                      <span className="cv-item-copy"><strong>Unfiled</strong><small>Folder</small></span>
+                    </div>
+                    {shelfNoteItems
+                      .filter(note => !note.folder_id || !shelfFolderIds.has(note.folder_id))
+                      .map(note => renderShelfNoteRow(note))}
+                  </>
+                )}
+                {!shelfNotesLoading && !shelfNotesError && shelfNoteItems.length === 0 && shelfFolders.length > 0 && (
+                  <p className="cv-saved-library-empty">No notes in these folders yet.</p>
+                )}
+              </div>
+            )}
           </section>}
       </div>
       {shelfNoteDialog && (

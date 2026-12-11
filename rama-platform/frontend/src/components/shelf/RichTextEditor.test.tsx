@@ -38,4 +38,17 @@ describe('RichTextEditor', () => {
     expect(preview?.querySelector('h1')?.textContent).toBe('Heading')
     expect(preview?.querySelector('p strong')?.textContent).toBe('Bold text')
   })
+
+  it('uses the shared pencil mark for Shelf edit actions', () => {
+    render(
+      <RichTextEditor
+        content="<p>Note</p>"
+        onChange={() => {}}
+        onEdit={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Edit record' }).querySelector('svg path')?.getAttribute('d'))
+      .toBe('m3.8 20.6 1.8-6.2L16.3 3.7l3.9 3.9L9.7 18.1z')
+  })
 })

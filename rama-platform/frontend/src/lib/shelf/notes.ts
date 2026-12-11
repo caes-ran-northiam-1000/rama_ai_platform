@@ -474,3 +474,39 @@ export const shelfNotes = {
           .map((e: any) => ({ from: e.from, to: e.to, type: e.type }))
       } } : r),
 }
+
+const REVISION_RETRIES = 3
+
+function isRevisionConflict(result: ApiResult<ShelfNote>): boolean {
+  return !result.ok && result.kind === 'validation' &&
+    /note is at revision \d+; expected \d+/i.test(result.message)
+}
+
+function nextRevisionSummary(summary: string | undefined, revision: number): string | undefined {
+  if (!summary) return summary
+  return summary.replace(/^(Canvas|Shelf) edit · rev \d+$/i, `$1 edit · rev ${revision}`)
+}
+
+/**
+ * Retry a stale editor save against the latest revision. The original edit is
+ * retained as its own appended revision instead of being silently discarded.
+ */
+export async function saveShelfNoteRevision(
+  noteId: string,
+  input: NoteUpdateInput,
+): Promise<ApiResult<ShelfNote>> {
+  let result = await shelfNotes.update(noteId, input)
+  for (let attempt = 0; attempt < REVISION_RETRIES && isRevisionConflict(result); attempt += 1) {
+    if (input.expected_revision === undefined) return result
+    const latest = await shelfNotes.get(noteId)
+    if (!latest.ok) return latest
+    if (latest.value.current_revision <= input.expected_revision) return result
+    const expectedRevision = latest.value.current_revision
+    result = await shelfNotes.update(noteId, {
+      ...input,
+      expected_revision: expectedRevision,
+      change_summary: nextRevisionSummary(input.change_summary, expectedRevision + 1),
+    })
+  }
+  return result
+}

@@ -7,6 +7,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { Artifact, ChatMessage, ChatThread } from '../../types'
 import { api } from '../api/client'
 import { artifactEvents } from '../artifacts/artifactEvents'
+import { isArtifactPinnedToWorkspace, normalizeThreadId } from '../chat/canvas'
 
 export interface ArtifactActionDeps {
   artifacts: Artifact[]
@@ -19,8 +20,9 @@ export interface ArtifactActionDeps {
 export function createArtifactActions({
   artifacts, threads, activeThreadId, setArtifacts, showToast,
 }: ArtifactActionDeps) {
+  const activeScope = normalizeThreadId(activeThreadId)
   const projectIdFor = (threadId: string | null | undefined) =>
-    threads.find(thread => thread.id === threadId)?.projectId
+    threads.find(thread => normalizeThreadId(thread.id) === normalizeThreadId(threadId))?.projectId
 
   async function createArtifactFromMessage(m: ChatMessage, kind: Artifact['kind']) {
     // Artifacts are local workspace documents created from a message.
@@ -139,26 +141,78 @@ export function createArtifactActions({
   function addArtifactToActiveCanvas(artifactId: string): string | null {
     const source = artifacts.find(a => a.id === artifactId)
     if (!source) return null
-    if (!activeThreadId || source.threadId === activeThreadId) return source.id
+    const alreadyPinned = artifacts.find(artifact =>
+      !artifact.archived &&
+      normalizeThreadId(artifact.threadId) === activeScope &&
+      isArtifactPinnedToWorkspace(source, [artifact]),
+    )
+    if (alreadyPinned) return alreadyPinned.id
 
     const now = new Date().toISOString()
     const added: Artifact = {
       ...source,
       id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      threadId: activeThreadId,
+      archived: false,
+      threadId: activeScope || undefined,
       messageId: undefined,
-      projectId: projectIdFor(activeThreadId),
+      projectId: projectIdFor(activeScope),
       updatedAt: now,
-      spec: { ...(source.spec ?? {}), branchOf: source.id },
+      spec: { ...(source.spec ?? {}), branchOf: source.id, workspacePinOf: source.id },
       versions: [{ content: source.content, savedAt: now }],
     }
     setArtifacts(prev => [added, ...prev])
     artifactEvents.created(added)
     void api.artifacts.upsert(added).catch(() => {
-      showToast('Added to active Canvas locally, but server sync failed')
+      showToast('Pinned to workspace locally, but server sync failed')
     })
-    showToast(`Added "${source.title || 'Untitled artifact'}" to active Canvas`)
+    showToast(`Pinned "${source.title || 'Untitled artifact'}" to workspace`)
     return added.id
+  }
+
+  function archiveLegacyShelfNoteCopies(noteId: string): boolean {
+    const pinned = artifacts.filter(artifact =>
+      !artifact.archived &&
+      artifact.spec?.sourceShelfNoteId === noteId &&
+      normalizeThreadId(artifact.threadId) === activeScope,
+    )
+    if (!pinned.length) return false
+
+    const updatedAt = new Date().toISOString()
+    const unpinned = pinned.map(artifact => ({ ...artifact, archived: true, updatedAt }))
+    const updatesById = new Map(unpinned.map(artifact => [artifact.id, artifact]))
+    setArtifacts(prev => prev.map(artifact => updatesById.get(artifact.id) ?? artifact))
+    for (const artifact of unpinned) {
+      artifactEvents.updated(artifact)
+      void api.artifacts.upsert(artifact).catch(() => {
+        showToast('Unpinned locally, but server sync failed')
+      })
+    }
+    showToast(`Removed legacy Shelf note copy "${unpinned[0].title || 'Untitled note'}"`)
+    return true
+  }
+
+  function unpinArtifactFromActiveCanvas(artifactId: string): boolean {
+    const source = artifacts.find(artifact => artifact.id === artifactId)
+    if (!source) return false
+    const pinned = artifacts.filter(artifact =>
+      !artifact.archived &&
+      normalizeThreadId(artifact.threadId) === activeScope &&
+      isArtifactPinnedToWorkspace(source, [artifact]),
+    )
+    if (!pinned.length) return false
+
+    const updatedAt = new Date().toISOString()
+    const unpinned = pinned.map(artifact => ({ ...artifact, archived: true, updatedAt }))
+    const updatesById = new Map(unpinned.map(artifact => [artifact.id, artifact]))
+    setArtifacts(prev => prev.map(artifact => updatesById.get(artifact.id) ?? artifact))
+    for (const artifact of unpinned) {
+      artifactEvents.updated(artifact)
+      void api.artifacts.upsert(artifact).catch(() => {
+        showToast('Unpinned locally, but server sync failed')
+      })
+    }
+    showToast(`Unpinned "${source.title || 'Untitled artifact'}" from workspace`)
+    return true
   }
 
   function deleteArtifact(artifactId: string) {
@@ -208,5 +262,6 @@ export function createArtifactActions({
   }
 
   return { createArtifactFromMessage, createBlankDocument, createBlockArtifact, createExportArtifact, saveArtifactVersion, renameArtifact, deleteArtifact, branchArtifact,
-    addArtifactToActiveCanvas, createPlaceholderArtifact, updateArtifactProgress, setArtifactStatus }
+    addArtifactToActiveCanvas, archiveLegacyShelfNoteCopies, unpinArtifactFromActiveCanvas,
+    createPlaceholderArtifact, updateArtifactProgress, setArtifactStatus }
 }
