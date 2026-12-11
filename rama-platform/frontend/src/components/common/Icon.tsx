@@ -28,6 +28,8 @@ const P = {
   activity: <path d="M3 12h4l2.5-6.5 4.5 13 2.5-6.5H21" />,
   settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 3-3 3M12.5 15.5H17" /></>,
+  clipboard: <><rect x="5" y="5" width="14" height="16" rx="2" /><path d="M9 5V3.5h6V5M8.5 10h7M8.5 14h7M8.5 18h4" /></>,
+  presentation: <><rect x="3.5" y="4" width="17" height="12" rx="1.5" /><path d="M12 16v4M8 20h8M8 12l2.5-2.5 2 2 3.5-4" /></>,
 
   // ---- actions / chrome ----
   plus: <path d="M12 5v14M5 12h14" />,

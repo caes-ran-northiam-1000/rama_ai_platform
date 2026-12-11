@@ -1,0 +1,9 @@
+/* Editing surface: list markers and numbering are CSS so the DOM stays plain paragraphs. */
+.sl-rich { counter-reset: sln; }
+.sl-rich .sl-p { min-height: 1em; }
+.sl-rich .sl-p:not([data-list='number']) { counter-reset: sln; }
+.sl-rich .sl-p[data-list='number'] { counter-increment: sln; }
+.sl-rich .sl-p[data-list]::before { display: inline-block; width: 1.6em; text-indent: 0; }
+.sl-rich .sl-p[data-list='bullet']::before { content: '•'; }
+.sl-rich .sl-p[data-list='number']::before { content: counter(sln) '.'; }
+.sl-rich:focus { outline: none; }

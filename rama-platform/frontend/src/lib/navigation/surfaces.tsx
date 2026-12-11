@@ -28,6 +28,8 @@ const AdminPage = lazyWithRetry(() => import('../../components/admin/AdminPage')
 const ModelsPage = lazyWithRetry(() => import('../../components/models/ModelsPage'))
 const EvalPage = lazyWithRetry(() => import('../../components/eval/EvalPage'))
 const FindPage = lazyWithRetry(() => import('../../components/find/FindPage'))
+const PasteToMePage = lazyWithRetry(() => import('../../components/pastetome/PasteToMePage'))
+const MyPresentationsPage = lazyWithRetry(() => import('../../components/presentations/MyPresentationsPage'))
 
 type SurfaceComponent = LazyExoticComponent<ComponentType>
 
@@ -50,6 +52,8 @@ const COMPONENTS: Record<View, SurfaceComponent> = {
   eval: EvalPage,
   models: ModelsPage,
   search: FindPage,
+  pastetome: PasteToMePage,
+  presentations: MyPresentationsPage,
 }
 
 export interface RegisteredSurface {

@@ -5,7 +5,7 @@ import type { View } from '../../types'
 // Type-only import: erased at build time, so this stays a pure module.
 import type { IconName } from '../../components/common/Icon'
 
-export type NavGroupId = 'home' | 'work' | 'knowledge' | 'automation' | 'system'
+export type NavGroupId = 'home' | 'work' | 'apps-accessories' | 'knowledge' | 'automation' | 'system'
 
 export interface SurfaceDef {
   view: View
@@ -32,6 +32,7 @@ export interface SurfaceDef {
 export const NAV_GROUPS: { id: NavGroupId; label: string }[] = [
   { id: 'home', label: '' },
   { id: 'work', label: 'Work' },
+  { id: 'apps-accessories', label: 'Apps and Accessories' },
   { id: 'knowledge', label: 'Knowledge' },
   { id: 'automation', label: 'Automation' },
   { id: 'system', label: 'System' },
@@ -43,6 +44,8 @@ export const SURFACES: SurfaceDef[] = [
   { view: 'projects',    key: 'projects',    title: 'Projects',    icon: 'projects',    group: 'work',       hint: 'Plans and deliverables',                    nav: true,  order: 2,  keywords: 'tasks board decisions risks' },
   { view: 'shelf',       key: 'shelf',       title: 'Shelf',       icon: 'shelf',       group: 'work',       hint: 'Personal knowledge notes and revisions',    nav: true,  order: 3,  keywords: 'notes personal context memory' },
   { view: 'artifacts',   key: 'artifacts',   title: 'Artifacts',   icon: 'shelf',       group: 'work',       hint: 'Artifact library, relationships and exports', nav: true,  order: 3,  keywords: 'artifacts canvas documents briefs tables deliverables' },
+  { view: 'pastetome',   key: 'pastetome',   title: 'PasteToMe',   icon: 'clipboard',   group: 'apps-accessories', hint: 'Capture, organize and edit pasted text and code', nav: true, order: 4, keywords: 'paste clipboard snippets text code' },
+  { view: 'presentations', key: 'my-presentations', title: 'My Presentations', icon: 'presentation', group: 'apps-accessories', hint: 'Create, edit and present slide decks', nav: true, order: 5, keywords: 'slides decks slideshow powerpoint' },
   { view: 'sources',     key: 'sources',     title: 'Rama library', icon: 'sources',   group: 'knowledge',  hint: 'Knowledge library — files, URLs and indexed sources',     nav: true,  order: 4,  keywords: 'library collections documents import' },
   { view: 'search',      key: 'search',     title: 'Search',      icon: 'search',      group: 'knowledge',  hint: 'Search everything',                         nav: true,  order: 5,  keywords: 'find' },
   { view: 'research',    key: 'research',    title: 'Research',    icon: 'research',    group: 'automation', hint: 'Durable research missions',                 nav: true,  order: 6,  keywords: 'claims evidence report' },

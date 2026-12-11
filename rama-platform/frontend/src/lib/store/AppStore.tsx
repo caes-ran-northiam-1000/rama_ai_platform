@@ -525,7 +525,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Cross-tab sync: artifact events from other tabs trigger a canonical
     // refresh — the event is a hint, the server stays the source of truth.
     const offArtifactEvents = onArtifactEvent(event => {
-      if (!event.remote) return
+      if (!event.remote) {
+        if (event.type === 'artifact.deleted') {
+          setArtifacts((prev: Artifact[]) => prev.filter(a => a.id !== event.artifactId))
+        } else if (event.artifact) {
+          setArtifacts((prev: Artifact[]) => {
+            const byId = new Map(prev.map(a => [a.id, a]))
+            byId.set(event.artifact!.id, event.artifact!)
+            return [...byId.values()].sort((x, y) => Date.parse(y.updatedAt) - Date.parse(x.updatedAt))
+          })
+        }
+        return
+      }
       void api.artifacts.list().then(remote => {
         if (gen !== sessionGenRef.current) return
         setArtifacts((prev: Artifact[]) => {

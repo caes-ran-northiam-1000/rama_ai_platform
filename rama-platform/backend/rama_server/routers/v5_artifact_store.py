@@ -71,9 +71,10 @@ class VersionIn(BaseModel):
 
 @router.get("/api/v5/artifact-store")
 def list_artifacts(request: Request, thread_id: str | None = Query(default=None),
+                   app_id: str | None = Query(default=None, max_length=80),
                    limit: int = Query(default=200, ge=1, le=500),
                    p: Principal = Depends(require_verified)) -> dict:
-    items = _call(_store(request).list, p.user_id, thread_id, limit)
+    items = _call(_store(request).list, p.user_id, thread_id, limit, app_id)
     return {"artifacts": items, "count": len(items)}
 
 

@@ -234,7 +234,7 @@ export const api = {
       ramaApi.updateMilestone(projectId, id, patch)
   },
   artifacts: {
-    list: (): Promise<Artifact[]> => ramaApi.listArtifacts(),
+    list: (params?: { appId?: string }): Promise<Artifact[]> => ramaApi.listArtifacts(params),
     create: (title: string, kind: Artifact['kind'], content: string): Promise<Artifact> =>
       ramaApi.createArtifact(title, kind, content),
     upsert: (artifact: Artifact): Promise<Artifact> => ramaApi.upsertArtifact(artifact),

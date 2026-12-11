@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRoute, sourceDocumentPath } from './routes'
+import { NAV_GROUPS, navGroupsFor, parseRoute, sourceDocumentPath } from './routes'
 
 describe('standalone source document route', () => {
   it('encodes document ids in the URL and decodes them on direct navigation', () => {
@@ -13,6 +13,17 @@ describe('standalone source document route', () => {
   it('recovers malformed document routes to the Sources surface', () => {
     expect(parseRoute('/sources/document/%E0%A4%A')).toEqual({ view: 'sources' })
     expect(parseRoute('/sources/document/')).toBeNull()
+  })
+
+  describe('Apps and Accessories workspace routes', () => {
+    it('places both app pages under the category immediately after Work', () => {
+      expect(parseRoute('/pastetome')).toEqual({ view: 'pastetome' })
+      expect(parseRoute('/my-presentations')).toEqual({ view: 'presentations' })
+      expect(NAV_GROUPS.findIndex(group => group.id === 'apps-accessories'))
+        .toBe(NAV_GROUPS.findIndex(group => group.id === 'work') + 1)
+      expect(navGroupsFor(null).find(group => group.id === 'apps-accessories')?.items.map(item => item.title))
+        .toEqual(['PasteToMe', 'My Presentations'])
+    })
   })
 
   it('unwraps old multiply-stringified pending chat IDs', () => {

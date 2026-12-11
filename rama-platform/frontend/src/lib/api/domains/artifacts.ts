@@ -6,8 +6,11 @@ import { rama } from '../http'
 import type { Artifact } from '../../../types'
 
 export const artifactApi = {
-  async listArtifacts(): Promise<Artifact[]> {
-    const res = await rama<{ artifacts?: Artifact[] }>('/api/v5/artifact-store')
+  async listArtifacts(params?: { appId?: string }): Promise<Artifact[]> {
+    const query = new URLSearchParams()
+    if (params?.appId) query.set('app_id', params.appId)
+    const qs = query.toString()
+    const res = await rama<{ artifacts?: Artifact[] }>(`/api/v5/artifact-store${qs ? `?${qs}` : ''}`)
     return Array.isArray(res.artifacts) ? res.artifacts : []
   },
   async createArtifact(title: string, kind: Artifact['kind'], content: string): Promise<Artifact> {

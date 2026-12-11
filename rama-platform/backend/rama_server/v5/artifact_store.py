@@ -68,11 +68,16 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _row_to_artifact(row: sqlite3.Row) -> dict[str, Any]:
+APP_DATA_KEY = "ramaAppData"
+
+
+def _row_to_artifact(row: sqlite3.Row, *, include_app_data: bool = True) -> dict[str, Any]:
     try:
         spec = json.loads(row["spec_json"] or "{}")
     except json.JSONDecodeError:
         spec = {}
+    if not include_app_data:
+        spec.pop(APP_DATA_KEY, None)
     try:
         versions = json.loads(row["versions_json"] or "[]")
     except json.JSONDecodeError:
@@ -174,18 +179,23 @@ class ArtifactStore:
             raise ArtifactNotFound("Artifact not found")
         return _row_to_artifact(row)
 
-    def list(self, user_id: str, thread_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def list(self, user_id: str, thread_id: str | None = None, limit: int = 200,
+             app_id: str | None = None) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
+        clauses = ["user_id=?"]
+        params: list[Any] = [user_id]
+        if thread_id:
+            clauses.append("(thread_id=? OR thread_id IS NULL)")
+            params.append(thread_id)
+        if app_id:
+            clauses.append("json_extract(spec_json, '$.ramaAppId')=?")
+            params.append(app_id)
+        params.append(limit)
         with self._connect() as conn:
-            if thread_id:
-                rows = conn.execute(
-                    "SELECT * FROM artifacts WHERE user_id=? AND (thread_id=? OR thread_id IS NULL) ORDER BY updated_at DESC LIMIT ?",
-                    (user_id, thread_id, limit)).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM artifacts WHERE user_id=? ORDER BY updated_at DESC LIMIT ?",
-                    (user_id, limit)).fetchall()
-        return [_row_to_artifact(row) for row in rows]
+            rows = conn.execute(
+                f"SELECT * FROM artifacts WHERE {' AND '.join(clauses)} "
+                "ORDER BY updated_at DESC LIMIT ?", params).fetchall()
+        return [_row_to_artifact(row, include_app_data=bool(app_id)) for row in rows]
 
     def update(self, artifact_id: str, user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         current = self.get(artifact_id, user_id)

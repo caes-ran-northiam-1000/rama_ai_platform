@@ -1,0 +1,66 @@
+/* ───────── audience view ───────── */
+.sp-screen { display: grid; place-content: center; gap: 12px; height: 100%; min-height: 100vh; text-align: center; background: #000; color: #e5e7eb; font: 16px system-ui, sans-serif; }
+.sp-screen button { padding: 8px 16px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: inherit; cursor: pointer; }
+
+.sp-root { position: fixed; inset: 0; display: grid; place-items: center; background: #000; overflow: hidden; user-select: none; touch-action: pan-y; font: 14px system-ui, sans-serif; color: #fff; }
+.sp-root.is-idle { cursor: none; }
+.sp-root.has-laser { cursor: none; }
+.sp-sheet { position: relative; overflow: hidden; background: #000; }
+.sp-number { position: absolute; right: 2%; bottom: 2%; padding: 2px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); font-size: 14px; pointer-events: none; z-index: 5; }
+.sp-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, 0.15); z-index: 5; }
+.sp-progress > div { height: 100%; background: #818cf8; transition: width 0.25s ease; }
+.sp-blackout { position: absolute; inset: 0; z-index: 20; }
+.sp-end { position: absolute; inset: 0; z-index: 21; display: grid; place-content: center; gap: 6px; text-align: center; background: #000; font-size: 20px; }
+.sp-end small { opacity: 0.6; font-size: 13px; }
+.sp-laser { position: fixed; z-index: 30; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #ff2d2d 0 35%, rgba(255, 45, 45, 0.45) 60%, transparent 70%); pointer-events: none; }
+.sp-jump { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 40; padding: 6px 14px; border-radius: 999px; background: rgba(15, 23, 42, 0.9); }
+
+.sp-controls { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); transition: opacity 0.25s ease; }
+.sp-root.is-idle .sp-controls { opacity: 0; pointer-events: none; }
+.sp-controls button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
+.sp-controls button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.sp-controls button:disabled { opacity: 0.35; cursor: default; }
+.sp-controls button[aria-pressed='true'] { color: #fb7185; }
+.sp-controls span { padding: 0 8px; font-variant-numeric: tabular-nums; }
+
+.sp-help { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; background: rgba(2, 6, 23, 0.88); }
+.sp-help h2 { margin: 0 0 12px; font-size: 18px; }
+.sp-help table { border-collapse: collapse; }
+.sp-help td { padding: 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.sp-help kbd { font-family: ui-monospace, monospace; padding: 1px 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); }
+
+/* ───────── presenter console ───────── */
+.spc { --bg: #0b1120; --panel: #111827; --line: #1f2937; --fg: #e5e7eb; --muted: #94a3b8; --accent: #818cf8;
+  display: grid; grid-template-rows: auto 1fr auto; height: 100vh; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+.spc button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: inherit; cursor: pointer; }
+.spc button:hover { border-color: var(--accent); }
+.spc button.primary, .spc button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #0b1120; }
+.spc-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.spc-title { max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spc-timer { font-size: 18px; font-variant-numeric: tabular-nums; }
+.spc-clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+.spc-warn { color: #fbbf24; font-size: 12px; }
+.spc-spacer { flex: 1; }
+.spc-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; padding: 16px; min-height: 0; }
+.spc-current, .spc-side { display: grid; gap: 10px; align-content: start; min-height: 0; }
+.spc-side { grid-template-rows: auto 1fr; }
+.spc-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.spc-frame { position: relative; border: 2px solid var(--accent); border-radius: 6px; overflow: hidden; }
+.spc-black { position: absolute; inset: 0; display: grid; place-content: center; color: #94a3b8; text-transform: capitalize; }
+.spc-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spc-jump { color: var(--accent); }
+.spc-next .spc-label { margin-bottom: 6px; }
+.spc-next > div:last-child { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.spc-empty { display: grid; place-content: center; aspect-ratio: 16 / 9; color: var(--muted); }
+.spc-notes { display: grid; grid-template-rows: auto 1fr; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.spc-notes__head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.spc-notes__head button { padding: 2px 8px; }
+.spc-notes__body { padding: 12px; overflow: auto; white-space: pre-wrap; line-height: 1.45; }
+.spc-strip { display: flex; gap: 10px; padding: 10px 14px; overflow-x: auto; border-top: 1px solid var(--line); background: var(--panel); }
+.spc-strip button { position: relative; flex: none; width: 140px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: #000; }
+.spc-strip button.is-current { border-color: var(--accent); }
+.spc-strip button span { position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.65); font-size: 11px; }
+
+@media (max-width: 800px) {
+  .spc-main { grid-template-columns: 1fr; overflow: auto; }
+}
