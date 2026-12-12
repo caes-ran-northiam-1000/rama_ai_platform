@@ -5,6 +5,9 @@ import { rama } from '../http'
 import type { ActivityItem, UsageStats } from '../../../types'
 
 export const systemApi = {
+  async readiness(): Promise<Record<string, unknown>> {
+    return rama('/api/ready')
+  },
   async activity(): Promise<ActivityItem[]> {
     const res = await rama<{ logs?: Record<string, unknown>[] }>('/api/logs?limit=30')
     return (res.logs ?? []).map((l, i) => {

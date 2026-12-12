@@ -55,6 +55,16 @@ function saveCtx(key: string, ctx: ComposerContext) {
   }
 }
 
+export function setDefaultComposerContext(ctx: ComposerContext): void {
+  try {
+    const store = readCtxStore()
+    store.last = ctx
+    localStorage.setItem(CTX_STORAGE_KEY, JSON.stringify(store))
+  } catch {
+    // Storage unavailable — new chats retain their built-in defaults.
+  }
+}
+
 interface UseComposerContextReturn {
   ctx: ComposerContext
   updateCtx: (patch: Partial<ComposerContext>) => void

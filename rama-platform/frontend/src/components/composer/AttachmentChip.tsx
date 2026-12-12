@@ -33,6 +33,14 @@ export function AttachmentChip({
           ? file.note
           : 'Reading…'
         : file.note ?? (file.status === 'ready' ? 'Attached for this message' : file.size ?? 'File')
+  const route = file.routePlan
+  const routeText = route
+    ? route.status === 'blocked'
+      ? `Blocked · ${route.reasons[0] ?? route.label}`
+      : route.status === 'degraded'
+        ? `Degraded · ${route.label}`
+        : `Ready · ${route.label}`
+    : statusText
   const handleSaveExtraction = () => {
     if (!file.text) return
     const blob = new Blob([file.text], { type: 'text/plain' })
@@ -47,7 +55,7 @@ export function AttachmentChip({
 
   return (
     <div
-      className={`attachment-chip ${file.kind}${processing ? ' is-processing' : ''}${effectiveStatus === 'ready' ? ' is-ready' : ''}${failedOriginal ? ' is-failed' : ''}`}
+      className={`attachment-chip ${file.kind}${processing ? ' is-processing' : ''}${effectiveStatus === 'ready' ? ' is-ready' : ''}${failedOriginal ? ' is-failed' : ''}${route?.status === 'degraded' ? ' is-degraded' : ''}${route?.status === 'blocked' ? ' is-blocked' : ''}`}
       aria-busy={processing}
       data-testid={`attachment-chip-${file.id}`}
     >
@@ -60,7 +68,7 @@ export function AttachmentChip({
       )}
       <span>
         {file.name}
-        <small>{statusText}</small>
+        <small>{routeText}</small>
       </span>
       {failedOriginal && (
         <button type="button" className="text-button" onClick={() => onRetryOriginal(file.id)}>

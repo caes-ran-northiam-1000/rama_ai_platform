@@ -172,7 +172,7 @@ export default function HomePage() {
                 <i style={{ width: `${completion}%` }} />
               </div>
             </div>
-            <small className="muted">Tasks are saved in this browser only.</small>
+            <small className="muted">Tasks are managed from their project workspaces.</small>
           </div>
         </section>
       </div>
@@ -183,7 +183,7 @@ export default function HomePage() {
             <span className="eyebrow">Workspace trail</span><h2>Recent activity</h2>
             <span className="muted small">Live events from the Rama server</span>
           </div>
-          <button className="text-button" onClick={() => a.setView('settings')}>Settings <Icon name="arrow-right" size={14} /></button>
+          <button className="text-button" onClick={() => a.setView('activity')}>All activity <Icon name="arrow-right" size={14} /></button>
         </div>
         {activityLoading ? (
           <div className="activity-loading" role="status" aria-label="Loading activity"><i /><i /><i /></div>

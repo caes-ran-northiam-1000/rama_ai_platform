@@ -76,6 +76,7 @@ export function createThreadActions({
       setThreads((prev: any) => [t, ...prev.filter((x: any) => x.id !== t.id)]); setActiveThreadId(t.id); setView('chat'); setMessages([]); setActiveBranch(null); setBranches([])
       pushUrl('/chat')
       if (!isDesktop()) setPref('sidebarOpen', false)
+      return t
     },
     async deleteThread(id: string) {
       const removed = threads.find((t: any) => t.id === id)

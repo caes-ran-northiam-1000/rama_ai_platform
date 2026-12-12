@@ -49,6 +49,7 @@ class ChatBody(BaseModel):
     attachments_text: str = Field(default="", max_length=20000)
     attachment_ids: list[str] = Field(default_factory=list, max_length=16)
     image_attachments: list[dict[str, str]] = Field(default_factory=list, max_length=16)
+    route_plans: list[dict[str, Any]] = Field(default_factory=list, max_length=16)
     title: str | None = Field(default=None, max_length=200)
     save: bool = True
     project_id: str | None = Field(default=None, max_length=64)
@@ -73,6 +74,52 @@ class ConversationBody(BaseModel):
     pinned: bool | None = None
     folder: str | None = Field(default=None, max_length=100)
     project_id: str | None = Field(default=None, max_length=64)
+
+
+class AttachmentRouteRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    media_type: str = Field(default="application/octet-stream", max_length=150)
+    size_bytes: int = Field(ge=0)
+    model_profile_id: str | None = Field(default=None, max_length=64)
+
+
+def _route_model_config(request: Request, p: Principal,
+                        profile_id: str | None) -> dict[str, Any]:
+    if not profile_id:
+        return dict(request.app.state.settings.section("model"))
+    profile = next((item for item in request.app.state.platform.list_profiles()
+                    if item.get("profile_id") == profile_id), None)
+    if profile is None:
+        raise HTTPException(404, "Saved model not found.")
+    if not p.is_admin and profile.get("owner_id") != p.user_id:
+        raise HTTPException(403, "This saved model is not available to your account.")
+    model = dict(profile.get("config") or {})
+    model["backend"] = str(profile.get("backend") or model.get("backend") or "")
+    model.setdefault("model", profile.get("model"))
+    return model
+
+
+@router.post("/api/chat/route-plan")
+def attachment_route_plan(body: AttachmentRouteRequest, request: Request,
+                           p: Principal = Depends(require_verified)) -> dict:
+    """Preflight an attachment using the same routing policy as chat."""
+    from ..v5 import media as media_module
+    from ..v5.route_planning import resolve_attachment_route
+
+    model = _route_model_config(request, p, body.model_profile_id)
+    vision = request.app.state.settings.section("vision")
+    vision_manager = getattr(request.app.state, "vision_manager", None)
+    helper_health = (vision_manager.snapshot()
+                     if vision_manager is not None else {"state": "disabled"})
+    return resolve_attachment_route(
+        filename=body.filename,
+        media_type=body.media_type,
+        size_bytes=body.size_bytes,
+        model=model,
+        vision=vision,
+        helper_available=helper_health.get("state") == "ready",
+        engines=media_module.engines(),
+    )
 
 
 def visible_collection_ids(request: Request, p: Principal | None, requested: list[str] | None) -> list[str]:
@@ -446,6 +493,43 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
 
     active_model_config = (dict(model_config) if body.model_profile_id
                            else dict(s.section("model")))
+    if body.route_plans:
+        from ..v5 import media as media_module
+        from ..v5.route_planning import resolve_attachment_route
+
+        vision_manager = getattr(request.app.state, "vision_manager", None)
+        helper_health = (vision_manager.snapshot()
+                         if vision_manager is not None else {"state": "disabled"})
+        engines = media_module.engines()
+        for accepted in body.route_plans:
+            if not isinstance(accepted, dict):
+                continue
+            filename = str(accepted.get("filename") or "")
+            if not filename:
+                continue
+            verified = resolve_attachment_route(
+                filename=filename,
+                media_type=str(accepted.get("media_type")
+                               or "application/octet-stream"),
+                size_bytes=int(accepted.get("size_bytes") or 0),
+                model=active_model_config,
+                vision=s.section("vision"),
+                helper_available=helper_health.get("state") == "ready",
+                engines=engines,
+            )
+            if verified["status"] == "blocked":
+                reasons = verified["reasons"] or [
+                    "This attachment has no verified route."]
+                raise HTTPException(
+                    422,
+                    f"{filename}: {str(reasons[0])}",
+                )
+            if str(accepted.get("plan_id") or "") not in {
+                    verified["plan_id"], "unverified"}:
+                raise HTTPException(
+                    409,
+                    f"{filename}: route plan changed; refresh the attachment route.",
+                )
     declared_capabilities = active_model_config.get("capabilities")
     capability_map = declared_capabilities if isinstance(declared_capabilities, dict) else {}
     native_pdf_declined = any(
@@ -931,6 +1015,23 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
 
         try:
             yield _sse({"type": "start", "request_id": request_id, "conversation_id": conv_id})
+            if body.route_plans:
+                yield _sse({
+                    "type": "route",
+                    "route": {
+                        "plans": body.route_plans,
+                        "status": ("blocked" if any(
+                            str(plan.get("status")) == "blocked"
+                            for plan in body.route_plans
+                        ) else "degraded" if any(
+                            str(plan.get("status")) == "degraded"
+                            for plan in body.route_plans
+                        ) else "ready"),
+                        "degraded": any(
+                            str(plan.get("status")) in {"degraded", "blocked"}
+                            for plan in body.route_plans),
+                    },
+                })
             if profile_to_warm is not None:
                 profile_id, provider, profile_config = profile_to_warm
                 model_name = str(profile_config.get("model") or provider)
@@ -2170,7 +2271,8 @@ async def media_ocr(request: Request, p: Principal = Depends(require_verified)) 
     data = await upload.read(26 * 1024 * 1024 + 1)
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
-    return ocr_image(data, getattr(upload, "filename", "") or "image.png")
+    return await asyncio.to_thread(
+        ocr_image, data, getattr(upload, "filename", "") or "image.png")
 
 
 @router.post("/api/media/document-text")
@@ -2184,7 +2286,8 @@ async def media_document_text(request: Request,
     data = await upload.read(26 * 1024 * 1024 + 1)
     if len(data) > 25 * 1024 * 1024:
         raise HTTPException(413, "Document exceeds 25 MB limit.")
-    return extract_document_text(data, getattr(upload, "filename", "") or "document")
+    return await asyncio.to_thread(
+        extract_document_text, data, getattr(upload, "filename", "") or "document")
 
 
 @router.post("/api/media/transcribe")
@@ -2197,7 +2300,8 @@ async def media_transcribe(request: Request, p: Principal = Depends(require_veri
     data = await upload.read(26 * 1024 * 1024 + 1)
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
-    return transcribe_audio(data, getattr(upload, "filename", "") or "audio.wav")
+    return await asyncio.to_thread(
+        transcribe_audio, data, getattr(upload, "filename", "") or "audio.wav")
 
 
 @router.post("/api/media/video-frames")
@@ -2221,11 +2325,12 @@ async def media_video_frames(request: Request,
     filename = getattr(upload, "filename", "") or "video.mp4"
     if len(data) > 25 * 1024 * 1024:
         return {"status": "error", "error": "File exceeds 25 MB limit."}
-    result = extract_video_frames(data, filename, frame_count)
+    result = await asyncio.to_thread(
+        extract_video_frames, data, filename, frame_count)
     if result.get("status") != "ok":
         return result
     if result.get("has_audio"):
-        transcript = transcribe_audio(data, filename)
+        transcript = await asyncio.to_thread(transcribe_audio, data, filename)
         result["audio_status"] = transcript.get("status")
         result["audio_transcript"] = transcript.get("text") \
             if transcript.get("status") == "ok" else None

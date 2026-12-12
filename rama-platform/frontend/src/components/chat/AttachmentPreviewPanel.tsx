@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MessageAttachment } from '../../types'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import { useFocusTrap } from '../../lib/useFocusTrap'
@@ -35,6 +35,17 @@ export default function AttachmentPreviewPanel() {
     metadata?: MessageAttachment
     error?: string
   } | null>(null)
+  const [videoState, setVideoState] = useState<{
+    frames: { timestamp: number; data: string; mimeType: string }[]
+    scenes: number[]
+    segments: { start: number; end: number; text: string }[]
+    transcript: string
+    duration: number
+  } | null>(null)
+  const [videoBusy, setVideoBusy] = useState(false)
+  const [videoError, setVideoError] = useState('')
+  const [videoQuery, setVideoQuery] = useState('')
+  const videoRef = useRef<HTMLVideoElement>(null)
   const attachmentId = attachment?.id
   const panelRef = useFocusTrap<HTMLElement>({
     active: Boolean(attachment),
@@ -80,6 +91,73 @@ export default function AttachmentPreviewPanel() {
   }) : null, [contentUrl, currentId, currentName])
 
   if (!attachment || !current || !source) return null
+  const isVideo = current.media_type.toLowerCase().startsWith('video/')
+
+  const analyzeVideo = async () => {
+    if (videoBusy) return
+    if (current.size > 25 * 1024 * 1024) {
+      setVideoError('Video processing is limited to 25 MB.')
+      return
+    }
+    setVideoBusy(true)
+    setVideoError('')
+    try {
+      const response = await fetch(contentUrl, { credentials: 'same-origin' })
+      if (!response.ok) throw new Error('The video file could not be downloaded.')
+      const blob = await response.blob()
+      const result = await api.chat.mediaVideoFrames(blob, current.name, 4) as {
+        status?: string
+        error?: string
+        duration_s?: number
+        scene_timestamps_s?: number[]
+        frames?: { timestamp_s?: number; data?: string; mime_type?: string }[]
+        audio_transcript?: string
+        audio_transcript_segments?: unknown
+      }
+      if (result.status !== 'ok' || !result.frames?.length) {
+        throw new Error(result.error || 'No keyframes could be extracted.')
+      }
+      const segments = Array.isArray(result.audio_transcript_segments)
+        ? result.audio_transcript_segments.flatMap(segment => {
+          if (!segment || typeof segment !== 'object') return []
+          const item = segment as Record<string, unknown>
+          const text = typeof item.text === 'string' ? item.text.trim() : ''
+          if (!text) return []
+          return [{
+            start: Number(item.start ?? item.start_s ?? item.t0 ?? 0),
+            end: Number(item.end ?? item.end_s ?? item.t1 ?? item.start ?? 0),
+            text,
+          }]
+        }) : []
+      setVideoState({
+        duration: Number(result.duration_s ?? 0),
+        scenes: Array.isArray(result.scene_timestamps_s) ? result.scene_timestamps_s.map(Number) : [],
+        frames: result.frames.flatMap(frame => frame.data ? [{
+          timestamp: Number(frame.timestamp_s ?? 0),
+          data: frame.data,
+          mimeType: frame.mime_type || 'image/jpeg',
+        }] : []),
+        segments,
+        transcript: typeof result.audio_transcript === 'string' ? result.audio_transcript : '',
+      })
+    } catch (cause) {
+      setVideoError(cause instanceof Error ? cause.message : 'Video processing failed.')
+    } finally {
+      setVideoBusy(false)
+    }
+  }
+
+  const seekTo = (seconds: number) => {
+    if (videoRef.current && Number.isFinite(seconds)) {
+      videoRef.current.currentTime = Math.max(0, seconds)
+      void videoRef.current.play().catch(() => {})
+    }
+  }
+  const needle = videoQuery.trim().toLowerCase()
+  const visibleFrames = (videoState?.frames ?? []).filter((frame, index) =>
+    !needle || `${current.name} ${index + 1} ${frame.timestamp.toFixed(2)}`.toLowerCase().includes(needle))
+  const visibleSegments = (videoState?.segments ?? []).filter(segment =>
+    !needle || segment.text.toLowerCase().includes(needle))
 
   return (
     <div className="attachment-preview-layer">
@@ -125,14 +203,39 @@ export default function AttachmentPreviewPanel() {
         <div className="attachment-preview-body">
           {loading && <div className="attachment-preview-status" role="status">Loading attachment details…</div>}
           {error && <div className="attachment-preview-error" role="alert">{error}</div>}
-          <div className="attachment-preview-viewer">
+          {isVideo ? <div className="attachment-preview-viewer video-reviewer">
+            <video ref={videoRef} controls preload="metadata" src={contentUrl} aria-label={`${current.name} video player`} />
+            <div className="video-review-tools">
+              <button type="button" className="btn primary" onClick={() => void analyzeVideo()} disabled={videoBusy}>
+                {videoBusy ? 'Extracting timeline…' : videoState ? 'Refresh timeline' : 'Analyze video timeline'}
+              </button>
+              {videoError && <p className="form-error" role="alert">{videoError}</p>}
+              {videoState && <>
+                <input className="input" type="search" value={videoQuery} onChange={event => setVideoQuery(event.target.value)} placeholder="Search transcript or moments…" aria-label="Search video timeline" />
+                <p className="muted">{videoState.duration.toFixed(1)} seconds · {videoState.frames.length} sampled keyframes · {videoState.scenes.length} detected scene changes</p>
+                <div className="video-keyframes" aria-label="Video keyframes">
+                  {visibleFrames.map((frame, index) => <button key={`${frame.timestamp}-${index}`} type="button" onClick={() => seekTo(frame.timestamp)} title={`Seek to ${frame.timestamp.toFixed(1)} seconds`}>
+                    <img src={`data:${frame.mimeType};base64,${frame.data}`} alt={`Keyframe at ${frame.timestamp.toFixed(1)} seconds`} />
+                    <span>{new Date(frame.timestamp * 1000).toISOString().slice(14, 19)}</span>
+                  </button>)}
+                </div>
+                {videoState.segments.length > 0 ? <div className="video-transcript" aria-label="Timestamped transcript">
+                  {visibleSegments.map((segment, index) => <button type="button" key={`${segment.start}-${index}`} onClick={() => seekTo(segment.start)}>
+                    <time>{new Date(Math.max(0, segment.start) * 1000).toISOString().slice(14, 19)}</time><span>{segment.text}</span>
+                  </button>)}
+                </div> : videoState.transcript
+                  ? <div className="video-transcript-text"><strong>Transcript</strong><p>{videoState.transcript}</p></div>
+                  : <p className="muted">No speech transcript was available for this clip.</p>}
+              </>}
+            </div>
+          </div> : <div className="attachment-preview-viewer">
             <PreviewPane
               source={source}
               theme={dark ? 'dark' : 'light'}
               defaultPanelOpen={false}
               label={`${kind} preview`}
             />
-          </div>
+          </div>}
         </div>
       </aside>
     </div>

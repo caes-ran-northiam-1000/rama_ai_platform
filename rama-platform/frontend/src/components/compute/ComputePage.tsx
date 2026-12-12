@@ -309,6 +309,9 @@ export default function ComputePage() {
   // register forms
   const [uploadName, setUploadName] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [workbookSheets, setWorkbookSheets] = useState<{ name: string; csv: string }[]>([])
+  const [selectedSheet, setSelectedSheet] = useState('')
+  const [parsingWorkbook, setParsingWorkbook] = useState(false)
   const [localPath, setLocalPath] = useState('')
   const [localName, setLocalName] = useState('')
 
@@ -327,6 +330,34 @@ export default function ComputePage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [actionErr, setActionErr] = useState<string | null>(null)
   const pollCount = useRef(0)
+
+  const chooseUploadFile = async (file: File | undefined) => {
+    setUploadFile(file ?? null)
+    setWorkbookSheets([])
+    setSelectedSheet('')
+    setActionErr(null)
+    if (!file || !/\.xlsx?$/i.test(file.name)) return
+    setParsingWorkbook(true)
+    try {
+      const XLSX = await import('xlsx')
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true })
+      const sheets = workbook.SheetNames.flatMap(name => {
+        const sheet = workbook.Sheets[name]
+        const csv = sheet ? XLSX.utils.sheet_to_csv(sheet) : ''
+        return csv.trim() ? [{ name, csv }] : []
+      })
+      if (!sheets.length) {
+        setActionErr('This workbook has no non-empty sheets to import.')
+        return
+      }
+      setWorkbookSheets(sheets)
+      setSelectedSheet(sheets[0].name)
+    } catch {
+      setActionErr('This workbook could not be read. Try exporting the sheet as CSV and importing that file.')
+    } finally {
+      setParsingWorkbook(false)
+    }
+  }
 
   const load = useCallback(async () => {
     setListErr(null)
@@ -415,9 +446,15 @@ export default function ComputePage() {
     if (!uploadFile) { setActionErr('Choose a CSV/TSV/JSONL file first.'); return }
     setBusy('upload'); setActionErr(null); setNotice(null)
     try {
-      const res = await compute.registerUpload(uploadFile, uploadName.trim() || undefined)
+      const sheet = workbookSheets.find(item => item.name === selectedSheet)
+      const fileToUpload = sheet
+        ? new File([sheet.csv], `${uploadFile.name.replace(/\.xlsx?$/i, '')}-${sheet.name}.csv`, { type: 'text/csv' })
+        : uploadFile
+      const datasetName = uploadName.trim()
+        || (sheet ? `${uploadFile.name.replace(/\.xlsx?$/i, '')} — ${sheet.name}` : undefined)
+      const res = await compute.registerUpload(fileToUpload, datasetName)
       if (res.ok) {
-        setUploadFile(null); setUploadName('')
+        setUploadFile(null); setUploadName(''); setWorkbookSheets([]); setSelectedSheet('')
         await load()
         select(res.value)   // select() clears transient notices — set after
         setNotice(`Dataset “${res.value.name}” registered (${res.value.dataset_id}).`)
@@ -537,14 +574,26 @@ export default function ComputePage() {
         <form className="src-register" onSubmit={e => {
           e.preventDefault(); void doUpload() }}>
           <h2 className="panel-title-sm">Register from file</h2>
-          <input className="input" type="file" accept=".csv,.tsv,.jsonl,.json"
+          <input className="input" type="file" accept=".csv,.tsv,.jsonl,.json,.xlsx,.xls"
             aria-label="Dataset file"
-            onChange={e => setUploadFile(e.target.files?.[0] ?? null)} />
+            onChange={e => void chooseUploadFile(e.target.files?.[0])} />
+          {parsingWorkbook && <p role="status" className="muted">Reading workbook sheets…</p>}
+          {workbookSheets.length > 0 && <>
+            <label className="compute-sheet-select">Sheet to import
+              <select className="input" value={selectedSheet} onChange={event => setSelectedSheet(event.target.value)}>
+                {workbookSheets.map(sheet => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
+              </select>
+            </label>
+            <p className="muted">The selected sheet is converted to CSV in your browser; the original workbook is unchanged.</p>
+            {selectedSheet && <pre className="src-transient-body compute-sheet-preview" aria-label="Selected sheet preview">
+              {(workbookSheets.find(sheet => sheet.name === selectedSheet)?.csv ?? '').split(/\r?\n/).slice(0, 6).join('\n')}
+            </pre>}
+          </>}
           <input className="input" placeholder="Name (optional — defaults to filename)"
             value={uploadName} onChange={e => setUploadName(e.target.value)}
             aria-label="Dataset name" />
           <button className="btn primary" type="submit"
-            disabled={busy === 'upload' || !uploadFile}>
+            disabled={busy === 'upload' || parsingWorkbook || !uploadFile || (workbookSheets.length > 0 && !selectedSheet)}>
             {busy === 'upload' ? 'Uploading…' : 'Upload dataset'}</button>
         </form>
 

@@ -146,6 +146,7 @@ export const chatApi = {
       model_profile_id: options.modelProfileId,
       regenerate_message_id: options.regenerateMessageId,
       supersedes_message_id: options.supersedesMessageId,
+      route_plans: options.routePlans ?? [],
       save: true,
       // rich fenced blocks the renderer supports (backend emits matching rules)
       ui_capabilities: routedCapabilities(question),
@@ -216,6 +217,17 @@ export const chatApi = {
   async mediaEngines(): Promise<{ ocr_available: boolean; stt_available: boolean;
       location: string; engines: { ocr: string | null; stt: string | null } }> {
     return rama('/api/media/engines')
+  },
+  async attachmentRoutePlan(body: {
+    filename: string
+    media_type: string
+    size_bytes: number
+    model_profile_id?: string
+  }): Promise<Record<string, unknown>> {
+    return rama('/api/chat/route-plan', {
+      method: 'POST',
+      body,
+    })
   },
   async mediaVisionHealth(): Promise<{ available: boolean; enabled: boolean }> {
     return rama('/api/media/vision-health')

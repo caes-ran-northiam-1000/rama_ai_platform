@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
+import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import { exportArtifact } from '../../lib/export'
 import { missions as execMissions, missionTitle,
   type MissionSummary } from '../../lib/missions/missions'
@@ -17,7 +17,7 @@ const columns: { id: Task['status']; label: string; helper: string }[] = [
   { id: 'done', label: 'Done', helper: 'Completed' },
 ]
 
-type ProjectTab = 'Overview' | 'Board' | 'Decisions' | 'Risks' | 'Timeline' | 'Deliverables' | 'Missions'
+type ProjectTab = 'Overview' | 'Conversations' | 'Resources' | 'Board' | 'Decisions' | 'Risks' | 'Timeline' | 'Deliverables' | 'Missions'
 type ProjectDraft = { objective: string; status: string; nextMilestone: string; keyQuestions: string }
 type ProjectSaveState = 'saved' | 'dirty' | 'saving' | 'failed'
 
@@ -32,18 +32,15 @@ function projectDraft(project: { objective?: string; status?: string; nextMilest
 
 export default function ProjectsPage() {
   const a = useAppActions()
-  const st = useAppState(s => ({ artifacts: s.artifacts, decisions: s.decisions, milestones: s.milestones, projectLoadState: s.projectLoadState, projects: s.projects, risks: s.risks, sources: s.sources, tasks: s.tasks }))
+  const st = useAppState(s => ({ artifacts: s.artifacts, decisions: s.decisions, milestones: s.milestones, projectLoadState: s.projectLoadState, projects: s.projects, risks: s.risks, sources: s.sources, tasks: s.tasks, threads: s.threads }))
   
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [openId, setOpenId] = useState<string | null>(null)
-  // Deep link: /projects?project=<id> opens that project once the list loads.
-  const deepLinkProject = useRef(new URLSearchParams(window.location.search).get('project')).current
-  useEffect(() => {
-    if (deepLinkProject && st.projects.some(project => project.id === deepLinkProject)) setOpenId(deepLinkProject)
-  }, [st.projects, deepLinkProject])
+  const [openId, setOpenId] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('project'),
+  )
   const [tab, setTab] = useState<ProjectTab>('Overview')
   const [taskTitle, setTaskTitle] = useState('')
   const [decisionTitle, setDecisionTitle] = useState('')
@@ -54,9 +51,11 @@ export default function ProjectsPage() {
   const [riskLikelihood, setRiskLikelihood] = useState<'low' | 'medium' | 'high'>('medium')
   const [milestoneTitle, setMilestoneTitle] = useState('')
   const [milestoneDate, setMilestoneDate] = useState('')
+  const [chatToLink, setChatToLink] = useState('')
   const [diff, setDiff] = useState<{ a: string; b: string } | null>(null)
-  const [execMissionList, setExecMissionList] = useState<MissionSummary[] | null>(null)
-  const [execMissionError, setExecMissionError] = useState('')
+  const [execMissionResult, setExecMissionResult] = useState<{
+    projectId: string; items: MissionSummary[] | null; error: string
+  } | null>(null)
   const [projectDrafts, setProjectDrafts] = useState<Record<string, ProjectDraft>>({})
   const [projectSaveStates, setProjectSaveStates] = useState<Record<string, ProjectSaveState>>({})
   const projectDraftsRef = useRef(projectDrafts)
@@ -74,17 +73,25 @@ export default function ProjectsPage() {
   const projectRisks = st.risks.filter(risk => risk.projectId === openId)
   const projectMilestones = st.milestones.filter(milestone => milestone.projectId === openId)
   const projectArtifacts = st.artifacts.filter(artifact => artifact.projectId === openId)
+  const projectThreads = st.threads.filter(thread => thread.projectId === openId && !thread.archived)
+  const projectSources = st.sources.filter(source => source.projectId === openId)
+  const unlinkedThreads = st.threads.filter(thread => !thread.projectId && !thread.archived)
+  const execMissionList = execMissionResult?.projectId === openId ? execMissionResult.items : null
+  const execMissionError = execMissionResult?.projectId === openId ? execMissionResult.error : ''
 
   // Prompt 10 — execution missions linked to this project (real API).
   useEffect(() => {
-    setExecMissionList(null); setExecMissionError('')
     if (!openId || tab !== 'Missions') return
     let live = true
     void execMissions.list({ project_id: openId, limit: 100 }).then(r => {
       if (!live) return
-      if (r.ok) setExecMissionList(r.value.items)
-      else setExecMissionError(r.kind === 'not_found'
-        ? 'Missions are unavailable in this environment.' : 'Could not load missions.')
+      if (r.ok) setExecMissionResult({ projectId: openId, items: r.value.items, error: '' })
+      else setExecMissionResult({
+        projectId: openId,
+        items: null,
+        error: r.kind === 'not_found'
+          ? 'Missions are unavailable in this environment.' : 'Could not load missions.',
+      })
     })
     return () => { live = false }
   }, [openId, tab])
@@ -166,6 +173,19 @@ export default function ProjectsPage() {
     }
   }
 
+  const createProjectChat = async () => {
+    if (!activeProject) return
+    const thread = await a.newThread()
+    await a.setThreadProject(thread.id, activeProject.id)
+  }
+
+  const linkProjectChat = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!activeProject || !chatToLink) return
+    await a.setThreadProject(chatToLink, activeProject.id)
+    setChatToLink('')
+  }
+
   return <div className="page projects-page">
     <header className="page-header-row">
       <div><span className="eyebrow">Plan · decide · deliver</span><h1 className="page-title">Projects</h1><p className="page-sub">A focused home for the work behind your conversations.</p></div>
@@ -215,7 +235,7 @@ export default function ProjectsPage() {
 
     {activeProject && <section className="project-workspace" aria-label={`${activeProject.name} workspace`}>
       <div className="workspace-heading"><div><span className="eyebrow">Project workspace</span><h2>{activeProject.name}</h2><p>{activeProject.objective || activeProject.description || 'Define an objective to keep the work aligned.'}</p></div><button className="icon-btn" onClick={() => setOpenId(null)} aria-label="Close project workspace">×</button></div>
-      <div className="workspace-tabs" role="tablist" aria-label="Project sections">{(['Overview', 'Board', 'Decisions', 'Risks', 'Timeline', 'Deliverables', 'Missions'] as const).map(section => <button key={section} role="tab" aria-selected={tab === section} className={tab === section ? 'active' : ''} onClick={() => setTab(section)}>{section}{section === 'Board' && <small>{projectTasks.length}</small>}{section === 'Decisions' && <small>{projectDecisions.length}</small>}{section === 'Risks' && <small>{projectRisks.length}</small>}{section === 'Missions' && execMissionList ? <small>{execMissionList.length}</small> : null}</button>)}</div>
+      <div className="workspace-tabs" role="tablist" aria-label="Project sections">{(['Overview', 'Conversations', 'Resources', 'Board', 'Decisions', 'Risks', 'Timeline', 'Deliverables', 'Missions'] as const).map(section => <button key={section} role="tab" aria-selected={tab === section} className={tab === section ? 'active' : ''} onClick={() => setTab(section)}>{section}{section === 'Conversations' && <small>{projectThreads.length}</small>}{section === 'Resources' && <small>{projectSources.length + projectArtifacts.length}</small>}{section === 'Board' && <small>{projectTasks.length}</small>}{section === 'Decisions' && <small>{projectDecisions.length}</small>}{section === 'Risks' && <small>{projectRisks.length}</small>}{section === 'Missions' && execMissionList ? <small>{execMissionList.length}</small> : null}</button>)}</div>
 
       {tab === 'Overview' && <div className="workspace-overview-grid">
         <div className="workspace-form-card"><span className="eyebrow">Project brief</span><label>Objective<textarea className="input" rows={3} value={activeProjectDraft?.objective ?? ''} onChange={event => updateProjectDraft(activeProject.id, { objective: event.target.value })} placeholder="What outcome should this project achieve?" /></label><label>Project status<select className="input" value={activeProjectDraft?.status ?? 'planning'} onChange={event => updateProjectDraft(activeProject.id, { status: event.target.value })}>{['planning', 'active', 'review', 'done'].map(status => <option key={status} value={status}>{status === 'review' ? 'In review' : status[0].toUpperCase() + status.slice(1)}</option>)}</select></label><label>Next milestone<input className="input" value={activeProjectDraft?.nextMilestone ?? ''} onChange={event => updateProjectDraft(activeProject.id, { nextMilestone: event.target.value })} placeholder="The next meaningful checkpoint" /></label></div>
@@ -224,6 +244,47 @@ export default function ProjectsPage() {
       {tab === 'Overview' && <div className="project-draft-actions">
         <button className="btn primary" type="button" disabled={!activeProject || projectSaveStates[activeProject.id] === 'saving' || (projectSaveStates[activeProject.id] !== 'dirty' && projectSaveStates[activeProject.id] !== 'failed')} onClick={() => activeProject && void saveProjectDraft(activeProject.id)}>Save project overview</button>
         <span aria-live="polite">{activeProject && projectSaveStates[activeProject.id] === 'saving' ? 'Saving…' : activeProject && projectSaveStates[activeProject.id] === 'failed' ? 'Save failed. Your changes are still here.' : activeProject && projectSaveStates[activeProject.id] === 'dirty' ? 'Unsaved changes' : 'Saved'}</span>
+      </div>}
+
+      {tab === 'Conversations' && <div className="project-content-stack">
+        <div className="workspace-form-card compact-form">
+          <span className="eyebrow">Project conversations</span>
+          <p>Chats linked here inherit this project’s context and stay accessible from both the project and chat history.</p>
+          <button className="btn primary" type="button" onClick={() => void createProjectChat()}>Start project chat</button>
+        </div>
+        {unlinkedThreads.length > 0 && <form className="workspace-form-card compact-form" onSubmit={linkProjectChat}>
+          <label>Link an existing conversation<select className="input" value={chatToLink} onChange={event => setChatToLink(event.target.value)}>
+            <option value="">Choose a conversation…</option>
+            {unlinkedThreads.map(thread => <option key={thread.id} value={thread.id}>{thread.title}</option>)}
+          </select></label>
+          <button className="btn" type="submit" disabled={!chatToLink}>Link conversation</button>
+        </form>}
+        <div className="workspace-record-list">
+          {projectThreads.length ? projectThreads.map(thread => <article className="record-card" key={thread.id}>
+            <div><strong>{thread.title}</strong><p>{thread.preview || 'No messages yet.'}</p></div>
+            <div className="record-actions">
+              <button className="btn" type="button" onClick={() => void a.openThread(thread.id)}>Open chat</button>
+              <button className="text-button" type="button" onClick={() => void a.setThreadProject(thread.id, undefined)}>Unlink</button>
+            </div>
+          </article>) : <div className="empty-inline"><strong>No conversations linked yet.</strong><span>Start a project chat or link an existing conversation to keep its context with this work.</span></div>}
+        </div>
+      </div>}
+
+      {tab === 'Resources' && <div className="workspace-content-grid">
+        <div className="workspace-form-card compact-form">
+          <span className="eyebrow">Project sources</span>
+          {projectSources.length ? projectSources.map(source => <button className="workspace-resource-row" type="button" key={source.id} onClick={() => a.openSource(source.id)}>
+            <span><strong>{source.title}</strong><small>{source.type} · {source.publisher || source.url || 'Library source'}</small></span><span aria-hidden>→</span>
+          </button>) : <p className="muted">No library sources are linked to this project yet.</p>}
+          <button className="btn" type="button" onClick={() => a.setView('sources')}>Open Rama Library</button>
+        </div>
+        <div className="workspace-form-card compact-form">
+          <span className="eyebrow">Project deliverables</span>
+          {projectArtifacts.length ? projectArtifacts.map(artifact => <div className="workspace-resource-row" key={artifact.id}>
+            <span><strong>{artifact.title}</strong><small>{artifact.kind} · updated {new Date(artifact.updatedAt).toLocaleDateString()}</small></span>
+          </div>) : <p className="muted">Saved project deliverables will appear here.</p>}
+          <button className="btn" type="button" onClick={() => a.setView('artifacts')}>Open Artifact Library</button>
+        </div>
       </div>}
 
       {tab === 'Board' && <div className="board-wrap">

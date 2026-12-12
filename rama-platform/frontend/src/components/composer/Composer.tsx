@@ -32,6 +32,7 @@ import { ContextMeter } from './ContextMeter'
 import { AttachmentChip } from './AttachmentChip'
 import { AutocompleteMenu } from './AutocompleteMenu'
 import { VoiceInputPanel } from './VoiceInputPanel'
+import VoiceConversation from './VoiceConversation'
 import SendQueueBar from '../chat/SendQueueBar'
 import ShortcutsDialog from '../common/ShortcutsDialog'
 import { sendQueue, MAX_QUEUED } from '../../lib/chat/sendQueue'
@@ -81,6 +82,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const [translating, setTranslating] = useState(false)
   const [language, setLanguage] = useState<string>(TRANSLATION_LANGUAGES[0])
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false)
+  const closeVoiceMode = useCallback(() => setVoiceModeOpen(false), [])
   const [projectId, setProjectId] = useState('')
   const [modelProfiles, setModelProfiles] = useState<Array<{ profile_id: string; name: string; backend: string; model: string; loaded: boolean; health?: string; locality?: string; supports_images?: boolean; max_images_per_request?: number | null }>>([])
   const [selectedModelProfile, setSelectedModelProfile] = useState(() => {
@@ -259,6 +262,30 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     a.addAttachment(base)
     fileRefs.current.set(id, file)
     if (st.user) void saveOriginalAttachment(file, id)
+    void api.chat.attachmentRoutePlan({
+      filename: safeName,
+      media_type: file.type || 'application/octet-stream',
+      size_bytes: file.size,
+      model_profile_id: selectedModelProfile === '__rama_default__'
+        ? undefined
+        : selectedModelProfile,
+    }).then(route => a.updateAttachment(id, {
+      routePlan: route as unknown as Attachment['routePlan'],
+    })).catch(() => a.updateAttachment(id, {
+      routePlan: {
+        plan_id: 'unverified',
+        filename: safeName,
+        media_type: file.type || 'application/octet-stream',
+        size_bytes: file.size,
+        modality: 'unknown',
+        status: 'degraded',
+        label: 'Route check unavailable',
+        steps: [],
+        reasons: ['The server could not verify the attachment route.'],
+        alternatives: ['Retry the route check'],
+        max_bytes: 25 * 1024 * 1024,
+      },
+    }))
 
     const documentFile = isDocumentFile(file)
     const textFile = isTextFile(file)
@@ -541,6 +568,16 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       )
       return
     }
+    const blockedRoutes = st.attachments.filter(item =>
+      item.routePlan?.status === 'blocked')
+    if (blockedRoutes.length) {
+      a.showToast(
+        `Blocked attachments: ${blockedRoutes.map(item =>
+          `${item.name} — ${(item.routePlan?.reasons ?? []).join(' ')}`
+        ).join('; ')}`,
+      )
+      return
+    }
 
     const attachmentNote = st.attachments.length
       ? `\n\n[Attached context: ${st.attachments.map(item => item.name).join(', ')}]`
@@ -584,6 +621,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       attachments: storedAttachments,
       modelProfileId: selectedModelProfile === '__rama_default__' ? undefined : selectedModelProfile,
       supersedesMessageId,
+      routePlans: st.attachments.flatMap(item =>
+        item.routePlan ? [item.routePlan as unknown as Record<string, unknown>] : []),
       forceNew: newChat,
       imageAttachments,
     }
@@ -856,6 +895,9 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
                     <Icon name={audio.isBusy ? 'stop' : 'record'} size={16} />{' '}
                     {audio.isBusy ? 'Stop recording' : 'Record audio clip'}
                   </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => setVoiceModeOpen(true)}>
+                    <Icon name="record" size={16} /> Voice conversation
+                  </DropdownMenu.Item>
                   <DropdownMenu.Separator className="menu-sep" />
                   <DropdownMenu.Item disabled={!value.trim()} onSelect={() => { setSavingTemplate(true); setTranslating(false) }}>
                     <Icon name="bookmark" size={16} /> Save prompt as template
@@ -1043,6 +1085,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
 
       {/* Keyboard shortcuts help */}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {voiceModeOpen && <VoiceConversation onClose={closeVoiceMode} />}
     </div>
   )
 }

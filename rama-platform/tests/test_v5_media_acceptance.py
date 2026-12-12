@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 
 import pytest
@@ -162,3 +163,85 @@ def test_video_route_preserves_timestamped_audio_transcript(client, monkeypatch)
     result = response.json()
     assert result["audio_transcript"] == "spoken words"
     assert result["audio_transcript_segments"] == segments
+
+
+def test_slow_transcription_does_not_block_health_requests(client, monkeypatch):
+    import rama_server.v5.media as media
+
+    user = register(client, "mediaeventloop")
+    started = threading.Event()
+    finish = threading.Event()
+
+    def slow_transcription(*_args):
+        started.set()
+        assert finish.wait(timeout=3)
+        return {"status": "ok", "text": "transcribed"}
+
+    monkeypatch.setattr(media, "transcribe_audio", slow_transcription)
+    upload_response = {}
+
+    def upload():
+        upload_response["response"] = client.post(
+            "/api/media/transcribe",
+            files={"file": ("speech.wav", b"audio", "audio/wav")},
+            headers=user.h(),
+            cookies={"rama_session": user.cookie},
+        )
+
+    worker = threading.Thread(target=upload)
+    health_response = {}
+    health_done = threading.Event()
+
+    def probe_health():
+        try:
+            health_response["response"] = client.get("/api/health")
+        finally:
+            health_done.set()
+
+    worker.start()
+    health_worker = None
+    try:
+        assert started.wait(timeout=2)
+        health_worker = threading.Thread(target=probe_health)
+        health_worker.start()
+        assert health_done.wait(timeout=2)
+    finally:
+        finish.set()
+        worker.join(timeout=3)
+        if health_worker is not None:
+            health_worker.join(timeout=3)
+
+    assert not worker.is_alive()
+    assert upload_response["response"].status_code == 200
+    assert health_response["response"].status_code == 200
+
+
+def test_attachment_route_plan_endpoint(client):
+    user = register(client, "routeplanner")
+    response = user.req("POST", "/api/chat/route-plan", json={
+        "filename": "oversized.pdf",
+        "media_type": "application/pdf",
+        "size_bytes": 26 * 1024 * 1024,
+    })
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["status"] == "blocked"
+    assert plan["modality"] == "document"
+    assert plan["plan_id"]
+    assert plan["reasons"]
+
+
+def test_chat_rejects_a_blocked_route_plan(client):
+    user = register(client, "blockedroute")
+    preflight = user.req("POST", "/api/chat/route-plan", json={
+        "filename": "oversized.pdf",
+        "media_type": "application/pdf",
+        "size_bytes": 26 * 1024 * 1024,
+    })
+    assert preflight.status_code == 200
+    response = user.req("POST", "/api/chat/stream", json={
+        "question": "Review this",
+        "save": False,
+        "route_plans": [preflight.json()],
+    })
+    assert response.status_code == 422

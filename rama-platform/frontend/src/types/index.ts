@@ -1,4 +1,4 @@
-export type View = 'home' | 'chat' | 'projects' | 'files' | 'sources' | 'research' | 'missions' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'search' | 'eval' | 'models' | 'pastetome' | 'presentations'
+export type View = 'home' | 'chat' | 'projects' | 'files' | 'sources' | 'research' | 'missions' | 'workflows' | 'activity' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'search' | 'eval' | 'models' | 'pastetome' | 'presentations'
 export type Role = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'complete' | 'streaming' | 'error'
 export type ThemeName = 'paris' | 'graphite' | 'midnight' | 'blue'
@@ -291,8 +291,23 @@ export interface Attachment {
   text?: string
   status?: 'reading' | 'ready' | 'unsupported' | 'failed'
   note?: string
+  routePlan?: AttachmentRoutePlan
   originalStatus?: 'saving' | 'saved' | 'failed'
   storedAttachment?: MessageAttachment
+}
+
+export interface AttachmentRoutePlan {
+  plan_id: string
+  filename: string
+  media_type: string
+  size_bytes: number
+  modality: 'image' | 'audio' | 'video' | 'document' | 'unknown'
+  status: 'ready' | 'degraded' | 'blocked'
+  label: string
+  steps: Array<{ stage: string; engine: string; reason: string }>
+  reasons: string[]
+  alternatives: string[]
+  max_bytes: number
 }
 
 export interface MessageAttachment {

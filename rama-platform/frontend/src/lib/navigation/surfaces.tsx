@@ -13,6 +13,8 @@ import { lazyWithRetry } from '../lazyRetry'
 const HomePage = lazyWithRetry(() => import('../../components/home/HomePage'))
 const ChatView = lazyWithRetry(() => import('../../components/chat/ChatView'))
 const ProjectsPage = lazyWithRetry(() => import('../../components/projects/ProjectsPage'))
+const ActivityPage = lazyWithRetry(() => import('../../components/activity/ActivityPage'))
+const WorkflowsPage = lazyWithRetry(() => import('../../components/workflows/WorkflowsPage'))
 const FilesPage = lazyWithRetry(() => import('../../components/files/FilesPage'))
 const SourcesPage = lazyWithRetry(() => import('../../components/sources/SourcesPage'))
 const ResearchPage = lazyWithRetry(() => import('../../components/research/ResearchPage'))
@@ -38,6 +40,8 @@ const COMPONENTS: Record<View, SurfaceComponent> = {
   home: HomePage,
   chat: ChatView,
   projects: ProjectsPage,
+  activity: ActivityPage,
+  workflows: WorkflowsPage,
   files: FilesPage,
   sources: SourcesPage,
   research: ResearchPage,

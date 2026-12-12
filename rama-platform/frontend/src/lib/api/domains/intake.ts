@@ -94,5 +94,9 @@ export const intakeApi = {
     const s = qs.toString()
     return rama(`/api/v5/activity${s ? `?${s}` : ''}`)
   },
+  async cancelTask(id: string): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/tasks/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST', body: {} })
+  },
 
 }

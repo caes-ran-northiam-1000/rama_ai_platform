@@ -57,6 +57,12 @@ export const api = {
     decideTool: (pendingId: string, decision: 'approve' | 'deny') =>
       ramaApi.decideChatTool(pendingId, decision),
     mediaEngines: () => ramaApi.mediaEngines(),
+    attachmentRoutePlan: (body: {
+      filename: string
+      media_type: string
+      size_bytes: number
+      model_profile_id?: string
+    }) => ramaApi.attachmentRoutePlan(body),
     mediaVisionHealth: () => ramaApi.mediaVisionHealth(),
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
     mediaDocumentText: (file: File) => ramaApi.mediaDocumentText(file),
@@ -116,6 +122,7 @@ export const api = {
     collections: () => ramaApi.listKnowledgeCollections(),
     activity: (params?: { limit?: number; source?: string }) =>
       ramaApi.v5Activity(params),
+    cancelTask: (id: string) => ramaApi.cancelTask(id),
     upload: (file: File, opts?: { name?: string; visibility?: string }) =>
       ramaApi.uploadIntakeSource(file, opts)
   },
@@ -294,6 +301,7 @@ export const api = {
   },
   system: {
     activity: (): Promise<ActivityItem[]> => ramaApi.activity(),
+    readiness: (): Promise<Record<string, unknown>> => ramaApi.readiness(),
     usage: (): Promise<UsageStats[]> => ramaApi.usage(),
     exportThread: (threadId: string, format: 'markdown' | 'pdf' | 'text'):
       Promise<{ url: string }> => ramaApi.exportThread(threadId, format)

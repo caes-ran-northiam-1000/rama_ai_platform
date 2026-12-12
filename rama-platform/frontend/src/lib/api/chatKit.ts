@@ -302,6 +302,7 @@ export interface StreamHandlers {
   onToken?: (text: string) => void
   onReplace?: (text: string) => void
   onActivity?: (event: RamaStreamEvent) => void
+  onRoute?: (route: unknown) => void
   onSources?: (sources: Source[]) => void
   onPlan?: (plan: unknown) => void
   onSaved?: (info: { conversationId: string; title?: string }) => void
@@ -323,6 +324,7 @@ export interface ChatRequestOptions {
   supersedesMessageId?: string
   forceNew?: boolean
   modelProfileId?: string
+  routePlans?: Array<Record<string, unknown>>
 }
 
 export async function streamChat(
@@ -410,6 +412,8 @@ export async function streamChat(
         handlers.onActivity?.(ev)
         if (ev.type === 'start') {
           requestId = (ev as { request_id?: string }).request_id ?? null
+        } else if (ev.type === 'route') {
+          handlers.onRoute?.((ev as { route?: unknown }).route)
         } else if (ev.type === 'plan') {
           handlers.onPlan?.((ev as { plan?: unknown }).plan)
         } else if (ev.type === 'sources') {

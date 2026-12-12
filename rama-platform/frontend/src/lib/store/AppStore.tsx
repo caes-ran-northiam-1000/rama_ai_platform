@@ -88,7 +88,7 @@ interface AppState {
   setRightWidth: (width: number) => void
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void
   openThread: (id: string, opts?: { replace?: boolean }) => Promise<void>
-  newThread: () => Promise<void>
+  newThread: () => Promise<ChatThread>
   deleteThread: (id: string) => void
   send: (text: string, projectId?: string,
     requestOptions?: ChatRequestOptions) => Promise<boolean>
