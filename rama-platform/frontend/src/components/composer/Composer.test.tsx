@@ -24,8 +24,6 @@ describe('AttachmentChip', () => {
     render(
       <AttachmentChip
         attachment={baseAttachment}
-        hasFile={false}
-        onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
         onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
@@ -40,8 +38,6 @@ describe('AttachmentChip', () => {
     render(
       <AttachmentChip
         attachment={{ ...baseAttachment, status: 'reading' }}
-        hasFile={false}
-        onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
         onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
@@ -55,8 +51,6 @@ describe('AttachmentChip', () => {
     render(
       <AttachmentChip
         attachment={{ ...baseAttachment, status: 'ready', originalStatus: 'saving' }}
-        hasFile
-        onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
         onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
@@ -69,37 +63,37 @@ describe('AttachmentChip', () => {
 
   it('offers retry when the original file could not be saved', () => {
     const retry = vi.fn()
+    const failureNote = 'Attachment service unavailable. Restart Rama with the current backend, then retry.'
     render(
       <AttachmentChip
-        attachment={{ ...baseAttachment, status: 'ready', originalStatus: 'failed' }}
-        hasFile
-        onOcr={vi.fn()}
+        attachment={{
+          ...baseAttachment,
+          status: 'ready',
+          originalStatus: 'failed',
+          note: failureNote,
+        }}
         onSaveToSources={vi.fn()}
         onRetryOriginal={retry}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
     )
+    expect(screen.getByText(failureNote)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry save' }))
     expect(retry).toHaveBeenCalledWith('1')
   })
 
-  it('shows OCR button for unsupported images with file', () => {
-    const onOcr = vi.fn()
+  it('does not expose a manual OCR action for images', () => {
     render(
       <AttachmentChip
         attachment={{ ...baseAttachment, kind: 'image', status: 'unsupported', name: 'img.png' }}
-        hasFile={true}
-        onOcr={onOcr}
         onSaveToSources={vi.fn()}
         onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
     )
-    const ocrBtn = screen.getByRole('button', { name: /extract text/i })
-    fireEvent.click(ocrBtn)
-    expect(onOcr).toHaveBeenCalledWith('1')
+    expect(screen.queryByRole('button', { name: /extract text/i })).not.toBeInTheDocument()
   })
 
   it('shows "Save to Sources" for links', () => {
@@ -107,8 +101,6 @@ describe('AttachmentChip', () => {
     render(
       <AttachmentChip
         attachment={{ ...baseAttachment, kind: 'link', url: 'https://example.com', status: 'unsupported' }}
-        hasFile={false}
-        onOcr={vi.fn()}
         onSaveToSources={onSave}
         onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
@@ -124,8 +116,6 @@ describe('AttachmentChip', () => {
     render(
       <AttachmentChip
         attachment={baseAttachment}
-        hasFile={false}
-        onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
         onRetryOriginal={vi.fn()}
         onRemove={onRemove}

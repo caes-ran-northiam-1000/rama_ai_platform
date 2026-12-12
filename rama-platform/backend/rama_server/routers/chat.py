@@ -640,9 +640,27 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
         if image_route.path == "preview":
             vision_context.append(
                 f"Vision analysis is unavailable for this turn ({image_route.reason}). "
-                "Use only supplied OCR or preview text; "
-                "tell the user that image details could not be analyzed and do not infer them."
+                "Do not infer visual details that are not present in the image or OCR text."
             )
+            from ..v5.media import ocr_image
+            for item in body.image_attachments:
+                try:
+                    raw = base64.b64decode(item.get("data", ""), validate=True)
+                except ValueError:
+                    continue
+                ocr_result = await asyncio.to_thread(
+                    ocr_image, raw, item.get("name", "image.png"))
+                extracted_text = str(ocr_result.get("text") or "").strip()
+                if ocr_result.get("status") == "ok" and extracted_text:
+                    vision_context.append(
+                        f"--- {item.get('name', 'image')} (automatic local OCR fallback) ---\n"
+                        "Automatically extracted text from the image. This is OCR, "
+                        "not a complete visual description; do not infer other image details.\n"
+                        + extracted_text)
+                else:
+                    log.info("automatic OCR unavailable for %s: %s",
+                             item.get("name", "image"),
+                             ocr_result.get("error", "no text detected"))
         if vision_context:
             body.attachments_text = "\n\n".join(filter(None, [body.attachments_text, *vision_context]))[:20000]
 

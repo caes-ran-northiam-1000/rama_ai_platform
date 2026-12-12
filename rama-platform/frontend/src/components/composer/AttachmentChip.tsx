@@ -7,9 +7,6 @@ import Icon from '../common/Icon'
 
 interface AttachmentChipProps {
   attachment: Attachment
-  /** Whether the underlying File object is still available (for OCR). */
-  hasFile: boolean
-  onOcr: (id: string) => void
   onSaveToSources: (attachment: Attachment) => void
   onRetryOriginal: (id: string) => void
   onRemove: (id: string) => void
@@ -18,8 +15,6 @@ interface AttachmentChipProps {
 
 export function AttachmentChip({
   attachment: file,
-  hasFile,
-  onOcr,
   onSaveToSources,
   onRetryOriginal,
   onRemove,
@@ -30,7 +25,7 @@ export function AttachmentChip({
   const processing = file.status === 'reading' || savingOriginal
   const effectiveStatus = failedOriginal ? 'failed' : processing ? 'reading' : file.status
   const statusText = failedOriginal
-    ? 'Original file could not be saved.'
+    ? file.note || 'Original file could not be saved.'
     : savingOriginal && file.status === 'ready'
       ? 'Saving original…'
       : file.status === 'reading'
@@ -67,14 +62,9 @@ export function AttachmentChip({
         {file.name}
         <small>{statusText}</small>
       </span>
-      {failedOriginal && hasFile && (
+      {failedOriginal && (
         <button type="button" className="text-button" onClick={() => onRetryOriginal(file.id)}>
           Retry save
-        </button>
-      )}
-      {file.kind === 'image' && file.status === 'unsupported' && hasFile && (
-        <button type="button" className="text-button" onClick={() => onOcr(file.id)}>
-          Extract text (local OCR)
         </button>
       )}
       {file.kind === 'link' && file.url && (

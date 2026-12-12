@@ -52,10 +52,19 @@ def test_chat_routes_image_attachment_to_vision_provider(client: TestClient, mon
     assert "A red square." in captured["attachments"]
 
 
-def test_chat_keeps_unavailable_vision_on_preview_path(client: TestClient, monkeypatch):
+def test_chat_automatically_uses_local_ocr_when_vision_is_unavailable(
+        client: TestClient, monkeypatch):
     user = register(client, "visiondown")
     monkeypatch.setattr(client.app.state.vision_manager, "snapshot",
                         lambda: {"state": "degraded"})
+    from rama_server.v5 import media
+    ocr_calls = []
+
+    def ocr_image(data, filename):
+        ocr_calls.append((data, filename))
+        return {"status": "ok", "text": "Automatically detected label"}
+
+    monkeypatch.setattr(media, "ocr_image", ocr_image)
     captured = {}
     original = client.app.state.pipeline.run
 
@@ -71,7 +80,10 @@ def test_chat_keeps_unavailable_vision_on_preview_path(client: TestClient, monke
                                "data": base64.b64encode(b"x").decode()}],
     })
     assert response.status_code == 200
+    assert ocr_calls == [(b"x", "a.png")]
     assert "Vision analysis is unavailable" in captured["attachments"]
+    assert "Automatically detected label" in captured["attachments"]
+    assert "automatic local OCR fallback" in captured["attachments"]
 
 
 def test_native_route_passes_image_parts_into_chat_pipeline(client: TestClient, monkeypatch):

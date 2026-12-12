@@ -356,25 +356,17 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
         a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local transcription service. Check the backend connection, then retry.' })
       }
     } else if (isImage) {
-      if (file.size > 4 * 1024 * 1024) {
-        a.updateAttachment(id, { status: 'unsupported', note: 'Image exceeds the 4 MiB vision limit. Use local OCR or resize the image.' })
+      const usedImageSlots = a.attachments.filter(attachment =>
+        attachment.kind === 'image' && attachment.id !== id &&
+        attachment.status !== 'failed' && attachment.status !== 'unsupported').length
+      if (usedImageSlots >= maxImages) {
+        a.updateAttachment(id, { status: 'unsupported', note: `The selected model accepts ${maxImages} images per request; remove an image or choose a model with a higher image limit.` })
         return
       }
-      try {
-        const vision = await api.chat.mediaVisionHealth()
-        const usedImageSlots = a.attachments.filter(attachment =>
-          attachment.kind === 'image' && attachment.id !== id &&
-          attachment.status !== 'failed' && attachment.status !== 'unsupported').length
-        if (usedImageSlots >= maxImages) {
-          a.updateAttachment(id, { status: 'unsupported', note: `The selected model accepts ${maxImages} images per request; remove an image or choose a model with a higher image limit.` })
-          return
-        }
-        a.updateAttachment(id, (vision.available || selectedProfile?.supports_images)
-          ? { status: 'ready', note: 'Ready — local vision model will analyze this image when sent.' }
-          : { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
-      } catch {
-        a.updateAttachment(id, { status: 'unsupported', note: 'Vision model unavailable. Use "Extract text (local OCR)" to process locally.' })
-      }
+      a.updateAttachment(id, {
+        status: 'ready',
+        note: 'Image ready for automatic vision analysis.',
+      })
     } else if (documentFile) {
       a.updateAttachment(id, { status: 'reading', note: 'Extracting document text locally…' })
       try {
@@ -465,34 +457,6 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       window.removeEventListener('drop', onDrop)
     }
   }, [])
-
-  // ---- OCR for images ----
-
-  /**
-   * Run local OCR on an image attachment.
-   */
-  const handleOcr = useCallback(async (id: string) => {
-    const file = fileRefs.current.get(id)
-    if (!file) return
-    a.updateAttachment(id, { status: 'reading', note: 'Extracting text locally (tesseract)…' })
-    try {
-      const res = await api.chat.mediaOcr(file) as {
-        status?: string; text?: string; confidence?: number; error?: string
-      }
-      if (res?.status === 'ok' && res.text) {
-        const conf = res.confidence != null ? ` · conf ${res.confidence}` : ''
-        a.updateAttachment(id, {
-          status: 'ready',
-          note: `extracted via local OCR (tesseract)${conf}; not persisted`,
-          text: `--- ${file.name} (extracted via local OCR; not persisted) ---\n${res.text}`,
-        })
-      } else {
-        a.updateAttachment(id, { status: 'unsupported', note: res?.error ?? 'OCR unavailable — no local engine installed.' })
-      }
-    } catch {
-      a.updateAttachment(id, { status: 'failed', note: 'OCR request failed.' })
-    }
-  }, [a])
 
   // ---- Save link to Sources ----
 
@@ -789,8 +753,6 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
               <AttachmentChip
                 key={file.id}
                 attachment={file}
-                hasFile={fileRefs.current.has(file.id)}
-                onOcr={handleOcr}
                 onSaveToSources={handleSaveLinkToSources}
                 onRetryOriginal={retryOriginalUpload}
                 onRemove={(id) => {
