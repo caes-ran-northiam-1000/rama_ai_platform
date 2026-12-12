@@ -3,7 +3,7 @@ import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/shim/w
 import type {
   AgentRun, Artifact, Attachment, AuditEvent, Branch, ChatMessage, ChatThread, Decision,
   EvalCase, Integration, MemoryItem, Milestone, Mission, ModelEntry, Monitor, Plugin,
-  Project, PromptTemplate, Prefs, ReportDef, Risk, Source, SourceAnnotation, SourceHighlight,
+  MessageAttachment, Project, PromptTemplate, Prefs, ReportDef, Risk, Source, SourceAnnotation, SourceHighlight,
   Tag, Task, View, Workflow
 } from '../../types'
 import { api } from '../api/client'
@@ -63,6 +63,7 @@ interface AppState {
   streaming: boolean
   streamingThreadId: string | null
   activeSourceId: string | null
+  previewAttachment: MessageAttachment | null
   readerQuote: string | null
   feedbackFor: ChatMessage | null
   feedbackRatings: Record<string, number>
@@ -97,6 +98,8 @@ interface AppState {
   regenerate: (messageId?: string) => Promise<void>
   openSource: (id: string, quote?: string) => void
   closeSource: () => void
+  openAttachmentPreview: (attachment: MessageAttachment) => void
+  closeAttachmentPreview: () => void
   openFeedback: (m: ChatMessage) => void
   closeFeedback: () => void
   markFeedback: (messageId: string, rating: number | null) => void
@@ -309,6 +312,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [streaming, setStreaming] = useState(false)
   const [streamingThreadId, setStreamingThreadId] = useState<string | null>(null)
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<MessageAttachment | null>(null)
   const [readerQuote, setReaderQuote] = useState<string | null>(null)
   const [feedbackFor, setFeedbackFor] = useState<ChatMessage | null>(null)
   const [feedbackRatings, setFeedbackRatings] = useState<Record<string, number>>({})
@@ -744,7 +748,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setThreads((prev: any) => prev.map((t: any) =>
       t.id === threadId && (!t.title || t.title === 'New chat')
         ? { ...t, title: body.trim().slice(0, 200) || t.title } : t))
-    const userMsg = await api.chat.sendMessage(threadId, body)
+    const userMsg = await api.chat.sendMessage(threadId, body, requestOptions.attachments)
     if (display) setMessages((prev: any) => {
       // retry path: the user bubble may already be on screen from the
       // failed attempt — never render the same turn twice
@@ -849,7 +853,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...createSessionActions({ goView, setUser, setAuthReady, setThreads, setMessages, setActiveThreadId }),
     view, theme, dark, prefs, sidebarOpen, rightOpen, rightWidth, sidebarWidth, 
     activeThreadId, threads, messages, sources, projects, projectLoadState, tasks, artifacts, decisions, risks, milestones,
-    streaming, streamingThreadId, activeSourceId, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline,
+    streaming, streamingThreadId, activeSourceId, previewAttachment, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline,
     failedSends, retryingFailed, attachments, drafts, templates, branches, activeBranch, highlights, savedInsights,
     editingMessage, pendingConfirm, toolSpecs, ...a9,
     setView: goView,
@@ -859,6 +863,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRight: (open: any) => setPref('rightOpen', open),
     setRightWidth: width => setPref('rightWidth', width),
     setPref,
+    openAttachmentPreview(attachment: MessageAttachment) {
+      setPreviewAttachment(attachment)
+      setPref('rightOpen', false)
+    },
+    closeAttachmentPreview() { setPreviewAttachment(null) },
     toggleActivity(messageId: string) {
       setMessages((prev: ChatMessage[]) => prev.map(message =>
         message.id === messageId && message.activity
@@ -1130,7 +1139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...createArtifactActions({ artifacts, threads, activeThreadId, setArtifacts, showToast }),
     ...createProjectActions({ projects, tasks, decisions, risks, milestones, setProjects, setTasks, setDecisions, setRisks, setMilestones, showToast, projectUpdateEpochRef }),
   }), [view, prefs, activeThreadId, threads, messages, sources, projects, projectLoadState, tasks, artifacts, decisions, risks, milestones,
-      streaming, streamingThreadId, activeSourceId, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline, failedSends, retryingFailed,
+      streaming, streamingThreadId, activeSourceId, previewAttachment, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline, failedSends, retryingFailed,
       attachments, drafts, templates, branches, activeBranch, highlights, savedInsights, a9, user, authReady])
 
   

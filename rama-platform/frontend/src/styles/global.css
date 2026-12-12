@@ -516,12 +516,40 @@ img.brand-mark { display: block; object-fit: contain; background: transparent; }
 }
 .attachment-row > .text-button { margin-left: auto; }
 .attachment-chip {
+  position: relative; isolation: isolate;
   display: inline-flex; align-items: center; gap: 8px;
   max-width: 260px; padding: 5px 8px; border-radius: 10px;
   background: var(--surface-2); border: 1px solid var(--border);
   font-size: 12px; color: var(--text-2);
+  transition: border-color .25s ease, box-shadow .25s ease;
 }
 .attachment-chip.image { border-color: var(--accent-line); }
+.attachment-chip.is-processing { border-color: transparent; }
+.attachment-chip.is-processing::before {
+  content: ""; position: absolute; inset: -1px; z-index: 1;
+  padding: 1.5px; border-radius: inherit; pointer-events: none;
+  background:
+    conic-gradient(from var(--attachment-sweep-angle),
+      transparent 0deg 76deg,
+      var(--accent) 96deg 132deg,
+      transparent 152deg 256deg,
+      var(--accent) 276deg 312deg,
+      transparent 332deg 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: attachmentEdgeSweep 1.5s linear infinite;
+}
+.attachment-chip.is-ready { border-color: var(--accent-line); }
+.attachment-chip.is-failed { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
+@property --attachment-sweep-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes attachmentEdgeSweep {
+  to { --attachment-sweep-angle: 360deg; }
+}
 .attachment-chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 6px; flex: none; }
 .attachment-chip > span { display: block; min-width: 0; overflow: hidden; }
 .attachment-chip small {
@@ -529,6 +557,34 @@ img.brand-mark { display: block; object-fit: contain; background: transparent; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .attachment-chip > button { flex: none; }
+.attachment-chip > button.text-button { position: relative; z-index: 2; }
+
+.message-attachments {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
+}
+.message-attachment {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center; gap: 8px; max-width: min(100%, 360px);
+  min-width: 190px; padding: 9px 11px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text); text-align: left; cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.message-attachment:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.message-attachment > span {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 600;
+}
+.message-attachment > small {
+  color: var(--muted); font-size: 10px; white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attachment-chip.is-processing::before { animation-duration: 8s; }
+}
 
 /* Toolbar */
 .composer-row {

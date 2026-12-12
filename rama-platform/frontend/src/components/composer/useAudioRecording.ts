@@ -4,6 +4,7 @@
  */
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { api } from '../../lib/api/client'
+import { formatTranscriptSegments } from './utils'
 
 export interface AudioPreview {
   name: string
@@ -58,11 +59,12 @@ export function useAudioRecording(onShowToast: (message: string) => void): UseAu
         try {
           const res = await api.chat.mediaTranscribe(blob, 'recording.webm') as {
             status?: string; text?: string; engine?: string; error?: string
+            segments?: unknown
           }
           if (res?.status === 'ok' && res.text) {
             setPreview({
               name: 'recording.webm',
-              text: res.text,
+              text: formatTranscriptSegments(res.segments, res.text),
               engine: `transcribed locally via ${res.engine ?? 'local STT'}; not persisted`,
             })
           } else {

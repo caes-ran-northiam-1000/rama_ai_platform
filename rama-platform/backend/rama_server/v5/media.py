@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -35,13 +38,29 @@ MAX_DOCUMENT_TEXT_CHARS = 100_000
 MAX_AUDIO_SECONDS = 600
 MAX_VIDEO_SECONDS = 600
 VIDEO_FRAME_COUNT = 4
+MAX_IMAGE_PIXELS = 25_000_000
+MAX_MODEL_IMAGE_BYTES = 4 * 1024 * 1024
 TESSERACT_TIMEOUT = 60
 WHISPER_TIMEOUT = 300
 
-_EXT_OCR = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".gif"}
+_EXT_OCR = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".gif",
+            ".heic", ".heif"}
+_IMAGE_MIME_BY_FORMAT = {
+    "PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp",
+}
+_IMAGE_EXTENSION_BY_MIME = {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+    "image/gif": ".gif", "image/tiff": ".tiff", "image/bmp": ".bmp",
+    "image/heic": ".heic", "image/heif": ".heif",
+}
+_HEIC_EXTENSIONS = {".heic", ".heif"}
 _EXT_AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus",
               ".flac", ".webm", ".mp4", ".mov"}
 _EXT_VIDEO = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
+_SCENE_TIMESTAMP = re.compile(r"pts_time:([+-]?\d+(?:\.\d+)?)")
+_SRT_TIMECODE = re.compile(
+    r"(?P<start>\d{2}:\d{2}:\d{2}[,.]\d{3})\s+-->\s+"
+    r"(?P<end>\d{2}:\d{2}:\d{2}[,.]\d{3})")
 
 
 def _sha256(data: bytes) -> str:
@@ -91,6 +110,121 @@ def engines() -> dict[str, Any]:
                 "video": "ffmpeg-keyframes" if st["video_frames"] else None}}
 
 
+def normalize_image_for_model(data: bytes, filename: str,
+                              media_type: str) -> dict[str, Any]:
+    """Validate raster bounds and convert non-native formats to bounded JPEG."""
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"status": "error", "error": "Image exceeds 25 MB limit."}
+    safe_name = Path((filename or "image").replace("\\", "/")).name
+    ext = Path(safe_name).suffix.lower()
+    declared_type = (media_type or "").split(";", 1)[0].strip().lower()
+    if declared_type and declared_type != "application/octet-stream" \
+            and not declared_type.startswith("image/"):
+        return {"status": "error", "error": "Uploaded content type is not an image."}
+    if ext not in _EXT_OCR:
+        ext = _IMAGE_EXTENSION_BY_MIME.get(declared_type, "")
+    if ext not in _EXT_OCR:
+        return {"status": "error", "error": f"Unsupported image type: {ext or 'unknown'}"}
+    try:
+        from PIL import Image, ImageOps
+        if ext in _HEIC_EXTENSIONS:
+            from pillow_heif import register_heif_opener
+            register_heif_opener()
+    except ImportError as exc:
+        return {"status": "unavailable",
+                "error": f"Image decoding dependency is missing: {exc.name}."}
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as source:
+                width, height = source.size
+                if width <= 0 or height <= 0 or width * height > MAX_IMAGE_PIXELS:
+                    return {"status": "error",
+                            "error": "Image exceeds the 25-megapixel processing limit."}
+                source.seek(0)
+                source.load()
+                image_format = str(source.format or "").upper()
+                frame_count = int(getattr(source, "n_frames", 1))
+                if image_format in _IMAGE_MIME_BY_FORMAT and frame_count == 1:
+                    return {"status": "ok", "data": data,
+                            "mime_type": _IMAGE_MIME_BY_FORMAT[image_format],
+                            "converted": False}
+                image = ImageOps.exif_transpose(source).convert("RGB")
+                image.thumbnail((3072, 3072), Image.Resampling.LANCZOS)
+                output = io.BytesIO()
+                for quality in (85, 75, 65, 55):
+                    output.seek(0)
+                    output.truncate()
+                    image.save(output, format="JPEG", quality=quality, optimize=True)
+                    if output.tell() <= MAX_MODEL_IMAGE_BYTES:
+                        break
+                if output.tell() > MAX_MODEL_IMAGE_BYTES:
+                    return {"status": "error",
+                            "error": "Converted image exceeds the 4 MiB model input limit."}
+                return {"status": "ok", "data": output.getvalue(),
+                        "mime_type": "image/jpeg", "converted": True}
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError,
+                Image.DecompressionBombWarning):
+        return {"status": "error", "error": "Image could not be decoded safely."}
+
+
+def render_pdf_pages_for_vision(data: bytes, filename: str,
+                                    page_limit: int = 4) -> dict[str, Any]:
+    """Render a few PDF pages for the normal image-capability/sidecar route."""
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"status": "error", "error": "Document exceeds 25 MB limit."}
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return {"status": "unavailable",
+                    "error": "PDF page vision requires the optional 'pdf-ocr' extra."}
+
+    safe_name = Path((filename or "document.pdf").replace("\\", "/")).name[:180]
+    page_limit = max(1, min(int(page_limit), VIDEO_FRAME_COUNT))
+    with tempfile.TemporaryDirectory(prefix="rama-pdf-vision-") as temp_dir:
+        path = Path(temp_dir) / "document.pdf"
+        path.write_bytes(data)
+        try:
+                document = pdfium.PdfDocument(str(path))
+        except Exception:
+                return {"status": "error", "error": "PDF pages could not be opened."}
+        frames = []
+        skipped_pages = 0
+        try:
+                page_count = len(document)
+                for index in range(min(page_count, page_limit)):
+                    page = document[index]
+                    try:
+                        width, height = page.get_size()
+                        scale = min(1.5, 1600 / max(width, height))
+                        image = page.render(scale=scale).to_pil().convert("RGB")
+                        output = io.BytesIO()
+                        image.save(output, format="JPEG", quality=78, optimize=True)
+                        normalized = normalize_image_for_model(
+                            output.getvalue(), "page.jpg", "image/jpeg")
+                        if normalized["status"] != "ok":
+                            skipped_pages += 1
+                            continue
+                        page_number = index + 1
+                        frames.append({
+                            "name": f"{safe_name} · page {page_number}",
+                            "timestamp_s": None,
+                            "mime_type": normalized["mime_type"],
+                            "data": base64.b64encode(normalized["data"]).decode("ascii"),
+                        })
+                    except Exception:
+                        skipped_pages += 1
+                    finally:
+                        page.close()
+        finally:
+                document.close()
+    if not frames:
+        return {"status": "error", "error": "No PDF pages could be rendered for vision."}
+    return {"status": "ok", "frames": frames, "skipped_pages": skipped_pages,
+                "location": "local", "persisted": False}
+
+
 def extract_document_text(data: bytes, filename: str) -> dict[str, Any]:
     """Extract bounded text from supported documents without persisting input."""
     from ..rag.parsers import ParseError, parse_file
@@ -132,6 +266,45 @@ def extract_document_text(data: bytes, filename: str) -> dict[str, Any]:
         "location": "local",
         "persisted": False,
     }
+
+
+def _detect_video_scene_times(ffmpeg: str, source: Path) -> tuple[list[float], str | None]:
+    try:
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-nostats", "-loglevel", "info",
+             "-i", str(source), "-map", "0:v:0",
+             "-vf", r"select=gt(scene\,0.3),showinfo",
+             "-an", "-sn", "-dn", "-f", "null", "-"],
+            capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return [], "Scene detection timed out; used even frame sampling."
+    except OSError:
+        return [], "Scene detection could not start; used even frame sampling."
+    if result.returncode != 0:
+        return [], "Scene detection failed; used even frame sampling."
+    times = []
+    for match in _SCENE_TIMESTAMP.finditer(
+            result.stderr.decode("utf-8", "replace")):
+        try:
+            timestamp = float(match.group(1))
+        except ValueError:
+            continue
+        if math.isfinite(timestamp) and timestamp > 0:
+            times.append(round(timestamp, 3))
+    return sorted(set(times))[:2000], None
+
+
+def _sample_scene_times(scene_times: list[float],
+                        frame_count: int) -> list[float]:
+    if len(scene_times) <= frame_count:
+        return scene_times
+    if frame_count == 1:
+        return [scene_times[len(scene_times) // 2]]
+    indexes = {
+        round(index * (len(scene_times) - 1) / (frame_count - 1))
+        for index in range(frame_count)
+    }
+    return [scene_times[index] for index in sorted(indexes)]
 
 
 def extract_video_frames(data: bytes, filename: str,
@@ -176,13 +349,17 @@ def extract_video_frames(data: bytes, filename: str,
                 return {"status": "error", "error": "Video duration exceeds 10 minutes."}
             has_audio = any(s.get("codec_type") == "audio" for s in streams)
             safe_name = Path((filename or "video.mp4").replace("\\", "/")).name[:180]
+            scene_times, scene_note = _detect_video_scene_times(st["ffmpeg"], src)
             frames: list[dict[str, Any]] = []
-            # Probe from the beginning first: short clips and sparse keyframes
-            # can make evenly spaced seeks land between decodable frames.
-            probe_times = sorted({
-                duration * index / (frame_count * 2)
-                for index in range(1, frame_count * 2)
-            })
+            if scene_times:
+                probe_times = _sample_scene_times(scene_times, frame_count)
+            else:
+                # Probe from the beginning first: short clips and sparse
+                # keyframes can make even seeks land between decodable frames.
+                probe_times = sorted({
+                    duration * index / (frame_count * 2)
+                    for index in range(1, frame_count * 2)
+                })
             seen_timestamps: set[float] = set()
             for index, timestamp in enumerate(probe_times):
                 output = Path(td) / f"frame-{index:02d}.jpg"
@@ -216,6 +393,10 @@ def extract_video_frames(data: bytes, filename: str,
                 return {"status": "error", "error": "No video frames could be extracted."}
             return {"status": "ok", "filename": safe_name,
                     "duration_s": round(duration, 2), "has_audio": has_audio,
+                    "scene_timestamps_s": scene_times[:100],
+                    "sampling_strategy": ("scene_changes" if scene_times
+                                          else "uniform"),
+                    "scene_detection_note": scene_note,
                     "frames": frames, "location": "local",
                     "persisted": False}
         except (subprocess.TimeoutExpired, ValueError, TypeError):
@@ -250,6 +431,38 @@ def _whisper_model() -> str | None:
     return None
 
 
+def _srt_seconds(timecode: str) -> float:
+    hours, minutes, seconds = timecode[:8].split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + int(seconds) + int(
+        timecode[-3:]) / 1000
+
+
+def _parse_srt_segments(content: str) -> list[dict[str, Any]]:
+    segments = []
+    for block in re.split(r"\n\s*\n", content.strip()):
+        lines = block.splitlines()
+        timing_index = next(
+            (index for index, line in enumerate(lines)
+             if _SRT_TIMECODE.search(line)), None)
+        if timing_index is None:
+            continue
+        timing = _SRT_TIMECODE.search(lines[timing_index])
+        if timing is None:
+            continue
+        text = " ".join(line.strip() for line in lines[timing_index + 1:]
+                        if line.strip())
+        if not text:
+            continue
+        segments.append({
+            "start": _srt_seconds(timing.group("start")),
+            "end": _srt_seconds(timing.group("end")),
+            "text": text[:2000],
+        })
+        if len(segments) >= 5000:
+            break
+    return segments
+
+
 def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
     """Tesseract OCR on uploaded image bytes. Ephemeral: temp file only."""
     if len(data) > MAX_UPLOAD_BYTES:
@@ -257,11 +470,18 @@ def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
     ext = Path(filename or "").suffix.lower() or ".png"
     if ext not in _EXT_OCR:
         return {"status": "error", "error": f"Unsupported image type: {ext}"}
+    original_hash = _sha256(data)
     st = _engine_status(include_stt_model=False)
     if not st["ocr"]:
         return {"status": "unavailable",
                 "error": "No local OCR engine (tesseract) is installed.",
                 "location": "local"}
+    if ext in _HEIC_EXTENSIONS:
+        normalized = normalize_image_for_model(data, filename, "image/heic")
+        if normalized["status"] != "ok":
+            return {key: value for key, value in normalized.items() if key != "data"}
+        data = normalized["data"]
+        ext = ".jpg"
     with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
         tmp.write(data)
         tmp_path = tmp.name
@@ -292,7 +512,7 @@ def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
         return {"status": "ok", "text": text[:50000],
                 "engine": "tesseract", "location": "local",
                 "confidence": conf,
-                "content_hash": _sha256(data),
+                "content_hash": original_hash,
                 "persisted": False,
                 "chars": len(text)}
     except subprocess.TimeoutExpired:
@@ -351,15 +571,22 @@ def transcribe_audio(data: bytes, filename: str) -> dict[str, Any]:
             if conv.returncode != 0 or not wav.exists():
                 return {"status": "error",
                         "error": "ffmpeg could not decode the audio."}
+            output_base = Path(td) / "transcript"
             proc = subprocess.run(
                 [st["whisper_cli"], "-m", model, "-f", str(wav),
-                 "-nt", "-np"],
+                 "-osrt", "-of", str(output_base), "-np"],
                 capture_output=True, timeout=WHISPER_TIMEOUT)
-            text = proc.stdout.decode("utf-8", "replace").strip()
+            srt_path = output_base.with_suffix(".srt")
+            segments = _parse_srt_segments(
+                srt_path.read_text(encoding="utf-8", errors="replace")
+            ) if srt_path.is_file() else []
+            text = ("\n".join(segment["text"] for segment in segments)
+                    or proc.stdout.decode("utf-8", "replace").strip())
             if proc.returncode != 0 or not text:
                 return {"status": "error",
                         "error": "Transcription produced no text."}
             return {"status": "ok", "text": text[:50000],
+                    "segments": segments,
                     "engine": "whisper.cpp", "location": "local",
                     "model": Path(model).name,
                     "content_hash": _sha256(data),

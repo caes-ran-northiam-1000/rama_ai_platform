@@ -32,7 +32,7 @@ Python 3.14 is declared by the package manifest. From this directory:
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/pip install -e '.[dev,gguf,pdf-ocr]'
+.venv/bin/pip install -e '.[dev,gguf,pdf-ocr,image-heic,pptx,xlsx]'
 .venv/bin/rama-server serve
 ```
 
@@ -58,6 +58,8 @@ from the environment used to launch Rama; Windows support is not yet validated
 by the project test suite. The `pdf-ocr` Python extra supplies the PDF raster
 renderer; the external Tesseract executable performs OCR. Audio transcription
 also needs a `whisper.cpp` CLI and a model configured via `RAMA_WHISPER_MODEL`.
+The optional `image-heic` extra installs the HEIF decoder used to normalize
+HEIC/HEIF originals for vision models and local OCR.
 
 For network or service deployment, use [`deploy/README.md`](deploy/README.md)
 and its environment examples. Keep local secrets, credentials, databases, and
@@ -93,23 +95,41 @@ CLI / Python / HTTP / WebSocket
 The canonical stream protocol has typed chart, image, audio, video, document,
 and text blocks. The model-message contract now has corresponding typed parts;
 existing OpenAI-compatible, Anthropic, Gemini, and text-only adapters explicitly
-reject parts they cannot encode. Extracted document text, transcripts, and
-chart descriptions can be represented as text fallbacks. Model profiles may
-declare canonical capabilities (`vision`, `audio-in`, `audio-out`, `video`,
-`image-gen`, `embeddings`, and `tool-use`) in `config.capabilities`; legacy
-`supports_images` and `embedding_model` fields remain supported. A declaration
-is metadata, not proof that an execution adapter or device is available; check
-`/api/v5/capabilities` for live status.
+reject parts they cannot encode. Anthropic and Gemini adapters accept native PDF
+parts; other supported documents use bounded extraction and OCR where available.
+Extracted document text, transcripts, and chart descriptions can be represented
+as text fallbacks. Model profiles may declare canonical capabilities
+(`vision`, `document-in`, `audio-in`, `audio-out`, `video`, `image-gen`,
+`embeddings`, and `tool-use`) in `config.capabilities`; legacy
+`supports_images` and `embedding_model` fields remain supported. Routing
+intersects each model declaration with the selected adapter's encoding
+capabilities before forwarding image or native PDF parts; check
+`/api/v5/capabilities` for live runtime status.
+
+Chat attachment originals are stored in the owning account's data directory
+(25 MB per file, 250 MB total per account), referenced by user messages, and
+removed when their last linked conversation is deleted. Attachments have
+owner-checked metadata and content routes. Message attachment buttons open a
+responsive preview-panel shell with a download action; the actual text, image,
+video, and PDF viewer engine remains an intentional placeholder for the
+portable preview package. The **Files & Attachments** workspace lists chat
+attachments and saved artifacts, groups them by file type, and links attached
+files back to their conversations. Account data exports include each retained
+original file as base64 alongside its metadata and extracted text.
 
 | Modality | Current tested path | Important boundary |
 |---|---|---|
 | Text | Streaming chat and structured JSON/content blocks | WebSocket parity and tool-use interoperability are not complete. |
-| Documents | Text, Markdown, HTML, CSV/TSV, JSON/JSONL, PDF, DOCX, XLSX; EPUB with the `epub` extra. PDF/DOCX/EPUB/XLSX parsing is isolated in a worker. The chat composer can attach PDF/DOCX/XLSX/EPUB via the bounded local parser. Scanned PDF OCR is available with the `pdf-ocr` extra plus Tesseract on `PATH`. | PPTX, ODF, archives, and general PPTX generation are not supported. XLSX parsing/export needs `openpyxl` (`xlsx` extra); exports currently include PDF, DOCX, XLSX, HTML, text, and Markdown. |
-| Images | PNG/JPEG/WebP chat input through a native image-capable profile or local vision sidecar; local Tesseract OCR for supported raster formats. | HEIC conversion, camera capture, general image editing, and model-generated raster images are not a uniform provider capability. |
-| Audio | Local speech-to-text through `whisper.cpp` plus `ffmpeg`/`ffprobe` and a configured Whisper model; audio blocks and a TTS capability path exist. | Diarization, guaranteed timestamps, streamed audio output, voice selection, and music generation are not yet a portable end-to-end contract. |
-| Video | Local bounded frame sampling through `ffmpeg`/`ffprobe`; frames can use the image/vision route and audio can use local transcription. | Whole-video temporal reasoning, scene detection, generated clips, and narrated-slide export are not end-to-end features yet. |
+| Documents | Text, Markdown, HTML, CSV/TSV, JSON/JSONL, PDF, DOCX, XLSX, PPTX (slide text, tables, and image descriptions); ODT/ODS/ODP (text, tables, and slide text); ZIP archives of supported files; EPUB with the `epub` extra. Original chat files are retained; Anthropic/Gemini can receive native PDF bytes, while other PDFs use bounded extraction plus up to four rendered pages through the native-image or local vision route when configured. Scanned PDF OCR is available with the `pdf-ocr` extra plus Tesseract on `PATH`. Markdown-to-PPTX generation is available through the `pptx` extra; XLSX parsing/export needs `openpyxl` (`xlsx` extra). | ZIP extraction is bounded and does not recurse into nested archives. The chat preview-engine slot is a placeholder pending the portable viewer package. Embedded slide charts/media extraction and arbitrary PPTX layout generation are not supported. Existing exports include PDF, DOCX, XLSX, PPTX, HTML, text, and Markdown. |
+| Images | PNG/JPEG/WebP chat input through a native image-capable profile or local vision sidecar; GIF/TIFF/BMP are normalized to JPEG; HEIC/HEIF conversion is available with the `image-heic` extra. The composer exposes browser camera capture where supported, and local Tesseract OCR supports raster conversion. | General image editing and model-generated raster images are not a uniform provider capability. |
+| Audio | Local speech-to-text through `whisper.cpp` plus `ffmpeg`/`ffprobe` and a configured Whisper model; transcript segments include timestamps when SRT output is available. Audio blocks and local TTS with engine/voice selection exist. | Speaker diarization, streamed audio output, and music generation are not yet a portable end-to-end contract. |
+| Video | Local bounded frame sampling and FFmpeg scene-change detection through `ffmpeg`/`ffprobe`; scene frames use the image/vision route and audio tracks can use local timestamped transcription. Uniform sampling is the explicit fallback when scene detection times out or finds no changes. | Whole-video temporal reasoning, generated clips, and narrated-slide export are not end-to-end features yet. |
 | Charts and diagrams | Structured chart/diagram artifacts, Mermaid rendering, and document export paths exist. | Provider-neutral interactive visualization and consistent SVG/PNG/PDF export are incomplete. |
-| Hardware and deployment | llama.cpp, Transformers, Ollama, OpenAI-compatible, Anthropic, Gemini, and Rama daemon backends exist; CPU/GPU behavior is backend-dependent. | Hardware discovery, automatic resource scheduling, multi-GPU/multi-node orchestration, Windows validation, and portable model unloading are not complete. |
+| Hardware and deployment | Startup reports CPU affinity, RAM, working-directory disk capacity, network-interface count, NVIDIA CUDA devices, platform accelerator candidates, and optional runtime packages through the authenticated capability endpoint. llama.cpp, Transformers, Ollama, OpenAI-compatible, Anthropic, Gemini, and Rama daemon backends exist. | ROCm/Metal/CoreML/Vulkan/DirectML device verification, automatic resource scheduling, multi-GPU/multi-node orchestration, Windows validation, and portable model unloading remain incomplete. |
+
+The startup hardware snapshot is available to authenticated users at
+`GET /api/v5/capabilities/host`. It reports interface presence without probing
+external network connectivity.
 
 ### Configuration examples
 
@@ -152,21 +172,25 @@ scheduler; use a separately managed hosted/server provider for those setups.
 
 ### Prioritized multimodal backlog
 
-1. **Unify execution routing:** make the live capability registry drive
-   adapter selection and sidecar fallback, and reject config declarations
-   unsupported by the selected adapter.
-2. **Complete document formats:** add PPTX/ODF/archive readers, OCR page
-   controls and provenance, and stable PPTX/ODF exports. Workaround: convert
-   unsupported office formats to PDF/DOCX and extract archives before upload.
-3. **Complete image workflows:** add HEIC normalization, image editing and
-   provider-neutral image generation. Workaround: convert HEIC to PNG/JPEG and
-   use existing structured image/diagram artifact paths for generated visuals.
+1. **Unify execution routing:** extend the shared adapter capability contract
+   to remaining modalities, complete sidecar selection, and reject unsupported
+   declarations. Image and native-PDF routing now intersects model profiles
+   with the selected adapter's encoding support; audio/video routes remain
+   separate.
+2. **Complete document formats:** add nested archive readers, OCR page controls
+   and provenance, and stable PPTX/ODF exports. ZIP ingestion handles bounded,
+   non-nested archives; ODF extracts document text, spreadsheet tables, and
+   slide text, but not embedded media. Workaround: convert unsupported office
+   formats to PDF/DOCX and split deeply nested archives before upload.
+3. **Complete image workflows:** add image editing and provider-neutral image
+   generation. Workaround: use existing structured image/diagram artifact
+   paths for generated visuals.
 4. **Portable media pipelines:** standardize audio/video input parts and
-   outputs, add timestamps/diarization and scene-aware summaries, and make
+   outputs, add speaker diarization and scene-aware summaries, and make
    media engine discovery platform-neutral. Workaround: use local STT and
    frame-sampling endpoints where their dependencies are installed; split
    media exceeding the documented limits.
-5. **Resource-aware runtime:** discover CPU, memory, accelerators, and disk;
+5. **Resource-aware runtime:** verify all platform-specific accelerators;
    schedule model residency/offload, cache intermediate results, and stream
    large assets; validate macOS/Linux/Windows/container and remote-worker
    installs. Workaround: configure a model/backend explicitly and use a hosted

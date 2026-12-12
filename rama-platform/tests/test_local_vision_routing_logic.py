@@ -4,13 +4,19 @@ from rama_server.llm.vision_routing import select_image_path
 def test_native_route_requires_explicit_capability_and_can_be_disabled():
     attachments = [{"name": "photo.png"}]
     config = {"vision": {"native_enabled": True, "helper_model_id": "smol"}}
-    assert select_image_path({"supports_images": True}, attachments, config, True).path == "native"
+    assert select_image_path(
+        {"backend": "openai", "supports_images": True},
+        attachments, config, True,
+    ).path == "native"
     config["vision"]["native_enabled"] = False
-    assert select_image_path({"supports_images": True}, attachments, config, True).path == "helper"
+    assert select_image_path(
+        {"backend": "openai", "supports_images": True},
+        attachments, config, True,
+    ).path == "helper"
 
 
 def test_native_image_capability_reads_shared_saved_profile_contract():
-    profile = {"config": {"supports_images": True}}
+    profile = {"backend": "openai", "config": {"supports_images": True}}
     config = {"vision": {"native_enabled": True, "helper_model_id": "smol"}}
     assert select_image_path(profile, [{"name": "photo.png"}], config, False).path == "native"
 

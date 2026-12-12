@@ -133,12 +133,37 @@ def test_embed_absent_without_embedder():
 
 def test_image_capability_requires_shared_explicit_profile_declaration():
     manager = _FakeManager()
-    manager.profile = {"backend": "remote", "config": {"supports_images": True}}
+    manager.profile = {"backend": "openai", "config": {"supports_images": True}}
     reg = build_capability_registry(manager=manager)
     image = reg.get("model.local-daemon.image")
     assert image.kind is CapabilityKind.IMAGE
     assert image.locality == "local"
     assert image.status is CapabilityStatus.AVAILABLE
+
+
+def test_native_pdf_capability_follows_adapter_support_and_opt_out():
+    manager = _FakeManager()
+    manager.profile = {"backend": "anthropic", "config": {}}
+    reg = build_capability_registry(manager=manager)
+    document = reg.get("model.local-daemon.document-in")
+    assert document.status is CapabilityStatus.AVAILABLE
+
+    manager.profile = {
+        "backend": "openai",
+        "config": {"capabilities": ["document-in"]},
+    }
+    reg = build_capability_registry(manager=manager)
+    document = reg.get("model.local-daemon.document-in")
+    assert document.status is CapabilityStatus.DECLARED_ONLY
+
+    manager.profile = {
+        "backend": "anthropic",
+        "config": {"supports_documents": False},
+    }
+    reg = build_capability_registry(manager=manager)
+    assert "model.local-daemon.document-in" not in {
+        spec.id for spec in reg.specs()
+    }
 
 
 def test_unintegrated_model_modalities_are_visible_but_not_marked_available():
@@ -310,7 +335,7 @@ def test_endpoint_lists_capabilities(tmp_path):
         r = u.req("GET", "/api/v5/capabilities")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["schema_version"] == "v5.capabilities/2"
+        assert body["schema_version"] == "v5.capabilities/3"
         caps = {cap["id"]: cap for cap in body["capabilities"]}
         # echo backend is local + has embedder (embedding_model configured)
         chat = caps["model.local-daemon.chat"]
@@ -339,6 +364,35 @@ def test_endpoint_lists_capabilities(tmp_path):
         model_provider = next(p for p in body["providers"]
                               if p["name"] == "local-daemon")
         assert model_provider["health"] == "ready"
+
+
+def test_host_resource_snapshot_is_discovered_at_startup_and_authenticated(
+        tmp_path, monkeypatch):
+    from rama_server.v5 import host_resources
+
+    snapshot = {
+        "cpu": {"logical_count": 8, "available_count": 6},
+        "memory": {"total_bytes": 16_000, "available_bytes": 8_000},
+        "accelerators": [{"kind": "cpu", "available": True}],
+    }
+    monkeypatch.setattr(
+        host_resources, "discover_host_resources", lambda: snapshot)
+    with _client(tmp_path, enabled=True) as c:
+        assert c.get("/api/v5/capabilities/host").status_code == 401
+        user = register(c, "hostresource")
+        response = user.req("GET", "/api/v5/capabilities/host")
+        assert response.status_code == 200
+        assert response.json() == {
+            "schema_version": "v1.host-resources",
+            "resources": snapshot,
+        }
+
+
+def test_host_resource_endpoint_respects_capability_flag(tmp_path):
+    with _client(tmp_path, enabled=False) as c:
+        user = register(c, "hostresourceoff")
+        assert user.req(
+            "GET", "/api/v5/capabilities/host").status_code == 404
 
 
 def test_locality_follows_backend_swap_same_app(tmp_path):

@@ -49,9 +49,15 @@ export function isTextFile(file: File): boolean {
   )
 }
 
+/** Detect raster images even when the browser does not report their MIME type. */
+export function isImageFile(file: File): boolean {
+  return /^image\/(png|jpe?g|webp|gif|heic|heif|tiff?|bmp)$/i.test(file.type) ||
+    /\.(png|jpe?g|webp|gif|heic|heif|tiff?|bmp)$/i.test(file.name)
+}
+
 /** Formats that use Rama's bounded local document parser. */
 export function isDocumentFile(file: File): boolean {
-  return /\.(pdf|docx|xlsx|epub)$/i.test(file.name)
+  return /\.(pdf|docx|xlsx|pptx|epub|odt|ods|odp|zip)$/i.test(file.name)
 }
 
 /**
@@ -96,6 +102,29 @@ export function mediaRecoveryHint(message: string, modality: 'audio' | 'video'):
     return `Rama could not read this ${modality}'s duration. Re-export it as a standard ${modality === 'audio' ? 'WAV or MP3' : 'MP4 or MOV'} file, then retry.`
   }
   return message || `Rama could not process this ${modality}. Check the file and try again.`
+}
+
+/** Format timestamped local speech-recognition segments for attachment context. */
+export function formatTranscriptSegments(
+  segments: unknown,
+  fallbackText: string,
+): string {
+  if (!Array.isArray(segments)) return fallbackText
+  const formatted = segments.flatMap(segment => {
+    if (!segment || typeof segment !== 'object') return []
+    const item = segment as { start?: unknown; end?: unknown; text?: unknown }
+    if (typeof item.start !== 'number' || !Number.isFinite(item.start) ||
+        typeof item.end !== 'number' || !Number.isFinite(item.end) ||
+        typeof item.text !== 'string' || !item.text.trim()) return []
+    const timestamp = (seconds: number) => {
+      const milliseconds = Math.max(0, Math.round(seconds * 1000))
+      const minutes = Math.floor(milliseconds / 60_000)
+      const remainder = (milliseconds % 60_000 / 1000).toFixed(3).padStart(6, '0')
+      return `${String(minutes).padStart(2, '0')}:${remainder}`
+    }
+    return [`[${timestamp(item.start)}-${timestamp(item.end)}] ${item.text.trim()}`]
+  })
+  return formatted.length ? formatted.join('\n') : fallbackText
 }
 
 /**
@@ -159,7 +188,8 @@ export function buildAttachmentContext(
  */
 export function isAttachmentReady(attachment: Attachment): boolean {
   if (attachment.kind === 'link') return true
-  return attachment.status === 'ready'
+  return attachment.status === 'ready' &&
+    (attachment.originalStatus === undefined || attachment.originalStatus === 'saved')
 }
 
 /**

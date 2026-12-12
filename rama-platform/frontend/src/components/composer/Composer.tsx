@@ -18,12 +18,11 @@
  * attachment rendering.
  */
 import { useEffect, useMemo, useRef, useState, useCallback, useTransition } from 'react'
-import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
+import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import type { Attachment } from '../../types'
 import { api } from '../../lib/api/client'
 import Icon from '../common/Icon'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { usePopover } from './usePopover'
 import { useComposerContext } from './useComposerContext'
 import { useAudioRecording } from './useAudioRecording'
 import { useDictation } from './useDictation'
@@ -42,10 +41,12 @@ import {
   sanitizeFileName,
   validateSafeUrl,
   isTextFile,
+  isImageFile,
   isAudioFile,
   isVideoFile,
   isDocumentFile,
   mediaRecoveryHint,
+  formatTranscriptSegments,
   formatFileSize,
   estimateTokens,
   buildAttachmentContext,
@@ -54,7 +55,6 @@ import {
 } from './utils'
 import {
   MAX_COMPOSER_HEIGHT,
-  MAX_TEXT_ATTACHMENT_SIZE,
   MAX_ATTACHMENT_TEXT_LENGTH,
   TOOL_COOLDOWN_MS,
   DRAFT_DEBOUNCE_MS,
@@ -91,6 +91,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   // ---- Refs ----
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
   const fileRefs = useRef(new Map<string, File>())
   const appRef = useRef(a)
   appRef.current = a
@@ -102,7 +103,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const { ctx, updateCtx } = useComposerContext(threadKey)
   const audio = useAudioRecording(a.showToast)
   const dictation = useDictation(a.showToast)
-  const toolsMenu = usePopover({ arrowNav: true })
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false)
+  const submittingRef = useRef(false)
   const stop = useStopGeneration()
 
   // Model choice is request-scoped: Rama keeps the shared corpus/retrieval
@@ -209,6 +211,28 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     }
   }, [threadKey, flushDraft])
 
+  const saveOriginalAttachment = useCallback(async (file: File, id: string) => {
+    if (!st.user) return
+    a.updateAttachment(id, { originalStatus: 'saving' })
+    try {
+      const stored = await api.chat.uploadAttachment(file)
+      if (!fileRefs.current.has(id)) {
+        await api.chat.deleteAttachment(stored.id).catch(() => undefined)
+        return
+      }
+      a.updateAttachment(id, {
+        originalStatus: 'saved',
+        storedAttachment: stored,
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      const note = /\b404\b|not found/i.test(detail)
+        ? 'Attachment service unavailable. Restart Rama with the current backend, then retry.'
+        : 'Original file could not be saved; retry before sending.'
+      a.updateAttachment(id, { originalStatus: 'failed', note })
+    }
+  }, [a, st.user])
+
   // ---- File attachment processing ----
 
   /**
@@ -217,7 +241,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
    */
   const processFile = useCallback(async (file: File, id: string) => {
     const safeName = sanitizeFileName(file.name)
-    const isImage = file.type.startsWith('image/')
+    const isImage = isImageFile(file)
     const isVideo = isVideoFile(file)
     const isAudio = !isVideo && isAudioFile(file)
     const selectedProfile = modelProfiles.find(profile => profile.profile_id === selectedModelProfile)
@@ -227,11 +251,14 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       name: safeName,
       kind: isImage ? 'image' : isAudio ? 'audio' : 'file',
       size: formatFileSize(file.size),
+      byteSize: file.size,
+      mediaType: file.type || 'application/octet-stream',
       url: isImage ? URL.createObjectURL(file) : undefined,
       status: 'reading',
     }
     a.addAttachment(base)
     fileRefs.current.set(id, file)
+    if (st.user) void saveOriginalAttachment(file, id)
 
     const documentFile = isDocumentFile(file)
     const textFile = isTextFile(file)
@@ -248,9 +275,12 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           return
         }
         const res = await api.chat.mediaVideoFrames(file, safeName, availableFrameSlots) as {
-          status?: string; duration_s?: number; frames?: Array<{
+          status?: string; duration_s?: number; sampling_strategy?: string
+          scene_timestamps_s?: number[]; scene_detection_note?: string
+          frames?: Array<{
             name?: string; timestamp_s?: number; mime_type?: string; data?: string
-          }>; audio_transcript?: string; audio_note?: string; error?: string
+          }>; audio_transcript?: string; audio_transcript_segments?: unknown
+          audio_note?: string; error?: string
         }
         if (res?.status !== 'ok' || !res.frames?.length) {
           a.updateAttachment(id, {
@@ -275,17 +305,28 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
             size: formatFileSize(frameFile.size), url: URL.createObjectURL(frameFile),
             status: 'ready', note: `Sampled locally at ${label}.`,
             text: `Frame at ${label} from ${safeName}.`,
+            ...(st.user ? { originalStatus: 'saving' as const } : {}),
           })
+          if (st.user) void saveOriginalAttachment(frameFile, frameId)
           frameLabels.push(label)
         }
         const audioText = res.audio_transcript?.trim()
+        const timestampedAudioText = formatTranscriptSegments(
+          res.audio_transcript_segments, audioText ?? '',
+        )
         const audioNote = audioText
           ? ` Audio transcribed locally: ${audioText}`
           : res.audio_note ? ` ${res.audio_note}` : ''
+        const sceneContext = res.scene_timestamps_s?.length
+          ? ` Detected scene changes near ${res.scene_timestamps_s.map(time => `${time.toFixed(2)}s`).join(', ')}.`
+          : ''
+        const samplingDescription = res.sampling_strategy === 'scene_changes'
+          ? 'detected scene changes'
+          : 'even intervals'
         a.updateAttachment(id, {
           status: 'ready',
-          note: `Sampled ${frameLabels.length} keyframes locally; not persisted.${audioNote}`,
-          text: `Video duration: ${Number(res.duration_s ?? 0).toFixed(2)} seconds. Sampled frames at ${frameLabels.join(', ')}.${audioText ? `\nAudio transcript: ${audioText}` : ''}`,
+          note: `${res.scene_detection_note ? `${res.scene_detection_note} ` : ''}Sampled ${frameLabels.length} keyframes locally from ${samplingDescription}.${audioNote}`,
+          text: `Video duration: ${Number(res.duration_s ?? 0).toFixed(2)} seconds. Sampled frames at ${frameLabels.join(', ')}.${sceneContext}${audioText ? `\nAudio transcript:\n${timestampedAudioText}` : ''}`,
         })
       } catch {
         a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local video processor. Check the backend connection, then retry.' })
@@ -295,13 +336,15 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       try {
         const res = await api.chat.mediaTranscribe(file, safeName) as {
           status?: string; text?: string; engine?: string; error?: string; confidence?: number
+          segments?: unknown
         }
         if (res?.status === 'ok' && res.text) {
-          const label = `transcribed locally via ${res.engine ?? 'local STT'}; not persisted`
+          const label = `transcribed locally via ${res.engine ?? 'local STT'}`
+          const transcript = formatTranscriptSegments(res.segments, res.text)
           a.updateAttachment(id, {
             status: 'ready',
             note: `${label}${res.confidence != null ? ` · conf ${res.confidence}` : ''}`,
-            text: `--- ${safeName} (${label}) ---\n${res.text}`,
+            text: `--- ${safeName} (${label}) ---\n${transcript}`,
           })
         } else {
           a.updateAttachment(id, {
@@ -343,34 +386,46 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           const wasTruncated = res.truncated || extractedText.length > MAX_ATTACHMENT_TEXT_LENGTH
           a.updateAttachment(id, {
             status: 'ready',
-            note: `Text extracted locally${wasTruncated ? ' (truncated to fit chat context)' : ''}; not persisted.`,
+            note: `Text extracted locally${wasTruncated ? ' (truncated to fit chat context)' : ''}; original retained with the message.`,
             text: `--- ${safeName} (locally extracted document text) ---\n${extractedText.slice(0, MAX_ATTACHMENT_TEXT_LENGTH)}`,
           })
         } else {
           a.updateAttachment(id, {
-            status: 'unsupported',
-            note: res?.error ?? 'This document could not be extracted locally.',
+            status: 'ready',
+            note: `Original file will be retained. Text extraction unavailable: ${res?.error ?? 'unsupported document content.'}`,
           })
         }
       } catch {
-        a.updateAttachment(id, { status: 'failed', note: 'Could not reach Rama’s local document processor. Check the backend connection, then retry.' })
+        a.updateAttachment(id, { status: 'ready', note: 'Original file will be retained; text extraction is currently unavailable.' })
       }
     } else if (!textFile) {
       a.updateAttachment(id, {
-        status: 'unsupported',
-        note: 'This file type is not available as chat context yet. Add it through Sources.',
+        status: 'ready',
+        note: 'Original file will be retained. Content extraction may not be available for this format.',
       })
-    } else if (file.size > MAX_TEXT_ATTACHMENT_SIZE) {
-      a.updateAttachment(id, { status: 'unsupported', note: 'Text attachments are limited to 1 MB.' })
     } else {
       try {
-        const text = (await file.text()).slice(0, MAX_ATTACHMENT_TEXT_LENGTH)
-        a.updateAttachment(id, { text, status: 'ready' })
+        const text = await file.slice(0, MAX_ATTACHMENT_TEXT_LENGTH + 1).text()
+        const truncated = text.length > MAX_ATTACHMENT_TEXT_LENGTH
+        a.updateAttachment(id, {
+          text: text.slice(0, MAX_ATTACHMENT_TEXT_LENGTH),
+          status: 'ready',
+          note: truncated ? 'Text preview is truncated; the original file will be retained with the message.' : undefined,
+        })
       } catch {
         a.updateAttachment(id, { status: 'failed', note: 'The file could not be read.' })
       }
     }
-  }, [a, modelProfiles, selectedModelProfile])
+  }, [a, modelProfiles, saveOriginalAttachment, selectedModelProfile, st.user])
+
+  const retryOriginalUpload = useCallback((id: string) => {
+    const file = fileRefs.current.get(id)
+    if (!file) {
+      a.showToast('The original file is no longer available. Remove it and attach it again.')
+      return
+    }
+    void saveOriginalAttachment(file, id)
+  }, [a, saveOriginalAttachment])
 
   /**
    * Attach one or more files. Files are processed asynchronously.
@@ -489,6 +544,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
    * is fire-and-forget; failures are handled by the store's failedSends queue.
    */
   const submit = useCallback(async () => {
+    if (submittingRef.current) return
     const now = Date.now()
 
     // Explicit tool invocation — `/tool <name> {json}` (rate-limited, never queued)
@@ -517,7 +573,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     const unavailable = st.attachments.filter(item => !isAttachmentReady(item))
     if (unavailable.length) {
       a.showToast(
-        `Remove or add unsupported files through Sources before sending: ${unavailable.map(item => item.name).join(', ')}`,
+        `Wait for processing, retry saving, or remove these attachments before sending: ${unavailable.map(item => item.name).join(', ')}`,
       )
       return
     }
@@ -526,9 +582,20 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       ? `\n\n[Attached context: ${st.attachments.map(item => item.name).join(', ')}]`
       : ''
     const attachmentsText = buildAttachmentContext(st.attachments)
+    const storedAttachments = st.attachments.flatMap(item =>
+      item.storedAttachment ? [item.storedAttachment] : [])
+    const missingOriginals = st.user
+      ? st.attachments.filter(item =>
+        fileRefs.current.has(item.id) && !item.storedAttachment)
+      : []
+    if (missingOriginals.length) {
+      a.showToast(`Save the original files before sending: ${missingOriginals.map(item => item.name).join(', ')}`)
+      return
+    }
     const imageAttachments = await Promise.all(st.attachments.flatMap(item => {
       const file = fileRefs.current.get(item.id)
-      if (item.kind !== 'image' || !file || item.status !== 'ready' || file.size > 4 * 1024 * 1024) return []
+      if (st.user || item.kind !== 'image' || !file || item.status !== 'ready'
+          || file.size > 4 * 1024 * 1024) return []
       return [file.arrayBuffer().then(buffer => {
         const bytes = new Uint8Array(buffer)
         let binary = ''
@@ -549,6 +616,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       useKnowledge: scopeMode !== 'none',
       depth,
       attachmentsText,
+      attachmentIds: storedAttachments.map(item => item.id),
+      attachments: storedAttachments,
       modelProfileId: selectedModelProfile === '__rama_default__' ? undefined : selectedModelProfile,
       supersedesMessageId,
       forceNew: newChat,
@@ -572,6 +641,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       }
       // Clear the input immediately; the store handles success / failure from here.
       edit('')
+      fileRefs.current.clear()
       a.clearAttachments()
       a.cancelEdit()
       flushDraft()
@@ -582,13 +652,16 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     // Clear the input IMMEDIATELY — before the async send. The store's send
     // handles success (clears draft) and failure (queues in failedSends).
     edit('')
+    fileRefs.current.clear()
     a.clearAttachments()
     a.cancelEdit()
     flushDraft()
 
     // Fire-and-forget — do not await. Failures surface via failedSends banner.
     void a.send(body, projectId, options)
-  }, [a, value, projectId, scopeMode, selectedCollections, depth, edit, flushDraft, selectedModelProfile])
+  }, [a, value, projectId, scopeMode, selectedCollections, depth, edit, flushDraft,
+      selectedModelProfile, st.user, st.attachments, st.streaming, st.editingMessage,
+      newChat, threadKey])
 
   // ---- Keyboard handler ----
 
@@ -674,6 +747,11 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
 
   const threadTitle = newChat ? 'New chat' : (st.threads.find(t => t.id === st.activeThreadId)?.title || 'New chat')
 
+  const attachmentsReady = st.attachments.every(isAttachmentReady)
+  const sendDisabledReason = attachmentsReady
+    ? undefined
+    : 'Wait for every attachment to finish processing and saving before sending.'
+
   return (
     <div className={`composer-wrap ${docked ? '' : 'inline'} ${isDragging ? 'drag-over' : ''}`}>
       <div
@@ -714,11 +792,23 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
                 hasFile={fileRefs.current.has(file.id)}
                 onOcr={handleOcr}
                 onSaveToSources={handleSaveLinkToSources}
-                onRemove={(id) => { fileRefs.current.delete(id); a.removeAttachment(id) }}
+                onRetryOriginal={retryOriginalUpload}
+                onRemove={(id) => {
+                  const stored = st.attachments.find(item => item.id === id)?.storedAttachment
+                  fileRefs.current.delete(id)
+                  if (stored) void api.chat.deleteAttachment(stored.id).catch(() => undefined)
+                  a.removeAttachment(id)
+                }}
                 onShowToast={a.showToast}
               />
             ))}
-            <button type="button" className="text-button" onClick={a.clearAttachments}>
+            <button type="button" className="text-button" onClick={() => {
+              const stored = st.attachments.flatMap(item =>
+                item.storedAttachment ? [item.storedAttachment.id] : [])
+              fileRefs.current.clear()
+              void Promise.allSettled(stored.map(id => api.chat.deleteAttachment(id)))
+              a.clearAttachments()
+            }}>
               Remove all
             </button>
           </div>
@@ -767,13 +857,25 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
                 event.target.value = ''
               }}
             />
+            <input
+              ref={cameraInputRef}
+              hidden
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="Take or choose a photo"
+              onChange={event => {
+                if (event.target.files) void attach(event.target.files)
+                event.target.value = ''
+              }}
+            />
 
             {/* + menu (attachments and prompt tools) */}
-            <DropdownMenu.Root open={toolsMenu.open} onOpenChange={toolsMenu.setOpen}>
+            <DropdownMenu.Root open={toolsMenuOpen} onOpenChange={setToolsMenuOpen}>
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
-                  className={`icon-btn ${toolsMenu.open ? 'on' : ''}`}
+                  className={`icon-btn ${toolsMenuOpen ? 'on' : ''}`}
                   aria-label="Add attachments and prompt tools"
                   title="Attach files and prompt tools"
                 >
@@ -782,6 +884,9 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content className="menu-pop up" side="top" align="start" sideOffset={6} aria-label="Attachments and prompt tools">
+                  <DropdownMenu.Item onSelect={() => cameraInputRef.current?.click()}>
+                    <Icon name="camera" size={16} /> Take a photo
+                  </DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => fileInputRef.current?.click()}>
                     <Icon name="paperclip" size={16} /> Attach files
                   </DropdownMenu.Item>
@@ -863,7 +968,10 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
             {st.streaming && (
               <>
                 {hasContent && (
-                  <button type="button" className="composer-queue-btn" onClick={() => submit()}
+                  <button type="button" className="composer-queue-btn"
+                    disabled={!attachmentsReady}
+                    title={sendDisabledReason}
+                    onClick={() => submit()}
                     aria-label="Queue message to send when the response finishes">
                     <Icon name="send" size={14} /> Queue
                   </button>
@@ -877,7 +985,8 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
               <button
                 type="button"
                 className="composer-send"
-                disabled={!hasContent}
+                disabled={!hasContent || !attachmentsReady}
+                title={sendDisabledReason}
                 onClick={() => submit()}
                 aria-label="Send message"
               >

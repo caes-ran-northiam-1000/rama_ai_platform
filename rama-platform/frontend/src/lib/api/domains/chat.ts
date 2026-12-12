@@ -10,7 +10,7 @@ import {
   type StreamHandlers, type ChatRequestOptions,
 } from '../chatKit'
 import type {
-  ChatMessage, ChatThread, Source, BranchOption, MessageContext, GuardReport,
+  ChatMessage, ChatThread, MessageAttachment, Source, BranchOption, MessageContext, GuardReport,
 } from '../../../types'
 import type { RamaConversationEntry, RamaConversationTree, RamaMessage, RamaSourceRecord } from '../chatKit'
 import { routedCapabilities } from '../../chat/intentRoute'
@@ -68,11 +68,60 @@ export const chatApi = {
     const opts = branchOptionsFor(nodes, path)
     return path.map((m, i) => toMessage(threadId, m, i, m.id ? opts.get(m.id) : undefined))
   },
-  async sendMessage(threadId: string, content: string): Promise<ChatMessage> {
+  async sendMessage(threadId: string, content: string,
+                    attachments: MessageAttachment[] = []): Promise<ChatMessage> {
     return {
       id: `${threadId}-u${Date.now()}`, threadId, role: 'user', content,
-      createdAt: new Date().toISOString(), status: 'complete'
+      createdAt: new Date().toISOString(), status: 'complete',
+      attachments: attachments.length ? attachments : undefined,
     }
+  },
+  async uploadAttachment(file: File): Promise<MessageAttachment> {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    const response = await timedFetch('/api/chat/attachments', {
+      method: 'POST', credentials: 'same-origin',
+      headers: authHeaders(false), body: form,
+    }, LONG_TIMEOUT_MS)
+    if (!response.ok) throw await parseError(response)
+    const result = await response.json() as { attachment: MessageAttachment }
+    return result.attachment
+  },
+  async listAttachments(params?: { limit?: number; offset?: number }): Promise<{
+    attachments: MessageAttachment[]
+    count: number
+  }> {
+    const query = new URLSearchParams()
+    if (params?.limit !== undefined) query.set('limit', String(params.limit))
+    if (params?.offset !== undefined) query.set('offset', String(params.offset))
+    const suffix = query.toString()
+    const result = await rama<{
+      attachments?: MessageAttachment[]
+      count?: number
+    }>(`/api/chat/attachments${suffix ? `?${suffix}` : ''}`)
+    return {
+      attachments: Array.isArray(result.attachments) ? result.attachments : [],
+      count: Number(result.count) || 0,
+    }
+  },
+  async getAttachment(id: string): Promise<MessageAttachment> {
+    const result = await rama<{ attachment: MessageAttachment }>(
+      `/api/chat/attachments/${encodeURIComponent(id)}`)
+    return result.attachment
+  },
+  async deleteAttachment(id: string): Promise<void> {
+    await rama(`/api/chat/attachments/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+  attachmentContentUrl(id: string): string {
+    return `/api/chat/attachments/${encodeURIComponent(id)}/content`
+  },
+  async extractAttachmentText(id: string): Promise<Record<string, unknown>> {
+    const response = await timedFetch(
+      `/api/chat/attachments/${encodeURIComponent(id)}/extract-text`,
+      { method: 'POST', credentials: 'same-origin', headers: authHeaders(false) },
+      LONG_TIMEOUT_MS)
+    if (!response.ok) throw await parseError(response)
+    return response.json()
   },
   streamAnswer(
     threadId: string,
@@ -89,6 +138,7 @@ export const chatApi = {
       use_knowledge: options.useKnowledge ?? true,
       collection_ids: options.collectionIds ?? null,
       attachments_text: options.attachmentsText ?? '',
+      attachment_ids: options.attachmentIds ?? [],
       image_attachments: options.imageAttachments ?? [],
       generation: modelPrefs.generation,
       assistant_instructions: modelPrefs.assistantInstructions,

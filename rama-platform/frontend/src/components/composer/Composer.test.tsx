@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { AttachmentChip } from './AttachmentChip'
 import { AutocompleteMenu } from './AutocompleteMenu'
 import { FailedSendsBanner } from './FailedSendsBanner'
@@ -27,6 +27,7 @@ describe('AttachmentChip', () => {
         hasFile={false}
         onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
@@ -42,11 +43,45 @@ describe('AttachmentChip', () => {
         hasFile={false}
         onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
     )
     expect(screen.getByText('Reading…')).toBeInTheDocument()
+  })
+
+  it('shows edge-processing state while the original is being saved', () => {
+    render(
+      <AttachmentChip
+        attachment={{ ...baseAttachment, status: 'ready', originalStatus: 'saving' }}
+        hasFile
+        onOcr={vi.fn()}
+        onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
+        onRemove={vi.fn()}
+        onShowToast={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('attachment-chip-1')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText('Saving original…')).toBeInTheDocument()
+  })
+
+  it('offers retry when the original file could not be saved', () => {
+    const retry = vi.fn()
+    render(
+      <AttachmentChip
+        attachment={{ ...baseAttachment, status: 'ready', originalStatus: 'failed' }}
+        hasFile
+        onOcr={vi.fn()}
+        onSaveToSources={vi.fn()}
+        onRetryOriginal={retry}
+        onRemove={vi.fn()}
+        onShowToast={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Retry save' }))
+    expect(retry).toHaveBeenCalledWith('1')
   })
 
   it('shows OCR button for unsupported images with file', () => {
@@ -57,6 +92,7 @@ describe('AttachmentChip', () => {
         hasFile={true}
         onOcr={onOcr}
         onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
@@ -74,6 +110,7 @@ describe('AttachmentChip', () => {
         hasFile={false}
         onOcr={vi.fn()}
         onSaveToSources={onSave}
+        onRetryOriginal={vi.fn()}
         onRemove={vi.fn()}
         onShowToast={vi.fn()}
       />,
@@ -90,6 +127,7 @@ describe('AttachmentChip', () => {
         hasFile={false}
         onOcr={vi.fn()}
         onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
         onRemove={onRemove}
         onShowToast={vi.fn()}
       />,

@@ -19,6 +19,35 @@ describe('chatKit think filtering', () => {
     setCsrfToken(null)
   })
 
+  describe('chat attachment mapping', () => {
+    it('restores persisted message attachment references', () => {
+      const attachment = {
+        id: 'att_0123456789abcdef0123456789abcdef',
+        name: 'brief.pdf',
+        media_type: 'application/pdf',
+        size: 2048,
+      }
+
+      const message = toMessage('chat_1', {
+        role: 'user',
+        text: 'Summarize this.',
+        data: { attachments: [attachment] },
+      }, 0)
+
+      expect(message.attachments).toEqual([attachment])
+    })
+
+    it('ignores malformed persisted attachment metadata', () => {
+      const message = toMessage('chat_1', {
+        role: 'user',
+        text: 'Summarize this.',
+        data: { attachments: [{ id: '../outside', name: 'bad.pdf', media_type: 1, size: 'large' }] },
+      }, 0)
+
+      expect(message.attachments).toBeUndefined()
+    })
+  })
+
   it('filters chunked thinking from token callbacks and the final response', async () => {
     setCsrfToken('test-csrf')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([

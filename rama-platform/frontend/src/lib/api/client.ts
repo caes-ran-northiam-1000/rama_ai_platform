@@ -1,5 +1,5 @@
 import type {
-  ActivityItem, Artifact, ChatMessage, ChatThread,
+  ActivityItem, Artifact, ChatMessage, ChatThread, MessageAttachment,
   Decision, Milestone, Project, Risk, Source, SourceAnnotation, Task, UsageStats
 } from '../../types'
 import { ramaApi, authApi, memoryApi } from './ramaAdapter'
@@ -33,8 +33,9 @@ export const api = {
     deleteThread: (threadId: string): Promise<void> => ramaApi.deleteThread(threadId),
     restoreThread: (thread: ChatThread): Promise<void> => ramaApi.restoreThread(thread),
     getMessages: (threadId: string): Promise<ChatMessage[]> => ramaApi.getMessages(threadId),
-    sendMessage: (threadId: string, content: string): Promise<ChatMessage> =>
-      ramaApi.sendMessage(threadId, content),
+    sendMessage: (threadId: string, content: string,
+                  attachments?: MessageAttachment[]): Promise<ChatMessage> =>
+      ramaApi.sendMessage(threadId, content, attachments),
     streamAnswer: (
       threadId: string,
       question: string,
@@ -59,6 +60,18 @@ export const api = {
     mediaVisionHealth: () => ramaApi.mediaVisionHealth(),
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
     mediaDocumentText: (file: File) => ramaApi.mediaDocumentText(file),
+    uploadAttachment: (file: File): Promise<MessageAttachment> =>
+      ramaApi.uploadAttachment(file),
+    listAttachments: (params?: { limit?: number; offset?: number }) =>
+      ramaApi.listAttachments(params),
+    getAttachment: (id: string): Promise<MessageAttachment> =>
+      ramaApi.getAttachment(id),
+    deleteAttachment: (id: string): Promise<void> =>
+      ramaApi.deleteAttachment(id),
+    attachmentContentUrl: (id: string): string =>
+      ramaApi.attachmentContentUrl(id),
+    extractAttachmentText: (id: string): Promise<Record<string, unknown>> =>
+      ramaApi.extractAttachmentText(id),
     mediaTranscribe: (file: File | Blob, filename?: string) =>
       ramaApi.mediaTranscribe(file, filename),
     mediaVideoFrames: (file: File | Blob, filename?: string, frameCount?: number) =>

@@ -62,6 +62,12 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         from .aib.telemetry import BUS
+        from .v5.host_resources import discover_host_resources
+
+        app.state.host_resources = discover_host_resources()
+        log.info("host resource discovery complete: cpu=%s memory=%s",
+                 app.state.host_resources["cpu"]["available_count"],
+                 app.state.host_resources["memory"]["total_bytes"])
         app.state.vision_manager.start()
         st.aib_store.start()
         st.aib_unsubscribe = BUS.subscribe(st.aib_store.enqueue)

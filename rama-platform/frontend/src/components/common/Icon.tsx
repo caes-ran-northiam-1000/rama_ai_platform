@@ -62,6 +62,7 @@ const P = {
 
   // ---- chat / composer ----
   paperclip: <path d="m20 11.5-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7" />,
+  camera: <><rect x="3.5" y="6.5" width="17" height="13" rx="2" /><path d="m8 6.5 1.5-3h5l1.5 3" /><circle cx="12" cy="13" r="3.2" /></>,
   mic: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></>,
   record: <circle cx="12" cy="12" r="6" />,
   stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" />,

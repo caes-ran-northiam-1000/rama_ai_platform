@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 
 from ..legacy import communication as comm
 from ..legacy import retrieval as lr
-from ..llm.base import (ChatMessage, GenParams, ImagePart,
+from ..llm.base import (ChatMessage, DocumentPart, GenParams, ImagePart,
                         TextPart, message_text, message_images)
 from ..llm.manager import ModelManager
 from ..aib.telemetry import BUS, traced_stage
@@ -53,6 +53,7 @@ class AnswerRequest:
     memories: list[str] = field(default_factory=list)
     attachments_text: str = ""
     image_attachments: list[dict[str, str]] = field(default_factory=list)
+    native_document_attachments: list[dict[str, str]] = field(default_factory=list)
     image_token_estimate: int = 768
     vision_helper_description: str = ""
     vision_helper_model_id: str = ""
@@ -658,11 +659,15 @@ def build_messages(system_prompt: str, contract: str, records: list[dict],
                   "map for geography, mol3d for molecules, pivot for grids, "
                   "pdf/audio for media. Valid JSON only.]")
     user_content: str | list = q
-    if req.image_attachments:
+    if req.image_attachments or req.native_document_attachments:
         user_content = [TextPart("text", q)] + [
             ImagePart("image", item["mime_type"], item["data"], item.get("attachment_id"),
                       token_estimate=req.image_token_estimate)
-            for item in req.image_attachments]
+            for item in req.image_attachments] + [
+                DocumentPart(
+                    "document", item["mime_type"], item["name"], "",
+                    item.get("attachment_id"), data=item["data"])
+                for item in req.native_document_attachments]
     msgs.append(ChatMessage("user", user_content))
     return msgs
 

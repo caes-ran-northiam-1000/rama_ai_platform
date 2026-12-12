@@ -5,6 +5,7 @@ import TopBar from './TopBar'
 // RightPanel pulls the markdown/KaTeX stack — keep it out of the entry chunk.
 const RightPanel = lazy(() => import('./RightPanel'))
 const ArtifactWorkspace = lazy(() => import('../chat/ArtifactWorkspace'))
+const AttachmentPreviewPanel = lazy(() => import('../chat/AttachmentPreviewPanel'))
 import { surfaceComponent } from '../../lib/navigation/surfaces'
 import SurfaceErrorBoundary from '../common/SurfaceErrorBoundary'
 import CommandPalette from '../command/CommandPalette'
@@ -16,7 +17,6 @@ import ShortcutsDialog from '../common/ShortcutsDialog'
 
 // RG-I.0: the typed surface registry owns view→component mapping.
 const Surface = () => {
-  const a = useAppActions()
   const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
   
   const Def = surfaceComponent(st.view)
@@ -27,7 +27,7 @@ const MOBILE_QUERY = '(max-width: 900px)'
 
 export default function AppShell() {
   const a = useAppActions()
-  const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
+  const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, previewAttachment: s.previewAttachment, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
   
   // Handlers read the latest state through a ref, so the keyboard listener
   // is bound once instead of being re-attached on every state change.
@@ -140,6 +140,7 @@ export default function AppShell() {
         window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
       }} />}
       {st.rightOpen && <Suspense fallback={null}><RightPanel /></Suspense>}
+      {st.previewAttachment && <Suspense fallback={null}><AttachmentPreviewPanel /></Suspense>}
       {st.commandOpen && <CommandPalette onClose={() => a.setCommandOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {st.onboardingOpen && <Onboarding />}

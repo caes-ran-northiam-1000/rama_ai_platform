@@ -35,7 +35,7 @@ from collections.abc import Iterable
 from ..contracts import DataClass, ProviderCapability
 from ..flags import flag_enabled
 
-SCHEMA_VERSION = "v5.capabilities/2"
+SCHEMA_VERSION = "v5.capabilities/3"
 log = logging.getLogger("rama.v5.capabilities")
 
 
@@ -43,6 +43,7 @@ class CapabilityKind(StrEnum):
     CHAT = "chat"
     EMBED = "embed"
     IMAGE = "image"
+    DOCUMENT_IN = "document-in"
     AUDIO_IN = "audio-in"
     AUDIO_OUT = "audio-out"
     IMAGE_GEN = "image-gen"
@@ -274,6 +275,10 @@ _MODEL_FAILURES = {
                            "timeout"),
 }
 _PROFILE_CAPABILITY_IO = {
+    "document-in": (
+        ({"name": "document", "type": "document"},),
+        ({"name": "text", "type": "text"},),
+    ),
     "audio-in": (
         ({"name": "audio", "type": "audio"},),
         ({"name": "transcript", "type": "text"},),
@@ -416,8 +421,8 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
             made.append(spec.id)
         # Image input is advertised only from the exact profile declaration
         # used by chat routing. It never follows a provider-name heuristic.
-        from ...llm.capabilities import model_supports
-        if model_supports(_model_profile(obj), "image"):
+        from ...llm.capabilities import model_adapter_supports
+        if model_adapter_supports(_model_profile(obj), "vision"):
             spec = CapabilitySpec(
                 id=f"model.{name}.image", kind=CapabilityKind.IMAGE,
                 provider=name, version="1",
@@ -434,9 +439,13 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
             reg.register_spec(spec)
             spec_ids.append(spec.id)
             made.append(spec.id)
-        from ...llm.capabilities import declared_model_capabilities
-        declared = declared_model_capabilities(_model_profile(obj))
+        from ...llm.capabilities import (
+            declared_model_capabilities, model_adapter_supports,
+        )
+        profile = _model_profile(obj)
+        declared = declared_model_capabilities(profile)
         kind_by_capability = {
+            "document-in": CapabilityKind.DOCUMENT_IN,
             "audio-in": CapabilityKind.AUDIO_IN,
             "audio-out": CapabilityKind.AUDIO_OUT,
             "video": CapabilityKind.VIDEO,
@@ -444,18 +453,28 @@ def aggregate_model_providers(reg: CapabilityRegistry, *,
             "tool-use": CapabilityKind.TOOL_USE,
         }
         for capability, kind in kind_by_capability.items():
-            if capability not in declared:
+            adapter_supported = model_adapter_supports(profile, capability)
+            if capability not in declared and not adapter_supported:
                 continue
+            available = capability == "document-in" and adapter_supported
             inputs, outputs = _PROFILE_CAPABILITY_IO[capability]
             spec = CapabilitySpec(
                 id=f"model.{name}.{kind.value}", kind=kind,
                 provider=name, version="1", inputs=inputs, outputs=outputs,
                 locality=locality, data_class_ceiling=_ceiling(locality),
-                streaming=False, failure_modes=("adapter_not_integrated",),
-                status=CapabilityStatus.DECLARED_ONLY, source=source,
+                streaming=False,
+                failure_modes=(
+                    ("unsupported_media", "provider_unavailable")
+                    if available else ("adapter_not_integrated",)),
+                status=(CapabilityStatus.AVAILABLE if available
+                        else CapabilityStatus.DECLARED_ONLY),
+                source=source,
                 scopes=("chat:write",), flags=flags,
-                description=f"{capability} declared in the model profile; "
-                            "no end-to-end route is currently registered")
+                description=(
+                    "native PDF input routed through the selected adapter"
+                    if available else
+                    f"{capability} declared in the model profile; "
+                    "no end-to-end route is currently registered"))
             reg.register_spec(spec)
             spec_ids.append(spec.id)
             made.append(spec.id)

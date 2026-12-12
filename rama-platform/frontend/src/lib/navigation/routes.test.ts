@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GROUPS, navGroupsFor, parseRoute, sourceDocumentPath } from './routes'
 
 describe('standalone source document route', () => {
+  it('routes the Files & Attachments workspace from a direct URL', () => {
+    expect(parseRoute('/files')).toEqual({ view: 'files' })
+    expect(navGroupsFor(null).find(group => group.id === 'work')?.items
+      .some(item => item.view === 'files')).toBe(true)
+  })
+
   it('encodes document ids in the URL and decodes them on direct navigation', () => {
     expect(sourceDocumentPath('doc 123')).toBe('/sources/document/doc%20123')
     expect(parseRoute('/sources/document/doc%20123')).toEqual({

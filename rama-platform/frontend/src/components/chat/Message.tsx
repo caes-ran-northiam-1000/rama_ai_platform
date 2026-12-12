@@ -1,13 +1,12 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Artifact, Citation } from '../../types'
-import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
+import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import { useSmoothStream } from '../../lib/useSmoothStream'
 import { NO_CITATIONS } from './Markdown'
 import StreamingMarkdown from './StreamingMarkdown'
 import RichBlocks, { isMarkdownBlockType } from './RichBlocks'
 import ToolCard from './ToolCard'
 import { documentsApi } from '../../lib/content/documents'
-import { ramaApi } from '../../lib/api/ramaAdapter'
 import { copyText } from '../../lib/chat/clipboard'
 import { stripThinkBlocks, stripThinkFromBlocks } from '../../lib/chat/thinkFilter'
 import { announce } from '../../lib/chat/announcer'
@@ -21,6 +20,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ttsBus, playTts } from '../../lib/ttsBus'
 import loadingUrl from '../../assets/loading.svg'
 import './fences'
+import './attachment-preview.css'
 
 // streaming body isolated in a memoized child: the per-frame paced reveal
 // re-renders only this subtree, not the toolbar/actions
@@ -281,7 +281,28 @@ function ChatMessageView({ message, index }: { message: ChatMessage; index: numb
                   <button type="button" className="btn primary s" onClick={submitEdit} disabled={!editingText.trim()}>Send</button>
                 </div>
               </div>
-            ) : <div className="plain">{content}</div>
+            ) : <>
+              <div className="plain">{content}</div>
+              {!!message.attachments?.length && (
+                <div className="message-attachments" aria-label="Message attachments">
+                  {message.attachments.map(attachment => (
+                    <button
+                      type="button"
+                      className="message-attachment"
+                      key={attachment.id}
+                      aria-label={`Preview attachment ${attachment.name}`}
+                      onClick={() => app.openAttachmentPreview(attachment)}
+                    >
+                      <Icon name="paperclip" size={15} />
+                      <span>{attachment.name}</span>
+                      <small>{attachment.size < 1024 * 1024
+                        ? `${Math.max(1, Math.round(attachment.size / 1024))} KB`
+                        : `${(attachment.size / (1024 * 1024)).toFixed(1)} MB`}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
             : <AssistantBody content={content} streaming={streaming} citations={message.citations ?? NO_CITATIONS} blocks={blocks} />}
 
 

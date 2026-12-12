@@ -1,0 +1,194 @@
+.message-attachments {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.message-attachment {
+  align-items: center;
+  background: var(--surface-2, rgba(127, 127, 127, .08));
+  border: 1px solid var(--border, rgba(127, 127, 127, .2));
+  border-radius: 10px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  gap: 9px;
+  max-width: min(100%, 420px);
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.message-attachment:hover,
+.message-attachment:focus-visible {
+  background: var(--surface-3, rgba(127, 127, 127, .14));
+  border-color: var(--accent, #6b8afd);
+}
+
+.message-attachment > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-attachment small {
+  color: var(--muted, #777);
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.attachment-preview-layer {
+  inset: 0;
+  position: fixed;
+  z-index: 1400;
+}
+
+.attachment-preview-backdrop {
+  backdrop-filter: blur(3px);
+  background: rgba(8, 12, 20, .42);
+  border: 0;
+  cursor: default;
+  inset: 0;
+  padding: 0;
+  position: absolute;
+  animation: attachment-preview-fade .18s ease-out both;
+}
+
+.attachment-preview-panel {
+  animation: attachment-preview-slide .22s cubic-bezier(.2, .75, .2, 1) both;
+  background: var(--surface, #fff);
+  border-left: 1px solid var(--border, rgba(127, 127, 127, .2));
+  box-shadow: -16px 0 48px rgba(0, 0, 0, .18);
+  color: var(--text, #222);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 600px;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 40vw;
+}
+
+.attachment-preview-header {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, .2));
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 20px 20px 16px;
+}
+
+.attachment-preview-heading {
+  min-width: 0;
+}
+
+.attachment-preview-kind {
+  color: var(--muted, #777);
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .06em;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+}
+
+.attachment-preview-heading h2 {
+  font-size: 16px;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attachment-preview-meta {
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, .2));
+  color: var(--muted, #777);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 8px 18px;
+  padding: 12px 20px;
+}
+
+.attachment-preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px;
+}
+
+.attachment-preview-status,
+.attachment-preview-error {
+  border-radius: 9px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+}
+
+.attachment-preview-status {
+  background: var(--surface-2, rgba(127, 127, 127, .08));
+}
+
+.attachment-preview-error {
+  background: rgba(196, 56, 56, .1);
+  color: var(--danger, #a32222);
+}
+
+.attachment-preview-engine {
+  align-items: center;
+  border: 1px dashed var(--border, rgba(127, 127, 127, .28));
+  border-radius: 14px;
+  color: var(--muted, #777);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  min-height: 260px;
+  padding: 28px;
+  text-align: center;
+}
+
+.attachment-preview-engine strong {
+  color: var(--text, #222);
+  font-size: 15px;
+}
+
+.attachment-preview-engine p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 340px;
+}
+
+.attachment-preview-engine .btn {
+  align-items: center;
+  display: inline-flex;
+  gap: 7px;
+  margin-top: 4px;
+  text-decoration: none;
+}
+
+@keyframes attachment-preview-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes attachment-preview-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@media (max-width: 900px) {
+  .attachment-preview-panel { width: min(92vw, 600px); }
+}
+
+@media (max-width: 480px) {
+  .attachment-preview-panel { width: 100vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attachment-preview-backdrop,
+  .attachment-preview-panel { animation-duration: .01ms; }
+}

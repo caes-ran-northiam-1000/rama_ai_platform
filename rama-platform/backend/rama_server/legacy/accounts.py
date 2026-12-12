@@ -1402,6 +1402,10 @@ class AccountStore:
                 except (OSError, json.JSONDecodeError):
                     meta = {}
                 entry = {"attachment_id": adir.name, "meta": meta}
+                original = adir / "original.bin"
+                if original.is_file() and not original.is_symlink():
+                    entry["original_base64"] = base64.b64encode(
+                        original.read_bytes()).decode("ascii")
                 extracted = adir / "extracted.txt"
                 if extracted.exists():
                     try:

@@ -73,12 +73,21 @@ def test_unified_message_parts_preserve_textual_sidecar_content():
     ]
 
 
-@pytest.mark.parametrize("encode", [openai_content, anthropic_content, gemini_content])
-def test_provider_adapters_reject_unrouted_modalities(encode):
-    with pytest.raises(BackendError, match="cannot encode document"):
+@pytest.mark.parametrize(("encode", "message"), [
+    (openai_content, "cannot encode document"),
+    (anthropic_content, "accepts native PDF attachments only"),
+    (gemini_content, "accepts native PDF attachments only"),
+])
+def test_provider_adapters_reject_unrouted_modalities(encode, message):
+    with pytest.raises(BackendError, match=message):
         encode(ChatMessage("user", [
             TextPart("text", "Question"),
-            DocumentPart("document", "application/pdf", "x.pdf", "contents"),
+            DocumentPart(
+                "document",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "x.docx",
+                "contents",
+            ),
         ]))
 
 

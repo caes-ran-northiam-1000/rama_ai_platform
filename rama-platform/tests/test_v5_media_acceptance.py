@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -68,7 +69,13 @@ def test_local_whisper_transcribes_grounded_speech_fixture():
     assert result["status"] == "ok", result
     assert result["location"] == "local"
     assert result["persisted"] is False
-    assert result["text"] == expected
+    assert re.findall(r"\w+", result["text"].casefold()) == re.findall(
+        r"\w+", expected.casefold())
+    assert result["segments"]
+    assert all(
+        segment["start"] >= 0 and segment["end"] >= segment["start"]
+        for segment in result["segments"]
+    )
 
 
 def test_authenticated_video_route_returns_timestamped_keyframes(
@@ -132,3 +139,26 @@ def test_video_route_rejects_invalid_frame_count(client):
         files={"file": ("clip.mp4", b"video", "video/mp4")},
         data={"frame_count": "many"})
     assert response.status_code == 422
+
+
+def test_video_route_preserves_timestamped_audio_transcript(client, monkeypatch):
+    import rama_server.v5.media as media
+
+    monkeypatch.setattr(media, "extract_video_frames", lambda *_args: {
+        "status": "ok", "has_audio": True, "frames": [],
+    })
+    segments = [{"start": 0.25, "end": 1.5, "text": "spoken words"}]
+    monkeypatch.setattr(media, "transcribe_audio", lambda *_args: {
+        "status": "ok", "text": "spoken words", "segments": segments,
+    })
+
+    user = register(client, "videotranscriptsegments")
+    response = user.req(
+        "POST", "/api/media/video-frames",
+        files={"file": ("clip.mp4", b"video", "video/mp4")},
+        data={"frame_count": "2"})
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["audio_transcript"] == "spoken words"
+    assert result["audio_transcript_segments"] == segments

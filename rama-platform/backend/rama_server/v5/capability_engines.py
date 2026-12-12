@@ -1136,9 +1136,16 @@ def _exec_pptx(ctx, args):
         from pptx import Presentation
         prs = Presentation()
         blank = prs.slide_layouts[1]
-        slides = [s for s in text.split("\n## ") if s.strip()]
-        if not slides:
-            slides = [text.strip()]
+        sections = re.split(r"(?m)^##[ \t]+", text.strip())
+        if len(sections) > 1:
+            preamble = next(
+                (line.strip().lstrip("# ").strip()
+                 for line in sections[0].splitlines() if line.strip()), "")
+            if preamble:
+                prs.core_properties.title = preamble[:255]
+            slides = sections[1:]
+        else:
+            slides = sections
         for i, chunk in enumerate(slides[:50]):
             lines = [line.strip() for line in chunk.splitlines()
                      if line.strip()]

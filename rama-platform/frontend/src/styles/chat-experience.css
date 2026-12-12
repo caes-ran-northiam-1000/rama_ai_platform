@@ -5,9 +5,18 @@
    ========================================================================== */
 
 /* ---------- Layout: the list always clears the docked composer ---------- */
-.chat { position: relative; }
+.chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
 .chat-scroll {
   position: relative;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
   overscroll-behavior: contain;
   padding-bottom: calc(var(--composer-h, 190px) + 28px);
 }
@@ -110,6 +119,7 @@
 
 /* ---------- Composer states ---------- */
 .composer-queue-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--text); font-size: 12.5px; font-weight: 560; }
+.composer-queue-btn:disabled { opacity: .4; cursor: not-allowed; }
 .composer-end { display: flex; align-items: center; gap: 8px; }
 .composer > textarea { font-size: 14px; }
 

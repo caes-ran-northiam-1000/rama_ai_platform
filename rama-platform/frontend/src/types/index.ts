@@ -1,4 +1,4 @@
-export type View = 'home' | 'chat' | 'projects' | 'sources' | 'research' | 'missions' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'search' | 'eval' | 'models' | 'pastetome' | 'presentations'
+export type View = 'home' | 'chat' | 'projects' | 'files' | 'sources' | 'research' | 'missions' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'search' | 'eval' | 'models' | 'pastetome' | 'presentations'
 export type Role = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'complete' | 'streaming' | 'error'
 export type ThemeName = 'paris' | 'graphite' | 'midnight' | 'blue'
@@ -112,6 +112,7 @@ export interface ChatMessage {
     signal?: string; note?: string; kind?: string }[]
   branches?: string[]
   branchOptions?: BranchOption[]
+  attachments?: MessageAttachment[]
   serverId?: string
   model?: string
   question?: string
@@ -284,10 +285,24 @@ export interface Attachment {
   name: string
   kind: 'file' | 'image' | 'link' | 'audio'
   size?: string
+  byteSize?: number
+  mediaType?: string
   url?: string
   text?: string
   status?: 'reading' | 'ready' | 'unsupported' | 'failed'
   note?: string
+  originalStatus?: 'saving' | 'saved' | 'failed'
+  storedAttachment?: MessageAttachment
+}
+
+export interface MessageAttachment {
+  id: string
+  name: string
+  media_type: string
+  size: number
+  sha256?: string
+  uploaded_at?: number
+  conversation_ids?: string[]
 }
 
 export interface PromptTemplate {

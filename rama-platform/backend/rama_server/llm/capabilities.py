@@ -6,18 +6,34 @@ from typing import Any
 
 
 MODEL_CAPABILITIES = frozenset({
-    "text", "vision", "audio-in", "audio-out", "video",
+    "text", "vision", "document-in", "audio-in", "audio-out", "video",
     "image-gen", "embeddings", "tool-use",
 })
 _CAPABILITY_ALIASES = {
     "chat": "text",
     "image": "vision",
+    "document": "document-in",
+    "documents": "document-in",
     "embed": "embeddings",
     "embedding": "embeddings",
     "audio_in": "audio-in",
     "audio_out": "audio-out",
     "image_gen": "image-gen",
     "tool_use": "tool-use",
+}
+_ADAPTER_ALIASES = {
+    "gguf": "llamacpp",
+    "openai-compatible": "openai",
+}
+_ADAPTER_CAPABILITIES = {
+    "echo": frozenset({"text", "embeddings"}),
+    "ollama": frozenset({"text", "vision", "embeddings"}),
+    "openai": frozenset({"text", "vision", "embeddings"}),
+    "anthropic": frozenset({"text", "vision", "document-in"}),
+    "gemini": frozenset({"text", "vision", "document-in"}),
+    "llamacpp": frozenset({"text", "vision", "embeddings"}),
+    "llamacpp_embedding": frozenset({"embeddings"}),
+    "sentence_transformers": frozenset({"embeddings"}),
 }
 
 
@@ -49,6 +65,8 @@ def declared_model_capabilities(profile: Any) -> frozenset[str]:
                 capabilities.add(key)
     if config.get("supports_images") is True:
         capabilities.add("vision")
+    if config.get("supports_documents") is True:
+        capabilities.add("document-in")
     if config.get("embedding_model"):
         capabilities.add("embeddings")
     return frozenset(capabilities)
@@ -75,4 +93,41 @@ def model_supports(profile: Any, capability: str) -> bool:
     if key not in MODEL_CAPABILITIES:
         return False
     return key in declared_model_capabilities(profile)
+
+
+def adapter_supports(profile: Any, capability: str) -> bool:
+    """Whether the configured adapter can encode the requested modality."""
+    config = _profile_config(profile)
+    profile_backend = profile.get("backend") if isinstance(profile, Mapping) else None
+    backend = str(config.get("backend") or profile_backend or "").strip().lower()
+    backend = _ADAPTER_ALIASES.get(backend, backend)
+    key = str(capability).strip().lower().replace("_", "-")
+    key = _CAPABILITY_ALIASES.get(key, key)
+    return key in _ADAPTER_CAPABILITIES.get(backend, frozenset())
+
+
+def model_adapter_supports(profile: Any, capability: str) -> bool:
+    """Require model support and adapter encoding support for a modality.
+
+    Anthropic and Gemini profiles inherit native PDF input unless the profile
+    explicitly disables it, matching chat routing's backwards-compatible
+    default for those adapters.
+    """
+    key = str(capability).strip().lower().replace("_", "-")
+    key = _CAPABILITY_ALIASES.get(key, key)
+    if not adapter_supports(profile, key):
+        return False
+    if key == "document-in":
+        config = _profile_config(profile)
+        declared = config.get("capabilities")
+        explicitly_declined = config.get("supports_documents") is False
+        if isinstance(declared, Mapping):
+            explicitly_declined |= any(
+                _CAPABILITY_ALIASES.get(
+                    str(name).strip().lower().replace("_", "-"),
+                    str(name).strip().lower().replace("_", "-")) == key
+                and enabled is False
+                for name, enabled in declared.items())
+        return not explicitly_declined
+    return model_supports(profile, key)
 

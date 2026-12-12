@@ -1,4 +1,5 @@
-"""V5 capability-registry HTTP surface — ``GET /api/v5/capabilities``.
+"""V5 capability-registry HTTP surface — ``GET /api/v5/capabilities`` and
+the startup host snapshot at ``GET /api/v5/capabilities/host``.
 
 Additive, flag-gated (``v5.capability_registry`` → 404 while off),
 auth-required. Read-only introspection: the registry AGGREGATES live
@@ -81,3 +82,15 @@ def list_capabilities(request: Request,
     if not v5_flag_enabled(request.app.state.settings, CAP_FLAG):
         raise HTTPException(404, "Not Found")
     return _registry(request).to_dict(request.app.state.settings)
+
+
+@router.get("/host")
+def host_resources(request: Request,
+                   p: Principal = Depends(read_dep)) -> dict:
+    """Privacy-conscious hardware snapshot collected during server startup."""
+    if not v5_flag_enabled(request.app.state.settings, CAP_FLAG):
+        raise HTTPException(404, "Not Found")
+    resources = getattr(request.app.state, "host_resources", None)
+    if not isinstance(resources, dict):
+        raise HTTPException(503, "Host resource discovery is not available.")
+    return {"schema_version": "v1.host-resources", "resources": resources}

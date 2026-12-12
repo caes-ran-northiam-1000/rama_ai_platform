@@ -11,6 +11,7 @@ interface AttachmentChipProps {
   hasFile: boolean
   onOcr: (id: string) => void
   onSaveToSources: (attachment: Attachment) => void
+  onRetryOriginal: (id: string) => void
   onRemove: (id: string) => void
   onShowToast: (message: string) => void
 }
@@ -20,9 +21,23 @@ export function AttachmentChip({
   hasFile,
   onOcr,
   onSaveToSources,
+  onRetryOriginal,
   onRemove,
   onShowToast,
 }: AttachmentChipProps) {
+  const savingOriginal = file.originalStatus === 'saving'
+  const failedOriginal = file.originalStatus === 'failed'
+  const processing = file.status === 'reading' || savingOriginal
+  const effectiveStatus = failedOriginal ? 'failed' : processing ? 'reading' : file.status
+  const statusText = failedOriginal
+    ? 'Original file could not be saved.'
+    : savingOriginal && file.status === 'ready'
+      ? 'Saving original…'
+      : file.status === 'reading'
+        ? file.note && file.note !== 'Attached for this message'
+          ? file.note
+          : 'Reading…'
+        : file.note ?? (file.status === 'ready' ? 'Attached for this message' : file.size ?? 'File')
   const handleSaveExtraction = () => {
     if (!file.text) return
     const blob = new Blob([file.text], { type: 'text/plain' })
@@ -36,7 +51,11 @@ export function AttachmentChip({
   }
 
   return (
-    <div className={`attachment-chip ${file.kind}`}>
+    <div
+      className={`attachment-chip ${file.kind}${processing ? ' is-processing' : ''}${effectiveStatus === 'ready' ? ' is-ready' : ''}${failedOriginal ? ' is-failed' : ''}`}
+      aria-busy={processing}
+      data-testid={`attachment-chip-${file.id}`}
+    >
       {file.kind === 'image' && file.url ? (
         <img src={file.url} alt={file.name} />
       ) : (
@@ -46,12 +65,13 @@ export function AttachmentChip({
       )}
       <span>
         {file.name}
-        <small>
-          {file.status === 'reading'
-            ? 'Reading…'
-            : file.note ?? (file.status === 'ready' ? 'Attached for this message' : file.size ?? 'File')}
-        </small>
+        <small>{statusText}</small>
       </span>
+      {failedOriginal && hasFile && (
+        <button type="button" className="text-button" onClick={() => onRetryOriginal(file.id)}>
+          Retry save
+        </button>
+      )}
       {file.kind === 'image' && file.status === 'unsupported' && hasFile && (
         <button type="button" className="text-button" onClick={() => onOcr(file.id)}>
           Extract text (local OCR)
@@ -62,7 +82,7 @@ export function AttachmentChip({
           Save to Sources
         </button>
       )}
-      {file.status === 'ready' && file.note?.includes('not persisted') && file.text && (
+      {effectiveStatus === 'ready' && file.note?.includes('not persisted') && file.text && (
         <button type="button" className="text-button" onClick={handleSaveExtraction}>
           Save extraction
         </button>

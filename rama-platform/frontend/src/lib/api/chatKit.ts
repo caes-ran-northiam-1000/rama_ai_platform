@@ -5,7 +5,7 @@
  */
 import type {
   BranchOption, ChatMessage, ChatThread, ChatTelemetry, Citation, GuardReport,
-  MessageContext, MessageStatus, Role, Source, SourceAnnotation,
+  MessageAttachment, MessageContext, MessageStatus, Role, Source, SourceAnnotation,
 } from '../../types'
 import { RichReducer, type ContentBlock, type StreamEvent } from '../rich/protocol'
 import { stripThinkBlocks, stripThinkFromBlocks, ThinkTagFilter } from '../chat/thinkFilter'
@@ -36,6 +36,7 @@ export interface RamaMessage {
     grounding?: Record<string, unknown>
     context?: import('../../types').MessageContext
     guard?: import('../../types').GuardReport
+    attachments?: unknown
     retrieval?: Record<string, unknown>
     lineage?: { regenerated_from?: string; supersedes_message_id?: string }
   }
@@ -184,6 +185,14 @@ export function toMessage(threadId: string, m: RamaMessage, i: number,
                    branchOptions?: import('../../types').BranchOption[]): ChatMessage {
   const records = m.data?.sources
   const srcs = records?.map(toSourceRecord)
+  const attachments = Array.isArray(m.data?.attachments)
+    ? m.data.attachments.filter((item: unknown): item is MessageAttachment => {
+      if (!item || typeof item !== 'object') return false
+      const value = item as Record<string, unknown>
+      return typeof value.id === 'string' && typeof value.name === 'string'
+        && typeof value.media_type === 'string' && Number.isFinite(value.size)
+    })
+    : undefined
   const isAssistant = m.role === 'assistant'
   return {
     id: `m${i}-${m.createdAt ?? i}`, threadId,
@@ -198,6 +207,7 @@ export function toMessage(threadId: string, m: RamaMessage, i: number,
     telemetry: m.data?.telemetry as ChatMessage['telemetry'],
     context: m.data?.context,
     guard: m.data?.guard,
+    attachments: attachments?.length ? attachments : undefined,
     lineage: m.data?.lineage,
     serverId: m.id,
     model: typeof m.data?.model === 'string' ? m.data.model : undefined,
@@ -305,6 +315,8 @@ export interface ChatRequestOptions {
   useKnowledge?: boolean
   depth?: 'auto' | 'brief' | 'standard' | 'detailed' | 'expanded' | 'comprehensive' | 'advanced'
   attachmentsText?: string
+  attachmentIds?: string[]
+  attachments?: MessageAttachment[]
   imageAttachments?: Array<{ attachment_id: string; name: string; mime_type: string; data: string }>
   projectId?: string
   regenerateMessageId?: string

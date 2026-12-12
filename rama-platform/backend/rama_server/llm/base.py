@@ -59,6 +59,7 @@ class DocumentPart:
     text: str
     attachment_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    data: str | None = None
 
 
 @dataclass
@@ -140,7 +141,7 @@ def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
 def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
     if isinstance(message.content, str):
         return message.content
-    _require_adapter_parts(message, "Anthropic", (TextPart, ImagePart))
+    _require_adapter_parts(message, "Anthropic", (TextPart, ImagePart, DocumentPart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
@@ -148,19 +149,29 @@ def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
         elif isinstance(part, ImagePart):
             parts.append({"type": "image", "source": {
                 "type": "base64", "media_type": part.media_type, "data": part.data}})
+        elif isinstance(part, DocumentPart):
+            if part.media_type != "application/pdf" or not part.data:
+                raise BackendError("Anthropic adapter accepts native PDF attachments only.")
+            parts.append({"type": "document", "source": {
+                "type": "base64", "media_type": part.media_type, "data": part.data}})
     return parts
 
 
 def gemini_content(message: ChatMessage) -> list[dict[str, Any]]:
     if isinstance(message.content, str):
         return [{"text": message.content}]
-    _require_adapter_parts(message, "Gemini", (TextPart, ImagePart))
+    _require_adapter_parts(message, "Gemini", (TextPart, ImagePart, DocumentPart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
             parts.append({"text": part.text})
         elif isinstance(part, ImagePart):
             parts.append({"inline_data": {"mime_type": part.media_type, "data": part.data}})
+        elif isinstance(part, DocumentPart):
+            if part.media_type != "application/pdf" or not part.data:
+                raise BackendError("Gemini adapter accepts native PDF attachments only.")
+            parts.append({"inline_data": {
+                "mime_type": part.media_type, "data": part.data}})
     return parts
 
 

@@ -1,8 +1,8 @@
 """Document text extraction.
 
-Untrusted binary formats (PDF, DOCX, EPUB, XLSX) are parsed in a child process
-with a wall-clock timeout and a memory-light environment, so a malicious or
-pathological file cannot hang or crash the API server.
+Untrusted binary formats (PDF, DOCX, EPUB, XLSX, PPTX, and ODF) are parsed in a
+child process with a wall-clock timeout and a memory-light environment, so a
+malicious or pathological file cannot hang or crash the API server.
 
 Usage as worker: ``python -m rama_server.rag.parsers <path> <kind>`` prints one
 JSON line ``{"ok": true, "sections": [{"text": ..., "page": n}, ...]}``.
@@ -14,16 +14,25 @@ import html
 import io
 import json
 import os
+import posixpath
 import re
 import shutil
+import stat
+import tempfile
 import subprocess
 import sys
+from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
+import zipfile
 from pathlib import Path
 
 MAX_TEXT_CHARS = 5_000_000
 PARSE_TIMEOUT = 120
 MAX_PDF_OCR_PAGES = 12
 PDF_OCR_TIMEOUT = 8
+MAX_DOCUMENT_ARCHIVE_ENTRIES = 5_000
+MAX_DOCUMENT_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_DOCUMENT_XML_BYTES = 20 * 1024 * 1024
 
 TEXT_KINDS = {".txt": "text", ".md": "text", ".markdown": "text", ".rst": "text",
               ".html": "html", ".htm": "html", ".csv": "csv", ".tsv": "tsv",
@@ -38,11 +47,20 @@ TEXT_KINDS = {".txt": "text", ".md": "text", ".markdown": "text", ".rst": "text"
               ".yaml": "text", ".yml": "text", ".toml": "text", ".xml": "text",
               ".css": "text", ".scss": "text", ".ini": "text", ".conf": "text",
               ".log": "text"}
-BINARY_KINDS = {".pdf": "pdf", ".docx": "docx", ".epub": "epub", ".xlsx": "xlsx"}
+BINARY_KINDS = {
+    ".pdf": "pdf", ".docx": "docx", ".epub": "epub", ".xlsx": "xlsx",
+    ".pptx": "pptx", ".odt": "odt", ".ods": "ods", ".odp": "odp",
+    ".zip": "zip",
+}
 SUPPORTED_EXTENSIONS = sorted({*TEXT_KINDS, *BINARY_KINDS})
 
 # magic-byte checks so the extension cannot lie about the content
-_MAGIC = {"pdf": (b"%PDF-",), "docx": (b"PK\x03\x04",), "epub": (b"PK\x03\x04",), "xlsx": (b"PK\x03\x04",)}
+_MAGIC = {
+    "pdf": (b"%PDF-",), "docx": (b"PK\x03\x04",), "epub": (b"PK\x03\x04",),
+    "xlsx": (b"PK\x03\x04",), "pptx": (b"PK\x03\x04",),
+    "odt": (b"PK\x03\x04",), "ods": (b"PK\x03\x04",), "odp": (b"PK\x03\x04",),
+    "zip": (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"),
+}
 
 
 class ParseError(ValueError):
@@ -705,7 +723,396 @@ def _xlsx(path: str) -> list[dict]:
     return out
 
 
-_WORKERS = {"pdf": _pdf, "docx": _docx, "epub": _epub, "xlsx": _xlsx}
+def _validate_document_archive(archive: zipfile.ZipFile) -> None:
+    infos = archive.infolist()
+    if (len(infos) > MAX_DOCUMENT_ARCHIVE_ENTRIES
+            or sum(info.file_size for info in infos) > MAX_DOCUMENT_ARCHIVE_BYTES):
+        raise ParseError("Office document exceeds safe archive limits.")
+
+
+def _read_archive_xml(archive: zipfile.ZipFile, name: str) -> ET.Element:
+    info = archive.getinfo(name)
+    if info.file_size > MAX_DOCUMENT_XML_BYTES:
+        raise ParseError("Office document contains an oversized XML part.")
+    try:
+        return ET.fromstring(archive.read(name))
+    except DefusedXmlException as exc:
+        raise ParseError("Office document contains unsafe XML.") from exc
+
+
+_ODF_NS = {
+    "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+    "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+    "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+    "draw": "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0",
+}
+MAX_ODF_ROWS = 10_000
+MAX_ODF_COLUMNS = 256
+MAX_ARCHIVE_MEMBERS = 100
+MAX_ARCHIVE_MEMBER_BYTES = 25 * 1024 * 1024
+
+
+def _read_odf_root(path: str, expected_mimetype: str) -> ET.Element:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            _validate_document_archive(archive)
+            mimetype_info = archive.getinfo("mimetype")
+            if mimetype_info.file_size > 128:
+                raise ParseError("OpenDocument package has an invalid mimetype entry.")
+            mimetype = archive.read(mimetype_info).decode("ascii").strip()
+            if mimetype != expected_mimetype:
+                raise ParseError("OpenDocument package type does not match its extension.")
+            return _read_archive_xml(archive, "content.xml")
+    except ParseError:
+        raise
+    except (OSError, KeyError, UnicodeDecodeError, zipfile.BadZipFile,
+            ET.ParseError, RuntimeError) as exc:
+        raise ParseError("OpenDocument package is invalid or could not be read.") from exc
+
+
+def _odf_text(element: ET.Element) -> str:
+    return re.sub(r"\s+", " ", "".join(element.itertext())).strip()
+
+
+def _odf_repeat(element: ET.Element, attribute: str, maximum: int) -> int:
+    raw = element.attrib.get(f"{{{_ODF_NS['table']}}}{attribute}", "1")
+    try:
+        count = int(raw)
+    except ValueError as exc:
+        raise ParseError("OpenDocument contains an invalid repeated-cell count.") from exc
+    if count < 1 or count > maximum:
+        raise ParseError("OpenDocument exceeds safe row or column limits.")
+    return count
+
+
+def _odf_cell_text(cell: ET.Element) -> str:
+    paragraphs = [
+        _odf_text(paragraph)
+        for paragraph in cell.findall(f".//{{{_ODF_NS['text']}}}p")
+    ]
+    text = " ".join(part for part in paragraphs if part)
+    if text:
+        return text
+    return (cell.attrib.get(f"{{{_ODF_NS['office']}}}string-value")
+            or cell.attrib.get(f"{{{_ODF_NS['office']}}}value")
+            or "")
+
+
+def _odf_table_rows(table: ET.Element) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for row in table.findall(f".//{{{_ODF_NS['table']}}}table-row"):
+        cells: list[str] = []
+        for cell in row:
+            if cell.tag not in {
+                f"{{{_ODF_NS['table']}}}table-cell",
+                f"{{{_ODF_NS['table']}}}covered-table-cell",
+            }:
+                continue
+            repeat = _odf_repeat(cell, "number-columns-repeated", MAX_ODF_COLUMNS)
+            value = _odf_cell_text(cell).replace("|", "\\|")
+            if len(cells) + repeat > MAX_ODF_COLUMNS:
+                raise ParseError("OpenDocument table exceeds the column limit.")
+            cells.extend([value] * repeat)
+        if any(cells):
+            repeat = _odf_repeat(row, "number-rows-repeated", MAX_ODF_ROWS)
+            if len(rows) + repeat > MAX_ODF_ROWS:
+                raise ParseError("OpenDocument table exceeds the row limit.")
+            rows.extend([cells.copy() for _ in range(repeat)])
+        if len(rows) >= MAX_ODF_ROWS:
+            break
+    return rows
+
+
+def _odf_markdown_table(rows: list[list[str]]) -> str:
+    if not rows:
+        return ""
+    width = max(len(row) for row in rows)
+    normalized = [row + [""] * (width - len(row)) for row in rows]
+    return "\n".join([
+        "| " + " | ".join(normalized[0]) + " |",
+        "|" + " --- |" * width,
+        *("| " + " | ".join(row) + " |" for row in normalized[1:]),
+    ])
+
+
+def _bounded_document_sections(sections: list[dict]) -> list[dict]:
+    remaining = MAX_TEXT_CHARS
+    result = []
+    for section in sections:
+        text = str(section.get("text") or "")
+        if not text:
+            continue
+        if len(text) > remaining:
+            if remaining:
+                result.append({**section, "text": text[:remaining]})
+            break
+        result.append(section)
+        remaining -= len(text)
+        if remaining <= 0:
+            break
+    return result
+
+
+def _odt(path: str) -> list[dict]:
+    root = _read_odf_root(path, "application/vnd.oasis.opendocument.text")
+    body = root.find(f".//{{{_ODF_NS['office']}}}text")
+    if body is None:
+        raise ParseError("ODT contains no text body.")
+    sections: list[dict] = []
+
+    def walk(element: ET.Element) -> None:
+        for child in element:
+            if child.tag in {
+                f"{{{_ODF_NS['text']}}}p",
+                f"{{{_ODF_NS['text']}}}h",
+            }:
+                text = _odf_text(child)
+                if text:
+                    if child.tag == f"{{{_ODF_NS['text']}}}h":
+                        try:
+                            level = int(child.attrib.get(
+                                f"{{{_ODF_NS['text']}}}outline-level", "1"))
+                        except ValueError:
+                            level = 1
+                        text = f"{'#' * max(1, min(level, 6))} {text}"
+                    sections.append({"text": text})
+            elif child.tag == f"{{{_ODF_NS['table']}}}table":
+                table = _odf_markdown_table(_odf_table_rows(child))
+                if table:
+                    sections.append({"text": table})
+            else:
+                walk(child)
+
+    walk(body)
+    if not sections:
+        raise ParseError("ODT contains no extractable text.")
+    return _bounded_document_sections(sections)
+
+
+def _ods(path: str) -> list[dict]:
+    root = _read_odf_root(path, "application/vnd.oasis.opendocument.spreadsheet")
+    spreadsheet = root.find(f".//{{{_ODF_NS['office']}}}spreadsheet")
+    if spreadsheet is None:
+        raise ParseError("ODS contains no spreadsheet.")
+    sections = []
+    for sheet_number, table in enumerate(
+            spreadsheet.findall(f".//{{{_ODF_NS['table']}}}table"), start=1):
+        rows = _odf_table_rows(table)
+        text = _odf_markdown_table(rows)
+        if text:
+            name = table.attrib.get(f"{{{_ODF_NS['table']}}}name") or f"Sheet {sheet_number}"
+            sections.append({"text": f"# {name}\n\n{text}", "heading": name})
+    if not sections:
+        raise ParseError("ODS contains no extractable cell text.")
+    return _bounded_document_sections(sections)
+
+
+def _odp(path: str) -> list[dict]:
+    root = _read_odf_root(path, "application/vnd.oasis.opendocument.presentation")
+    presentation = root.find(f".//{{{_ODF_NS['office']}}}presentation")
+    if presentation is None:
+        raise ParseError("ODP contains no presentation.")
+    sections = []
+    for number, page in enumerate(
+            presentation.findall(f".//{{{_ODF_NS['draw']}}}page"), start=1):
+        lines = []
+
+        def walk(element: ET.Element, slide_lines: list[str]) -> None:
+            for child in element:
+                if child.tag in {
+                    f"{{{_ODF_NS['text']}}}h",
+                    f"{{{_ODF_NS['text']}}}p",
+                }:
+                    text = _odf_text(child)
+                    if text:
+                        slide_lines.append(text)
+                elif child.tag == f"{{{_ODF_NS['table']}}}table":
+                    table_text = _odf_markdown_table(_odf_table_rows(child))
+                    if table_text:
+                        slide_lines.append(table_text)
+                else:
+                    walk(child, slide_lines)
+
+        walk(page, lines)
+        if lines:
+            sections.append({"text": f"# Slide {number}\n\n" + "\n".join(lines),
+                             "page": number})
+    if not sections:
+        raise ParseError("ODP contains no extractable slide text.")
+    return _bounded_document_sections(sections)
+
+
+def _pptx(path: str) -> list[dict]:
+    drawing_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    presentation_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    office_rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    package_rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            _validate_document_archive(archive)
+            names = set(archive.namelist())
+            presentation = _read_archive_xml(archive, "ppt/presentation.xml")
+            relationships = _read_archive_xml(
+                archive, "ppt/_rels/presentation.xml.rels")
+            targets = {
+                relation.attrib["Id"]: relation.attrib["Target"]
+                for relation in relationships.findall(
+                    f"{{{package_rel_ns}}}Relationship")
+                if relation.attrib.get("Type", "").endswith("/slide")
+                and "Id" in relation.attrib and "Target" in relation.attrib
+            }
+            slide_paths = []
+            for slide_id in presentation.findall(
+                    f".//{{{presentation_ns}}}sldId"):
+                relation_id = slide_id.attrib.get(f"{{{office_rel_ns}}}id")
+                target = targets.get(relation_id or "")
+                if not target:
+                    continue
+                member = (posixpath.normpath(target.lstrip("/"))
+                          if target.startswith("/")
+                          else posixpath.normpath(posixpath.join("ppt", target)))
+                if (not member.startswith("ppt/slides/")
+                        or member.startswith("ppt/slides/../")
+                        or member not in names):
+                    raise ParseError("PPTX contains an invalid slide reference.")
+                slide_paths.append(member)
+
+            sections = []
+            for number, member in enumerate(slide_paths, start=1):
+                slide = _read_archive_xml(archive, member)
+                lines = []
+                for shape in slide.findall(f".//{{{presentation_ns}}}sp"):
+                    text_body = shape.find(
+                        f"{{{presentation_ns}}}txBody")
+                    if text_body is None:
+                        continue
+                    for paragraph in text_body.findall(f"{{{drawing_ns}}}p"):
+                        text = "".join(
+                            node.text or ""
+                            for node in paragraph.findall(f".//{{{drawing_ns}}}t")
+                        ).strip()
+                        if text:
+                            lines.append(text)
+
+                for frame in slide.findall(
+                        f".//{{{presentation_ns}}}graphicFrame"):
+                    table = frame.find(f".//{{{drawing_ns}}}tbl")
+                    if table is None:
+                        continue
+                    rows = []
+                    for row in table.findall(f"{{{drawing_ns}}}tr"):
+                        cells = []
+                        for cell in row.findall(f"{{{drawing_ns}}}tc"):
+                            cell_text = " ".join(
+                                text.text or ""
+                                for text in cell.findall(f".//{{{drawing_ns}}}t")
+                            ).strip()
+                            cells.append(cell_text.replace("|", "\\|"))
+                        if any(cells):
+                            rows.append(cells)
+                    if rows:
+                        width = max(len(row) for row in rows)
+                        rows = [row + [""] * (width - len(row)) for row in rows]
+                        lines.append("| " + " | ".join(rows[0]) + " |")
+                        lines.append("|" + " --- |" * width)
+                        lines.extend(
+                            "| " + " | ".join(row) + " |" for row in rows[1:])
+
+                for picture in slide.findall(f".//{{{presentation_ns}}}pic"):
+                    properties = picture.find(
+                        f"./{{{presentation_ns}}}nvPicPr/"
+                        f"{{{presentation_ns}}}cNvPr")
+                    if properties is None:
+                        continue
+                    description = (properties.attrib.get("descr")
+                                   or properties.attrib.get("title") or "").strip()
+                    if description:
+                        lines.append(f"[Image description: {description}]")
+
+                if lines:
+                    sections.append({
+                        "text": f"# Slide {number}\n\n" + "\n".join(lines),
+                        "page": number,
+                    })
+    except ParseError:
+        raise
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError, RuntimeError) as exc:
+        raise ParseError("PPTX package is invalid or could not be read.") from exc
+
+    if not sections:
+        raise ParseError("PPTX contains no extractable slide text.")
+    return _bounded_document_sections(sections)
+
+
+def _zip(path: str) -> list[dict]:
+    sections = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            infos = archive.infolist()
+            _validate_document_archive(archive)
+            if len(infos) > MAX_ARCHIVE_MEMBERS:
+                raise ParseError("ZIP archive exceeds the supported member count.")
+
+            with tempfile.TemporaryDirectory(prefix="rama-archive-") as temp_dir:
+                temp_root = Path(temp_dir)
+                for index, info in enumerate(infos):
+                    if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
+                        continue
+                    suffix = Path(info.filename.replace("\\", "/")).suffix.lower()
+                    kind = TEXT_KINDS.get(suffix) or BINARY_KINDS.get(suffix)
+                    if not kind or kind == "zip":
+                        continue
+                    filename = re.sub(
+                        r"[\x00-\x1f\x7f]", "",
+                        posixpath.basename(info.filename.replace("\\", "/")),
+                    ).strip()[:255] or f"member-{index}"
+                    if info.flag_bits & 0x1:
+                        sections.append({"text": (
+                            f"Archive member {json.dumps(filename)} was skipped: "
+                            "encrypted entries are not supported.")})
+                        continue
+                    if info.file_size > MAX_ARCHIVE_MEMBER_BYTES:
+                        sections.append({"text": (
+                            f"Archive member {json.dumps(filename)} was skipped: "
+                            "it exceeds the 25 MB per-file limit.")})
+                        continue
+                    member_path = temp_root / f"member-{index}{suffix}"
+                    member_path.write_bytes(archive.read(info))
+                    try:
+                        extracted = (
+                            _WORKERS[kind](str(member_path))
+                            if kind in _WORKERS
+                            else parse_text_kind(member_path, kind)
+                        )
+                    except (ParseError, ImportError) as exc:
+                        sections.append({"text": (
+                            f"Archive member {json.dumps(filename)} could not be "
+                            f"parsed: {exc}")})
+                        continue
+                    for section in extracted:
+                        text = str(section.get("text") or "")
+                        if text:
+                            sections.append({
+                                **section,
+                                "text": (
+                                    f"### Archive member: {json.dumps(filename)}\n\n"
+                                    f"{text}"),
+                            })
+    except ParseError:
+        raise
+    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise ParseError("ZIP archive is invalid or could not be read.") from exc
+
+    if not sections:
+        raise ParseError("ZIP archive contains no supported documents or text files.")
+    return _bounded_document_sections(sections)
+
+
+_WORKERS = {
+    "pdf": _pdf, "docx": _docx, "epub": _epub, "xlsx": _xlsx,
+    "pptx": _pptx, "odt": _odt, "ods": _ods, "odp": _odp, "zip": _zip,
+}
 
 
 def parse_binary_isolated(path: Path, kind: str, timeout: int = PARSE_TIMEOUT) -> list[dict]:
