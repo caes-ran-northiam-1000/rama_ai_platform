@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getAttachment: vi.fn(),
   attachmentContentUrl: vi.fn(),
   state: {
+    dark: false,
     previewAttachment: {
       id: 'attachment-1',
       name: 'notes.md',
@@ -31,22 +32,40 @@ vi.mock('../../lib/api/client', () => ({
   },
 }))
 
+vi.mock('../../vendor/preview-kit', () => ({
+  PreviewPane: ({ source, theme }: {
+    source: { kind: string; url?: string; name?: string } | null
+    theme: string
+  }) => (
+    <div
+      data-testid="preview-kit-pane"
+      data-source-url={source?.url}
+      data-source-name={source?.name}
+      data-theme={theme}
+    />
+  ),
+}))
+
 vi.mock('../common/Icon', () => ({ default: () => null }))
 
 describe('AttachmentPreviewPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getAttachment.mockResolvedValue(mocks.state.previewAttachment)
-    mocks.attachmentContentUrl.mockReturnValue('/api/attachments/attachment-1/content')
+    mocks.attachmentContentUrl.mockReturnValue('/api/chat/attachments/attachment-1/content')
   })
 
-  it('loads attachment metadata and keeps the viewer as an integration slot', async () => {
+  it('loads the original attachment in the portable preview viewer', async () => {
     render(<AttachmentPreviewPanel />)
 
     expect(screen.getByRole('dialog', { name: 'notes.md' })).toBeTruthy()
-    expect(screen.getByText('Preview engine placeholder')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Download original' }).getAttribute('href'))
-      .toBe('/api/attachments/attachment-1/content')
+    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-source-url'))
+      .toBe('/api/chat/attachments/attachment-1/content')
+    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-source-name'))
+      .toBe('notes.md')
+    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-theme')).toBe('light')
+    expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href'))
+      .toBe('/api/chat/attachments/attachment-1/content')
     await waitFor(() => expect(mocks.getAttachment).toHaveBeenCalledWith('attachment-1'))
   })
 

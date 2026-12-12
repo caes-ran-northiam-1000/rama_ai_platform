@@ -1,0 +1,105 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--pk-fg);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--pk-border);
+  font-size: 13px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.button {
+  padding: 3px 8px;
+  border: 1px solid var(--pk-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pk-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--pk-surface);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--pk-focus);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--pk-muted);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--pk-muted);
+  background: var(--pk-surface);
+  border-bottom: 1px solid var(--pk-border);
+}
+
+.error {
+  padding: 24px;
+  color: var(--pk-fg);
+}
+
+.error pre {
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--pk-surface);
+  font-size: 12px;
+}
+
+.plain {
+  margin: 0;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+}
+
+/* Line numbers for Shiki output. :global keeps Shiki's unhashed class names. */
+.code pre {
+  counter-reset: line;
+  margin: 0;
+  padding: 8px 0;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow: auto;
+}
+
+.code :global(.line)::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 3em;
+  margin-right: 1em;
+  text-align: right;
+  color: var(--pk-muted);
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

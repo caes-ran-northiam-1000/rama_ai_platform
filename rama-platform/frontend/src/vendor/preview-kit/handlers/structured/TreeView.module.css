@@ -1,0 +1,47 @@
+.tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--pk-fg);
+}
+
+.list {
+  margin: 0;
+  padding-left: 18px;
+  list-style: none;
+  border-left: 1px dashed var(--pk-border);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--pk-focus);
+  outline-offset: 2px;
+}
+
+.leaf {
+  padding-left: 18px;
+}
+
+.key {
+  color: var(--pk-focus);
+}
+
+.value {
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--pk-muted);
+}

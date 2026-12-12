@@ -1,0 +1,96 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--pk-fg);
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 16px;
+  overflow: hidden;
+  background: var(--pk-surface);
+}
+
+.title {
+  margin: 0;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.video {
+  max-width: 100%;
+  max-height: 100%;
+  background: #000;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--pk-border);
+}
+
+.range {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.volume {
+  width: 90px;
+}
+
+.time {
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--pk-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.button {
+  min-width: 64px;
+  padding: 3px 10px;
+  border: 1px solid var(--pk-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pk-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--pk-surface);
+}
+
+.select {
+  padding: 2px 4px;
+  border: 1px solid var(--pk-border);
+  border-radius: 4px;
+  background: var(--pk-bg);
+  color: var(--pk-fg);
+  font: inherit;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--pk-muted);
+}
+
+.button:focus-visible,
+.range:focus-visible,
+.select:focus-visible,
+.label input:focus-visible {
+  outline: 2px solid var(--pk-focus);
+  outline-offset: 2px;
+}

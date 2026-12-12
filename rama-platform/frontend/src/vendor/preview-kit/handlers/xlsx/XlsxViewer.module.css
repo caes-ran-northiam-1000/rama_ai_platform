@@ -1,0 +1,66 @@
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--pk-border);
+}
+
+.tab {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--pk-border);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--pk-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabActive {
+  background: var(--pk-surface);
+  font-weight: 600;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--pk-focus);
+  outline-offset: 2px;
+}
+
+.wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  max-width: 320px;
+  padding: 4px 8px;
+  border-right: 1px solid var(--pk-border);
+  border-bottom: 1px solid var(--pk-border);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--pk-surface);
+  font-weight: 600;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

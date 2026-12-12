@@ -1,0 +1,22 @@
+/* Scoped to the wrapper, so nothing leaks onto the host page's :root */
+[data-theme="light"] {
+  --pk-bg: #ffffff;
+  --pk-fg: #1a1a1a;
+  --pk-surface: #f7f7f8;
+  --pk-border: #e2e2e6;
+  --pk-muted: #5f6368;
+  --pk-focus: #1a73e8;
+}
+
+[data-theme="dark"] {
+  --pk-bg: #121214;
+  --pk-fg: #ececf1;
+  --pk-surface: #1c1c20;
+  --pk-border: #2e2e36;
+  --pk-muted: #9a9aa6;
+  --pk-focus: #8ab4f8;
+}
+
+.pk-theme {
+  height: 100%;
+}

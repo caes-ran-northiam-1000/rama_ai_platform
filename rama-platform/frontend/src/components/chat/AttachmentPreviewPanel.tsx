@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { MessageAttachment } from '../../types'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import { useFocusTrap } from '../../lib/useFocusTrap'
 import { api } from '../../lib/api/client'
+import { PreviewPane, type PreviewSource } from '../../vendor/preview-kit'
 import Icon from '../common/Icon'
 import './attachment-preview.css'
 
-function attachmentKind(attachment: MessageAttachment): string {
+function attachmentKind(attachment: MessageAttachment | null): string {
+  if (!attachment) return 'File'
   const type = attachment.media_type.toLowerCase()
   if (type.startsWith('image/')) return 'Image'
   if (type.startsWith('video/')) return 'Video'
@@ -24,7 +26,10 @@ function formatSize(bytes: number): string {
 
 export default function AttachmentPreviewPanel() {
   const actions = useAppActions()
-  const { attachment } = useAppState(state => ({ attachment: state.previewAttachment }))
+  const { attachment, dark } = useAppState(state => ({
+    attachment: state.previewAttachment,
+    dark: state.dark,
+  }))
   const [loadState, setLoadState] = useState<{
     id: string
     metadata?: MessageAttachment
@@ -58,13 +63,23 @@ export default function AttachmentPreviewPanel() {
     return () => { document.body.style.overflow = previous }
   }, [attachmentId])
 
-  if (!attachment) return null
-  const metadata = loadState?.id === attachment.id ? loadState.metadata ?? null : null
-  const loading = loadState?.id !== attachment.id
-  const error = loadState?.id === attachment.id ? loadState.error ?? null : null
+  const metadata = attachment && loadState?.id === attachment.id
+    ? loadState.metadata ?? null
+    : null
+  const loading = Boolean(attachment && loadState?.id !== attachment.id)
+  const error = attachment && loadState?.id === attachment.id ? loadState.error ?? null : null
   const current = metadata ?? attachment
-  const contentUrl = api.chat.attachmentContentUrl(current.id)
+  const currentId = current?.id
+  const currentName = current?.name
+  const contentUrl = currentId ? api.chat.attachmentContentUrl(currentId) : ''
   const kind = attachmentKind(current)
+  const source = useMemo<PreviewSource | null>(() => currentId && currentName ? ({
+    kind: 'url',
+    url: contentUrl,
+    name: currentName,
+  }) : null, [contentUrl, currentId, currentName])
+
+  if (!attachment || !current || !source) return null
 
   return (
     <div className="attachment-preview-layer">
@@ -102,21 +117,21 @@ export default function AttachmentPreviewPanel() {
         <div className="attachment-preview-meta" aria-label="File details">
           <span>{current.media_type || 'Unknown file type'}</span>
           <span>{formatSize(current.size)}</span>
+          <a className="btn s" href={contentUrl} download={current.name}>
+            <Icon name="download" size={14} /> Download
+          </a>
         </div>
 
         <div className="attachment-preview-body">
           {loading && <div className="attachment-preview-status" role="status">Loading attachment details…</div>}
           {error && <div className="attachment-preview-error" role="alert">{error}</div>}
-          <div className="attachment-preview-engine" data-preview-engine-slot>
-            <Icon name="paperclip" size={28} />
-            <strong>Preview engine placeholder</strong>
-            <p>
-              The {kind.toLowerCase()} viewer is intentionally left as an integration slot
-              for your portable preview package.
-            </p>
-            <a className="btn s" href={contentUrl} download={current.name}>
-              <Icon name="download" size={15} /> Download original
-            </a>
+          <div className="attachment-preview-viewer">
+            <PreviewPane
+              source={source}
+              theme={dark ? 'dark' : 'light'}
+              defaultPanelOpen={false}
+              label={`${kind} preview`}
+            />
           </div>
         </div>
       </aside>

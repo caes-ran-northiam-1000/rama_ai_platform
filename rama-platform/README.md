@@ -110,17 +110,20 @@ Chat attachment originals are stored in the owning account's data directory
 (25 MB per file, 250 MB total per account), referenced by user messages, and
 removed when their last linked conversation is deleted. Attachments have
 owner-checked metadata and content routes. Message attachment buttons open a
-responsive preview-panel shell with a download action; the actual text, image,
-video, and PDF viewer engine remains an intentional placeholder for the
-portable preview package. The **Files & Attachments** workspace lists chat
-attachments and saved artifacts, groups them by file type, and links attached
-files back to their conversations. Account data exports include each retained
-original file as base64 alongside its metadata and extracted text.
+responsive preview drawer backed by the MIT-licensed preview-kit source
+vendored at `frontend/src/vendor/preview-kit`. It detects file types from names
+and signatures and previews text/code, Markdown, HTML, PDF, DOCX, XLSX/CSV,
+PPTX, images, audio, video, archives, and supported 3D files; unsupported or
+failed previews retain a download fallback. The **Files & Attachments**
+workspace lists chat attachments and saved artifacts, groups them by file
+type, and links attached files back to their conversations. Account data
+exports include each retained original file as base64 alongside its metadata
+and extracted text.
 
 | Modality | Current tested path | Important boundary |
 |---|---|---|
 | Text | Streaming chat and structured JSON/content blocks | WebSocket parity and tool-use interoperability are not complete. |
-| Documents | Text, Markdown, HTML, CSV/TSV, JSON/JSONL, PDF, DOCX, XLSX, PPTX (slide text, tables, and image descriptions); ODT/ODS/ODP (text, tables, and slide text); ZIP archives of supported files; EPUB with the `epub` extra. Original chat files are retained; Anthropic/Gemini can receive native PDF bytes, while other PDFs use bounded extraction plus up to four rendered pages through the native-image or local vision route when configured. Scanned PDF OCR is available with the `pdf-ocr` extra plus Tesseract on `PATH`. Markdown-to-PPTX generation is available through the `pptx` extra; XLSX parsing/export needs `openpyxl` (`xlsx` extra). | ZIP extraction is bounded and does not recurse into nested archives. The chat preview-engine slot is a placeholder pending the portable viewer package. Embedded slide charts/media extraction and arbitrary PPTX layout generation are not supported. Existing exports include PDF, DOCX, XLSX, PPTX, HTML, text, and Markdown. |
+| Documents | Text, Markdown, HTML, CSV/TSV, JSON/JSONL, PDF, DOCX, XLSX, PPTX (slide text, tables, and image descriptions); ODT/ODS/ODP (text, tables, and slide text); ZIP archives of supported files; EPUB with the `epub` extra. Original chat files are retained; Anthropic/Gemini can receive native PDF bytes, while other PDFs use bounded extraction plus up to four rendered pages through the native-image or local vision route when configured. Scanned PDF OCR is available with the `pdf-ocr` extra plus Tesseract on `PATH`. Markdown-to-PPTX generation is available through the `pptx` extra; XLSX parsing/export needs `openpyxl` (`xlsx` extra). | ZIP extraction is bounded and does not recurse into nested archives. Preview coverage depends on the vendored viewer's supported formats; unsupported formats can still be downloaded. Embedded slide charts/media extraction and arbitrary PPTX layout generation are not supported. Existing exports include PDF, DOCX, XLSX, PPTX, HTML, text, and Markdown. |
 | Images | PNG/JPEG/WebP chat input through a native image-capable profile or local vision sidecar; GIF/TIFF/BMP are normalized to JPEG; HEIC/HEIF conversion is available with the `image-heic` extra. The composer exposes browser camera capture where supported, and local Tesseract OCR supports raster conversion. | General image editing and model-generated raster images are not a uniform provider capability. |
 | Audio | Local speech-to-text through `whisper.cpp` plus `ffmpeg`/`ffprobe` and a configured Whisper model; transcript segments include timestamps when SRT output is available. Audio blocks and local TTS with engine/voice selection exist. | Speaker diarization, streamed audio output, and music generation are not yet a portable end-to-end contract. |
 | Video | Local bounded frame sampling and FFmpeg scene-change detection through `ffmpeg`/`ffprobe`; scene frames use the image/vision route and audio tracks can use local timestamped transcription. Uniform sampling is the explicit fallback when scene detection times out or finds no changes. | Whole-video temporal reasoning, generated clips, and narrated-slide export are not end-to-end features yet. |

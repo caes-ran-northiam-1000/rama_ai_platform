@@ -1,0 +1,31 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--pk-fg);
+}
+
+.title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.body,
+.meta {
+  margin: 0;
+  color: var(--pk-muted);
+}
+
+.detail {
+  max-width: 100%;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--pk-surface);
+  font-size: 12px;
+}

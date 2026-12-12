@@ -1,0 +1,30 @@
+.doc {
+  max-width: 820px;
+  margin: 0 auto;
+  line-height: 1.6;
+  color: var(--pk-fg);
+  overflow-wrap: anywhere;
+}
+
+.doc a {
+  color: var(--pk-focus);
+}
+
+.doc img {
+  max-width: 100%;
+  height: auto;
+}
+
+.doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.doc th,
+.doc td {
+  padding: 6px 8px;
+  border: 1px solid var(--pk-border);
+  text-align: left;
+  vertical-align: top;
+}

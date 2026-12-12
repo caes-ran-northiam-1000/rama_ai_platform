@@ -1,0 +1,12 @@
+.image {
+  display: block;
+  margin: 0 auto;
+  height: auto;
+  transition: transform 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image {
+    transition: none;
+  }
+}
