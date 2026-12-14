@@ -195,3 +195,110 @@ def test_gemini_video_frame_fallback_requires_explicit_frames():
     assert encoded == [{"inline_data": {"mime_type": "image/jpeg", "data": "ZnJhbWU="}}]
     with pytest.raises(BackendError, match="requires video data"):
         gemini_content(ChatMessage("user", [VideoPart("video", "video/mp4")]))
+
+
+def test_anthropic_native_tool_call_events_and_payload_mapping():
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.contracts import AdapterRequest, GenParams, Usage
+
+    class Response:
+        status_code = 200
+        text = ""
+        def json(self):
+            return {
+                "content": [{"type": "tool_use", "id": "toolu_1",
+                             "name": "lookup", "input": {"id": "A1"}}],
+                "stop_reason": "tool_use",
+                "usage": {"input_tokens": 9, "output_tokens": 3},
+            }
+
+    class Client:
+        async def post(self, path, json, headers):
+            self.path, self.payload, self.headers = path, json, headers
+            return Response()
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "anthropic", "claude-test"
+    backend.base_url, backend.api_key = "https://api.anthropic.com", "test-key"
+    backend.client = Client()
+    tool = ToolDefinition("lookup", "Find a record", {
+        "type": "object", "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+    })
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "find A1")], params=GenParams(),
+        tools=[tool], tool_choice="required")
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+    events = asyncio.run(collect())
+    assert any(isinstance(event, ToolCall) and event.call_id == "toolu_1"
+               and event.arguments == {"id": "A1"} for event in events)
+    assert any(isinstance(event, Usage) and event.total_tokens == 12
+               for event in events)
+    assert backend.client.payload["tools"][0]["input_schema"]["type"] == "object"
+    assert backend.client.payload["tool_choice"] == {"type": "any"}
+
+
+def test_gemini_native_structured_output_and_usage_events():
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.contracts import AdapterRequest, GenParams, StructuredOutput, Usage
+
+    class Response:
+        status_code = 200
+        text = ""
+        def json(self):
+            return {
+                "candidates": [{
+                    "content": {"parts": [{"text": '{"answer":"42"}'}]},
+                    "finishReason": "STOP",
+                }],
+                "usageMetadata": {
+                    "promptTokenCount": 7, "candidatesTokenCount": 4,
+                    "totalTokenCount": 11,
+                },
+            }
+
+    class Client:
+        async def post(self, path, json, headers):
+            self.path, self.payload, self.headers = path, json, headers
+            return Response()
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "gemini", "gemini-test"
+    backend.base_url, backend.api_key = "https://generativelanguage.googleapis.com", "test-key"
+    backend.client = Client()
+    spec = StructuredOutputSpec(schema={
+        "type": "object", "required": ["answer"],
+        "properties": {"answer": {"type": "string"}},
+        "additionalProperties": False,
+    })
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "answer")], params=GenParams(),
+        response_format=spec)
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+    events = asyncio.run(collect())
+    assert any(isinstance(event, StructuredOutput)
+               and event.value == {"answer": "42"} for event in events)
+    assert any(isinstance(event, Usage) and event.total_tokens == 11
+               for event in events)
+    assert backend.client.payload["generationConfig"]["responseMimeType"] == "application/json"
+    assert backend.client.payload["generationConfig"]["responseSchema"]["type"] == "object"
+
+
+def test_provider_registry_exposes_bounded_latency_percentiles_and_usage():
+    from rama_server.llm.orchestration import ModelProviderRegistry
+    registry = ModelProviderRegistry()
+    registry.register(__import__(
+        "rama_server.llm.orchestration", fromlist=["ModelProvider"]
+    ).ModelProvider("metrics", OpenAICompatBackend.__new__(OpenAICompatBackend)))
+    for latency in (10, 20, 30, 40, 50):
+        registry.record_success("metrics", latency)
+    registry.record_usage("metrics", 100, 25, 0.0042)
+    health = registry.health("metrics")
+    assert health["latency_p50_ms"] == 30
+    assert health["latency_p95_ms"] == 50
+    assert health["latency_sample_count"] == 5
+    assert health["input_tokens"] == 100
+    assert health["output_tokens"] == 25
+    assert health["estimated_cost"] == 0.0042

@@ -7,6 +7,7 @@ protocol encoding.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import threading
 import time
@@ -16,9 +17,11 @@ from typing import Any
 
 from .base import BackendError, ChatMessage, GenParams, ModelBackend
 from .contracts import (AdapterRequest, Completed, ProviderError, ProviderEvent,
-                        ToolCall, backend_events, validate_tool_call)
+                        ToolCall, Usage, backend_events, validate_tool_call)
 from .capabilities import MODEL_CAPABILITIES
 from .contracts import normalize_routing_policy
+
+log = logging.getLogger(__name__)
 
 _RETRYABLE = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b", re.IGNORECASE)
 
@@ -117,6 +120,10 @@ class _ProviderHealth:
     last_success_at: float | None = None
     last_failure_at: float | None = None
     open_until: float = 0.0
+    latency_samples_ms: list[float] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated_cost: float = 0.0
 
 
 class ModelProviderRegistry:
@@ -156,11 +163,23 @@ class ModelProviderRegistry:
                 return {"state": "unregistered"}
             now = time.monotonic()
             status = "half_open" if state.state == "open" and now >= state.open_until else state.state
+            samples = sorted(state.latency_samples_ms)
+            def percentile(fraction: float) -> float | None:
+                if not samples:
+                    return None
+                index = min(len(samples) - 1, max(0, int((len(samples) - 1) * fraction + 0.5)))
+                return round(samples[index], 2)
             return {
                 "state": status, "successes": state.successes,
                 "failures": state.failures,
                 "consecutive_failures": state.consecutive_failures,
                 "latency_ema_ms": state.latency_ema_ms,
+                "latency_p50_ms": percentile(0.50),
+                "latency_p95_ms": percentile(0.95),
+                "latency_sample_count": len(samples),
+                "input_tokens": state.input_tokens,
+                "output_tokens": state.output_tokens,
+                "estimated_cost": round(state.estimated_cost, 8),
                 "last_error": state.last_error,
                 "last_success_at": state.last_success_at,
                 "last_failure_at": state.last_failure_at,
@@ -181,6 +200,19 @@ class ModelProviderRegistry:
             state.latency_ema_ms = (latency if state.latency_ema_ms is None else
                                     self.latency_alpha * latency
                                     + (1 - self.latency_alpha) * state.latency_ema_ms)
+            state.latency_samples_ms.append(latency)
+            if len(state.latency_samples_ms) > 256:
+                del state.latency_samples_ms[:-256]
+
+    def record_usage(self, provider_id: str, input_tokens: int,
+                     output_tokens: int, estimated_cost: float) -> None:
+        with self._lock:
+            state = self._health.get(provider_id)
+            if state is None:
+                return
+            state.input_tokens += max(0, int(input_tokens))
+            state.output_tokens += max(0, int(output_tokens))
+            state.estimated_cost += max(0.0, float(estimated_cost))
 
     def record_failure(self, provider_id: str, error: BaseException) -> None:
         with self._lock:
@@ -303,6 +335,10 @@ class ModelRouter:
             attempted.add(provider.provider_id)
             if on_provider_selected is not None:
                 on_provider_selected(provider.provider_id)
+            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d",
+                     provider.provider_id, request.strategy,
+                     ",".join(sorted(request.capabilities)),
+                     provider.estimated_cost(request), provider.is_local, attempt + 1)
             started = time.perf_counter()
             emitted = False
             routed_params = replace(
@@ -364,6 +400,10 @@ class ModelRouter:
                 raise BackendError("No provider satisfies the requested event capabilities.")
             provider = ranked[0]
             attempted.add(provider.provider_id)
+            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d mode=events",
+                     provider.provider_id, route.strategy,
+                     ",".join(sorted(route.capabilities)),
+                     provider.estimated_cost(route), provider.is_local, attempt + 1)
             started = time.perf_counter()
             emitted = False
             backend = provider.backend
@@ -397,6 +437,17 @@ class ModelRouter:
                         return
                     if isinstance(event, ToolCall):
                         validate_tool_call(event, adapter_request.tools)
+                    if isinstance(event, Usage):
+                        actual_cost = event.estimated_cost
+                        if actual_cost is None:
+                            actual_cost = (
+                                event.input_tokens * provider.input_cost_per_1k
+                                + event.output_tokens * provider.output_cost_per_1k
+                            ) / 1000.0
+                            event = replace(event, estimated_cost=actual_cost)
+                        self.registry.record_usage(
+                            provider.provider_id, event.input_tokens,
+                            event.output_tokens, actual_cost)
                     emitted = True
                     if isinstance(event, Completed):
                         self.registry.record_success(

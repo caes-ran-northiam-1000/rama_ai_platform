@@ -460,6 +460,184 @@ class NativeProviderBackend(ModelBackend):
         except httpx.HTTPError as exc:
             raise BackendError(f"{self.name.title()} request failed: {exc}") from exc
 
+    async def stream_events(self, request) -> AsyncIterator[Any]:
+        """Execute native Anthropic/Gemini tool and JSON-schema requests.
+
+        This intentionally uses the providers' non-streaming response shape:
+        tool calls and structured outputs are emitted as one validated event
+        sequence, while ordinary text chat retains the legacy streaming path.
+        """
+        from .contracts import (
+            Completed, TextDelta, ToolCall, Usage, parse_structured_output,
+        )
+
+        cancel = request.cancellation
+        if cancel is not None and cancel.is_set():
+            return
+        system = "\n\n".join(
+            message_text(message) for message in request.messages
+            if message.role == "system")
+        try:
+            if self.name == "anthropic":
+                conversation = [
+                    {"role": message.role, "content": anthropic_content(message)}
+                    for message in request.messages
+                    if message.role in {"user", "assistant"}
+                ]
+                payload: dict[str, Any] = {
+                    "model": self.model,
+                    "max_tokens": min(request.params.max_new_tokens, 8192),
+                    "messages": conversation,
+                    "temperature": request.params.temperature,
+                    "top_p": request.params.top_p,
+                }
+                if system:
+                    payload["system"] = system
+                if request.tools:
+                    payload["tools"] = [{
+                        "name": tool.name,
+                        "description": tool.description,
+                        "input_schema": dict(tool.parameters),
+                    } for tool in request.tools]
+                    payload["tool_choice"] = {
+                        "auto": {"type": "auto"},
+                        "none": {"type": "none"},
+                        "required": {"type": "any"},
+                    }[request.tool_choice]
+                if request.response_format is not None:
+                    spec = request.response_format
+                    payload["output_config"] = {
+                        "format": {
+                            "type": "json_schema",
+                            "schema": dict(spec.schema),
+                        }
+                    }
+                response = await self.client.post(
+                    f"{self.base_url}/v1/messages", json=payload,
+                    headers={"x-api-key": self.api_key,
+                             "anthropic-version": "2023-06-01"})
+                if response.is_error:
+                    raise BackendError(
+                        f"Anthropic HTTP {response.status_code}: {response.text[:500]}")
+                body = response.json()
+                content_blocks = body.get("content") or []
+                for block in content_blocks:
+                    if cancel is not None and cancel.is_set():
+                        return
+                    kind = block.get("type")
+                    if kind == "text" and block.get("text"):
+                        value = str(block["text"])
+                        if request.response_format is not None:
+                            yield parse_structured_output(
+                                value, request.response_format)
+                        else:
+                            yield TextDelta(value)
+                    elif kind == "tool_use":
+                        arguments = block.get("input") or {}
+                        if not isinstance(arguments, dict):
+                            raise BackendError(
+                                "Anthropic tool input must be a JSON object.")
+                        yield ToolCall(
+                            call_id=str(block.get("id") or ""),
+                            name=str(block.get("name") or ""),
+                            arguments=arguments,
+                        )
+                usage = body.get("usage") or {}
+                if usage:
+                    input_tokens = int(usage.get("input_tokens") or 0)
+                    output_tokens = int(usage.get("output_tokens") or 0)
+                    yield Usage(input_tokens=input_tokens,
+                                output_tokens=output_tokens,
+                                total_tokens=input_tokens + output_tokens)
+                if cancel is None or not cancel.is_set():
+                    yield Completed(finish_reason=str(body.get("stop_reason") or "stop"))
+                return
+
+            gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                           else f"{self.base_url}/v1beta")
+            contents = [
+                {"role": "model" if message.role == "assistant" else "user",
+                 "parts": gemini_content(message)}
+                for message in request.messages
+                if message.role in {"user", "assistant"}
+            ]
+            payload = {
+                "contents": contents,
+                "generationConfig": {
+                    "maxOutputTokens": min(request.params.max_new_tokens, 8192),
+                    "temperature": request.params.temperature,
+                    "topP": request.params.top_p,
+                },
+            }
+            if system:
+                payload["systemInstruction"] = {"parts": [{"text": system}]}
+            if request.tools:
+                payload["tools"] = [{
+                    "functionDeclarations": [{
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": dict(tool.parameters),
+                    } for tool in request.tools]
+                }]
+                mode = {"auto": "AUTO", "none": "NONE", "required": "ANY"}[
+                    request.tool_choice]
+                payload["toolConfig"] = {
+                    "functionCallingConfig": {"mode": mode}
+                }
+            if request.response_format is not None:
+                spec = request.response_format
+                payload["generationConfig"]["responseMimeType"] = "application/json"
+                payload["generationConfig"]["responseSchema"] = dict(spec.schema)
+            response = await self.client.post(
+                f"{gemini_base}/models/{self.model}:generateContent",
+                headers={"x-goog-api-key": self.api_key}, json=payload)
+            if response.is_error:
+                raise BackendError(
+                    f"Gemini HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            candidates = body.get("candidates") or []
+            if not candidates:
+                raise BackendError("Gemini returned no candidates.")
+            candidate = candidates[0]
+            parts = (candidate.get("content") or {}).get("parts") or []
+            for part in parts:
+                if cancel is not None and cancel.is_set():
+                    return
+                if part.get("text"):
+                    value = str(part["text"])
+                    if request.response_format is not None:
+                        yield parse_structured_output(value, request.response_format)
+                    else:
+                        yield TextDelta(value)
+                function_call = part.get("functionCall")
+                if function_call:
+                    arguments = function_call.get("args") or {}
+                    if not isinstance(arguments, dict):
+                        raise BackendError(
+                            "Gemini function-call arguments must be a JSON object.")
+                    yield ToolCall(
+                        call_id=str(function_call.get("id") or
+                                    function_call.get("name") or ""),
+                        name=str(function_call.get("name") or ""),
+                        arguments=arguments,
+                    )
+            usage = body.get("usageMetadata") or {}
+            if usage:
+                input_tokens = int(usage.get("promptTokenCount") or 0)
+                output_tokens = int(usage.get("candidatesTokenCount") or 0)
+                yield Usage(
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    total_tokens=int(usage.get("totalTokenCount")
+                                     or input_tokens + output_tokens),
+                )
+            if cancel is None or not cancel.is_set():
+                yield Completed(
+                    finish_reason=str(candidate.get("finishReason") or "STOP"))
+        except httpx.HTTPError as exc:
+            raise BackendError(
+                f"{self.name.title()} request failed: {exc}") from exc
+
     async def close(self) -> None:
         await self.client.aclose()
 
