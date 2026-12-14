@@ -68,7 +68,8 @@ export function compile(source: string, variables: string[] = ['x']): (...values
         take()
         const args: Node[] = []
         if (peek().value !== ')') {
-          do { args.push(expression(0)); if (peek().value !== ',') break; take() } while (true)
+          args.push(expression(0))
+          while (peek().value === ',') { take(); args.push(expression(0)) }
         }
         expect(')')
         const range = ARITY[token.value]
@@ -108,6 +109,7 @@ export function compile(source: string, variables: string[] = ['x']): (...values
           case '/': return a / b
           case '%': return a % b
           case '^': return a ** b
+          default: throw new ExprError('Unsupported operator')
         }
       }
       case 'call': return FUNCTIONS[node.name](...node.args.map(arg => evaluate(arg, vars)))
