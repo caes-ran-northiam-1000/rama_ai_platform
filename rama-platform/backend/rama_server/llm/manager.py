@@ -79,7 +79,9 @@ class ModelManager:
                            kind: str, config: dict[str, Any]) -> None:
         """Publish a warmed backend to the shared capability-aware router."""
         profile = {"backend": kind, "config": config}
-        capabilities = {"text"}
+        stream_method = getattr(type(backend), "stream", None)
+        capabilities = ({"text"} if callable(getattr(backend, "stream", None))
+                        and stream_method is not ModelBackend.stream else set())
         for capability in MODEL_CAPABILITIES - {"text", "embeddings"}:
             if model_adapter_supports(profile, capability):
                 capabilities.add(capability)

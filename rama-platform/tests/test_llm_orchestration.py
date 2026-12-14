@@ -195,3 +195,29 @@ def test_router_fails_over_from_auth_failure_without_transient_retry_delay():
     result = asyncio.run(ModelRouter(registry).complete(
         ModelRouteRequest(), [ChatMessage("user", "hi")], GenParams()))
     assert result == "recovered"
+
+
+def test_model_manager_does_not_route_embedding_only_profiles_for_chat():
+    class EmbedderOnly:
+        name = "sentence_transformers"
+        supports_embeddings = True
+        is_local = True
+
+        def info(self):
+            return {"backend": self.name, "model": "test-embedder", "loaded": True}
+
+        async def embed(self, texts):
+            return [[1.0] for _ in texts]
+
+        async def close(self):
+            return None
+
+    manager = ModelManager(Path.cwd(), [])
+    manager._register_provider("embed-only", EmbedderOnly(), "sentence_transformers", {})
+    provider = manager.provider_registry.get("embed-only")
+    assert provider is not None
+    assert provider.capabilities == frozenset({"embeddings"})
+    assert "embed-only" not in {
+        item.provider_id for item in manager.model_router.candidates(ModelRouteRequest())
+    }
+    asyncio.run(manager.close())

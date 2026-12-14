@@ -201,7 +201,13 @@ class ModelProviderRegistry:
             return {"ok": False, "state": "unregistered"}
         started = time.perf_counter()
         try:
-            result = await provider.backend.health()
+            health_method = getattr(provider.backend, "health", None)
+            if callable(health_method):
+                result = await health_method()
+            else:
+                info = provider.backend.info()
+                result = {"ok": bool(info.get("loaded", True)),
+                          "note": "Backend does not expose an active health endpoint."}
             latency_ms = (time.perf_counter() - started) * 1000
             if result.get("ok"):
                 self.record_success(provider_id, latency_ms)
