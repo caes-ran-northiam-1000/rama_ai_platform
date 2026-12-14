@@ -27,7 +27,7 @@ function destroy(entry: Entry) {
 function acquire(id: string, kind: ResourceKind): Entry {
   let entry = entries.get(id)
   if (!entry) {
-    entry = { id, kind, lastUsed: ++clock, evicted: false, destroyers: new Set(), listeners: new Set() }
+    entry = { id, kind, lastUsed: ++clock, evicted: true, destroyers: new Set(), listeners: new Set() }
     entries.set(id, entry)
   }
   entry.lastUsed = ++clock
@@ -62,7 +62,7 @@ export function useResourceLease(id: string, kind: ResourceKind) {
     entry.listeners.add(listener)
     return () => entry.listeners.delete(listener)
   }, [leaseId])
-  const getSnapshot = useCallback(() => entries.get(leaseId)?.evicted ?? true, [leaseId])
+  const getSnapshot = useCallback(() => entries.get(leaseId)?.evicted ?? false, [leaseId])
   const evicted = useSyncExternalStore(subscribe, getSnapshot, () => false)
   const rejoin = useCallback(() => { acquire(leaseId, kind) }, [leaseId, kind])
   const registerDestroy = useCallback((callback: () => void) => register(leaseId, callback), [leaseId])

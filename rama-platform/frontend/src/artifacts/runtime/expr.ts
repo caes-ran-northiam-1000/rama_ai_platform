@@ -55,7 +55,7 @@ export function compile(source: string, variables: string[] = ['x']): (...values
       if (!Number.isFinite(value)) throw new ExprError('Invalid number')
       return { kind: 'number', value }
     }
-    if (token.type === 'op' && (token.value === '+' || token.value === '-')) return { kind: 'unary', op: token.value, value: expression(4) }
+    if (token.type === 'op' && (token.value === '+' || token.value === '-')) return { kind: 'unary', op: token.value, value: expression(3) }
     if (token.type === 'op' && token.value === '(') {
       const node = expression(0); expect(')'); return node
     }
