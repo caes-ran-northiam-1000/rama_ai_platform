@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, "cathey_*"]
+    branches: [main, master, caes, "cathey_*"]
   pull_request:
   schedule:
     # Nightly run so the e2e job (workflow_dispatch/schedule only) executes.
