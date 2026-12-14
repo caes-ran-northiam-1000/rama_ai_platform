@@ -423,3 +423,70 @@ def test_native_provider_request_is_cancelled_in_flight():
         assert client.cancelled
 
     asyncio.run(scenario())
+
+
+def test_cancellation_aware_stream_reader_interrupts_pending_read():
+    from rama_server.llm.backends import _iter_lines_with_cancellation
+
+    class PendingLines:
+        cancelled = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+
+    async def scenario():
+        lines = PendingLines()
+        cancellation = threading.Event()
+        async def consume():
+            return [line async for line in _iter_lines_with_cancellation(
+                lines, cancellation)]
+        reader = asyncio.create_task(consume())
+        await asyncio.sleep(0.01)
+        cancellation.set()
+        result = await asyncio.wait_for(reader, timeout=0.5)
+        assert result == []
+        assert lines.cancelled
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("backend_name", ["ollama", "openai", "anthropic", "gemini"])
+def test_text_event_requests_use_streaming_legacy_transport(backend_name):
+    from rama_server.llm.backends import (
+        NativeProviderBackend, OllamaBackend, OpenAICompatBackend,
+    )
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, Completed, TextDelta
+
+    if backend_name == "ollama":
+        backend = OllamaBackend.__new__(OllamaBackend)
+    elif backend_name == "openai":
+        backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+    else:
+        backend = NativeProviderBackend.__new__(NativeProviderBackend)
+        backend.name = backend_name
+
+    calls = []
+    async def fake_stream(messages, params, cancel):
+        calls.append((messages, params, cancel))
+        yield "streamed"
+    backend.stream = fake_stream
+    cancellation = threading.Event()
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "hello")], params=GenParams(),
+        cancellation=cancellation)
+
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+
+    events = asyncio.run(collect())
+    assert calls and calls[0][0] == request.messages
+    assert any(isinstance(event, TextDelta) and event.text == "streamed"
+               for event in events)
+    assert isinstance(events[-1], Completed)
