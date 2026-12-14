@@ -259,6 +259,101 @@ class OpenAICompatBackend(ModelBackend):
         except httpx.HTTPError as exc:
             raise BackendError(f"OpenAI-compatible server unreachable at {self.base_url}: {exc}") from exc
 
+    async def stream_events(self, request) -> AsyncIterator[Any]:
+        """Native non-streaming completion normalized to provider events.
+
+        OpenAI-compatible servers differ in their support for tools and
+        response_format. The adapter sends these features only when requested;
+        an upstream rejection is surfaced instead of silently dropping them.
+        """
+        from .contracts import (
+            Completed, StructuredOutput, TextDelta, ToolCall,
+            Usage, parse_structured_output,
+        )
+
+        if request.cancellation is not None and request.cancellation.is_set():
+            return
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "stream": False,
+            "messages": [{"role": message.role, "content": openai_content(message)}
+                         for message in request.messages],
+            "temperature": request.params.temperature,
+            "top_p": request.params.top_p,
+            "max_tokens": request.params.max_new_tokens,
+        }
+        if request.params.stop:
+            payload["stop"] = request.params.stop
+        if request.params.seed is not None:
+            payload["seed"] = request.params.seed
+        if request.tools:
+            payload["tools"] = [{
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": dict(tool.parameters),
+                    "strict": tool.strict,
+                },
+            } for tool in request.tools]
+            payload["tool_choice"] = request.tool_choice
+        if request.response_format is not None:
+            spec = request.response_format
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": spec.name,
+                    "strict": spec.strict,
+                    "schema": dict(spec.schema),
+                },
+            }
+        try:
+            response = await self.client.post("/chat/completions", json=payload)
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"OpenAI-compatible HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            choices = body.get("choices") or []
+            if not choices:
+                raise BackendError("OpenAI-compatible provider returned no choices.")
+            message = choices[0].get("message") or {}
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(
+                    str(part.get("text") or "") for part in content
+                    if isinstance(part, dict) and part.get("type") == "text")
+            if content:
+                if request.response_format is not None:
+                    yield parse_structured_output(str(content), request.response_format)
+                else:
+                    yield TextDelta(str(content))
+            for call in message.get("tool_calls") or []:
+                function = call.get("function") or {}
+                try:
+                    arguments = json.loads(function.get("arguments") or "{}")
+                except json.JSONDecodeError as exc:
+                    raise BackendError(
+                        f"Provider returned malformed arguments for tool {function.get('name')!r}.") from exc
+                if not isinstance(arguments, dict):
+                    raise BackendError("Provider tool arguments must decode to a JSON object.")
+                yield ToolCall(
+                    call_id=str(call.get("id") or ""),
+                    name=str(function.get("name") or ""),
+                    arguments=arguments,
+                )
+            usage = body.get("usage") or {}
+            if usage:
+                yield Usage(
+                    input_tokens=int(usage.get("prompt_tokens") or 0),
+                    output_tokens=int(usage.get("completion_tokens") or 0),
+                    total_tokens=int(usage.get("total_tokens") or 0),
+                )
+            if request.cancellation is None or not request.cancellation.is_set():
+                yield Completed(finish_reason=str(choices[0].get("finish_reason") or "stop"))
+        except httpx.HTTPError as exc:
+            raise BackendError(
+                f"OpenAI-compatible server unreachable at {self.base_url}: {exc}") from exc
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embedding_model:
             raise BackendError("No embedding model configured for this backend.")

@@ -85,6 +85,7 @@ class AdapterRequest:
     tool_choice: str = "auto"
     response_format: StructuredOutputSpec | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    cancellation: Any | None = None
 
     def __post_init__(self) -> None:
         names = [tool.name for tool in self.tools]
@@ -164,7 +165,7 @@ async def backend_events(
     """Bridge legacy text backends and event-native adapters into one protocol."""
     native = getattr(backend, "stream_events", None)
     if callable(native):
-        request = AdapterRequest(messages=messages, params=params)
+        request = AdapterRequest(messages=messages, params=params, cancellation=cancel)
         async for event in native(request):
             yield event
         return

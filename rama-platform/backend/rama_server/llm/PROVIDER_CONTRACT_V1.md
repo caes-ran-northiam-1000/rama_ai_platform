@@ -30,9 +30,15 @@ audio, video, or image generation merely because a model claims that feature.
 An adapter should only advertise a modality after implementing its wire-format
 conversion, cancellation, and error normalization.
 
-The current legacy adapters continue to provide text streaming and selected
-image/PDF input conversions. Direct native audio/video generation and uniform
-native tool-call streaming are not yet implemented across all providers.
+The OpenAI-compatible adapter now has a native non-streaming event path for
+function tool calls, JSON-schema response_format, usage, and normalized
+completion events. Tool calls are still proposals: the application must
+validate them with `validate_tool_call`, apply authorization/approval policy,
+execute the tool, and return a tool result in a subsequent model turn. Other
+legacy adapters continue to provide text streaming and selected image/PDF
+input conversions. Direct native audio/video generation and equivalent native
+tool/structured-output paths for Anthropic, Gemini, and local adapters remain
+future adapter work.
 
 ## Routing policy names
 

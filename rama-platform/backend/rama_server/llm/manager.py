@@ -83,6 +83,10 @@ class ModelManager:
         capabilities = ({"text"} if callable(getattr(backend, "stream", None))
                         and stream_method is not ModelBackend.stream else set())
         for capability in MODEL_CAPABILITIES - {"text", "embeddings"}:
+            if capability in {"tool-use", "structured-output"}:
+                native_events = getattr(type(backend), "stream_events", None)
+                if not callable(native_events):
+                    continue
             if model_adapter_supports(profile, capability):
                 capabilities.add(capability)
         if getattr(backend, "supports_embeddings", False):

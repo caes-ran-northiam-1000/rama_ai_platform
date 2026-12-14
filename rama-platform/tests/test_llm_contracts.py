@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import pytest
 
 from rama_server.llm.base import BackendError
@@ -9,6 +10,7 @@ from rama_server.llm.contracts import (
     parse_structured_output, validate_event_sequence, validate_tool_call,
 )
 from rama_server.llm.orchestration import ModelRouteRequest
+from rama_server.llm.backends import OpenAICompatBackend
 
 
 def test_adapter_capabilities_require_real_implementation():
@@ -67,3 +69,48 @@ def test_provider_event_protocol_rejects_events_after_terminal():
     validate_event_sequence([ProviderError("unavailable", "offline", retryable=True)])
     with pytest.raises(BackendError, match="after terminal"):
         validate_event_sequence([Completed(), TextDelta("late")])
+
+
+def test_openai_compatible_native_tool_and_structured_output_events():
+    class Response:
+        status_code = 200
+        text = ""
+        def json(self):
+            return {
+                "choices": [{
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "call-9",
+                            "function": {"name": "lookup", "arguments": '{"id":"A9"}'},
+                        }],
+                    },
+                    "finish_reason": "tool_calls",
+                }],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
+            }
+
+    class Client:
+        def __init__(self):
+            self.payload = None
+        async def post(self, path, json):
+            self.payload = json
+            return Response()
+
+    backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+    backend.model = "test-model"
+    backend.base_url = "https://example.invalid/v1"
+    backend.client = Client()
+    tool = ToolDefinition("lookup", "Look up a record", {
+        "type": "object", "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+    })
+    from rama_server.llm.contracts import AdapterRequest, GenParams, ToolCall, Usage
+    request = AdapterRequest(messages=[], params=GenParams(), tools=[tool])
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+    events = asyncio.run(collect())
+    assert any(isinstance(event, ToolCall) and event.call_id == "call-9" for event in events)
+    assert any(isinstance(event, Usage) and event.total_tokens == 16 for event in events)
+    assert backend.client.payload["tools"][0]["function"]["name"] == "lookup"
+    assert backend.client.payload["tool_choice"] == "auto"
