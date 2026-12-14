@@ -33,7 +33,7 @@ export default defineConfig({
       // eager preload list; their dynamic imports still fetch them on demand.
       resolveDependencies(_filename, deps, { hostType }) {
         if (hostType !== 'html') return deps
-        return deps.filter(dep => !/(?:^|\\/)(?:pdfjs|vega)-[^/]+\\.js$/.test(dep))
+        return deps.filter(dep => !dep.includes('pdfjs-') && !dep.includes('vega-'))
       },
     },
     rollupOptions: {
