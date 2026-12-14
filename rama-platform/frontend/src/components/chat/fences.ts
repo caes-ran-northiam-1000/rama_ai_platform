@@ -1,9 +1,16 @@
+import { lazy, Suspense, type ComponentType } from 'react'
 import { registerFence } from './fenceRegistry'
 import { AsciiBlock } from './blocks/AsciiBlock'
 import { ChartBlock } from './blocks/ChartBlock'
 import { MermaidBlock } from './blocks/MermaidBlock'
 import { MathBlock } from './blocks/MathBlock'
-import ArtifactFence from './ArtifactFence'
+
+const ArtifactFenceLazy = lazy(() => import('./ArtifactFence'))
+const ArtifactFence: ComponentType<{ code: string; complete: boolean; lang?: string }> = props => (
+  <Suspense fallback={<div className="rb-fence-loading" role="status">Loading artifact…</div>}>
+    <ArtifactFenceLazy {...props} />
+  </Suspense>
+)
 
 // warm the same lazy chunks the block components import() internally —
 // called by FenceStub as soon as a rich fence starts streaming
