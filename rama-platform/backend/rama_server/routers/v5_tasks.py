@@ -106,3 +106,18 @@ def v5_task_cancel(job_id: str, request: Request,
         raise HTTPException(404, "Job not found.") from None
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+@router.post("/api/v5/tasks/{job_id}/retry")
+def v5_task_retry(job_id: str, request: Request,
+                  p: Principal = Depends(require_task_admin)) -> dict:
+    """Re-enqueue a failed job as a new row, preserving the original record."""
+    jobs = _jobs_runtime(request)
+    try:
+        return tr.retry_task(jobs, job_id)
+    except KeyError:
+        raise HTTPException(404, "Job not found.") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from None

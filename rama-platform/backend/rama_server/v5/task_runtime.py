@@ -14,6 +14,7 @@ and user ids, so the whole surface stays admin-only).
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 # Canonical lifecycle states — mirrors JobStore transitions. ``failed`` is
@@ -82,3 +83,38 @@ def cancel_task(jobs: Any, job_id: str) -> dict[str, Any]:
     job = jobs.cancel(job_id)
     detail = get_task(jobs, job_id) or dict(job)
     return {"schema_version": SCHEMA_VERSION, "task": detail}
+
+
+def retry_task(jobs: Any, job_id: str) -> dict[str, Any]:
+    """Create a new durable attempt for a terminally failed job.
+
+    The failed row remains immutable history. A fresh idempotency key and job
+    id prevent the original terminal record from suppressing the retry.
+    """
+    store = getattr(jobs, "store", jobs)
+    original = store.detail(job_id)
+    if original is None:
+        raise KeyError("job not found")
+    if original.get("status") != "failed":
+        raise ValueError("only failed jobs can be retried")
+    kind = str(original.get("kind") or "")
+    handlers = getattr(jobs, "handlers", {})
+    if handlers and kind not in handlers:
+        raise ValueError(f"no registered handler for job kind {kind!r}")
+    retry_key = f"manual-retry:{job_id}:{uuid.uuid4().hex}"
+    enqueue = getattr(jobs, "enqueue", None)
+    if callable(enqueue):
+        created = enqueue(kind, original.get("payload") or {},
+                          idempotency_key=retry_key,
+                          max_attempts=max(1, int(original.get("max_attempts") or 3)))
+        task = get_task(jobs, str(created.job_id))
+    else:
+        created = store.enqueue(
+            kind, original.get("payload") or {},
+            idempotency_key=retry_key,
+            max_attempts=max(1, int(original.get("max_attempts") or 3)))
+        task = get_task(jobs, created.job_id)
+    if task is None:
+        raise RuntimeError("retry job was enqueued but could not be read back")
+    return {"schema_version": SCHEMA_VERSION, "task": task,
+            "retried_from": job_id}

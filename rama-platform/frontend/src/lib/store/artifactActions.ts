@@ -104,8 +104,11 @@ export function createArtifactActions({
     setArtifacts(prev => prev.map(a => a.id === artifactId
       ? { ...a, content, updatedAt: savedAt, versions: [...(a.versions ?? []), entry] }
       : a))
-    void api.artifacts.saveVersion(artifactId, content, label).catch(() => undefined)
-    showToast(label ? `Saved "${label}"` : 'Version saved')
+    void api.artifacts.saveVersion(artifactId, content, label).then(() => {
+      showToast(label ? `Saved "${label}"` : 'Version saved')
+    }).catch(() => {
+      showToast('Version is saved in this session, but server sync failed.')
+    })
   }
 
   function renameArtifact(artifactId: string, title: string) {

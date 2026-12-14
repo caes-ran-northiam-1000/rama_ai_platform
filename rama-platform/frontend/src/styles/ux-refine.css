@@ -728,8 +728,22 @@ kbd{font:600 11px ui-monospace,monospace;border:1px solid currentColor;border-ra
 .lv2 .lv2-editor-canvas .shelf-editor-toolbar{position:sticky;top:0;z-index:4;background:var(--surface);border-bottom:0;box-shadow:0 1px 0 var(--border-soft);}
 .lv2 .lv2-editor-canvas .shelf-editor-toolbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:18px;pointer-events:none;background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 82%,transparent),transparent);}
 .lv2 .lv2-editor-canvas .shelf-editor-content{min-height:calc(100dvh - 330px);max-width:880px;margin:0 auto;padding:42px 64px;font-family:var(--serif);font-size:16px;line-height:1.7;}
+.lv2-document-elements{max-width:1000px;margin:0 auto 20px;padding:16px;border:1px solid var(--border-soft);border-radius:12px;background:var(--surface)}
+.lv2-document-qa{max-width:1000px;margin:0 auto 20px;padding:16px;border:1px solid var(--border-soft);border-radius:12px;background:var(--surface)}
+.lv2-document-qa form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.lv2-document-qa textarea{width:100%;box-sizing:border-box;resize:vertical}
+.lv2-document-answer{margin-top:16px;padding:14px;border-radius:10px;background:var(--surface-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.lv2-document-answer h3{margin:0 0 8px}
+.lv2-document-answer p{margin:0}
+.lv2-document-citations{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lv2-document-element-list{display:grid;gap:10px;max-height:34vh;overflow:auto}
+.lv2-document-element-list article{padding:12px;border-radius:8px;background:var(--surface-2)}
+.lv2-document-element-list article.is-highlighted{outline:2px solid var(--accent);scroll-margin:20px}
+.lv2-document-element-list small{color:var(--ink-muted)}
+.lv2-document-element-list p{margin:6px 0 0;white-space:pre-wrap}
 .lv2 .lv2-canvas-hint{max-width:880px;margin:8px auto 0;color:var(--mut);font-size:12px;}
 @media (max-width:700px){.lv2 .lv2-editor-canvas .shelf-editor-content{padding:28px 20px;}}
+@media (max-width:700px){.lv2-document-qa form{grid-template-columns:1fr}}
 .lv2 .lv2-workspace-content .lv2-editor{flex:1;min-height:100%;width:100%;height:100%;box-sizing:border-box;resize:none;border:1px solid #c8d0dd;border-radius:12px;padding:16px;background:#fff;color:var(--ink);font:13px/1.6 ui-monospace,monospace}
 .lv2 .lv2-workspace-actions{flex:none;padding:14px clamp(20px,4vw,64px);border-top:1px solid var(--line)}
 .lv2 .lv2-block{width:100%;margin-top:8px}

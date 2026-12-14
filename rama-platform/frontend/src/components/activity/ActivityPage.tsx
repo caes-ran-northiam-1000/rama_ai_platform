@@ -110,6 +110,21 @@ export default function ActivityPage() {
     }
   }
 
+  const retry = async (row: ActivityRow) => {
+    setBusyId(row.id)
+    setError('')
+    try {
+      await api.intake.retryTask(row.id)
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error
+        ? cause.message
+        : 'This job could not be retried. It may no longer be eligible.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return <div className="page activity-center">
     <header className="page-header-row">
       <div>
@@ -144,6 +159,7 @@ export default function ActivityPage() {
         {visible.map(row => {
           const canCancel = isAdmin && row.kind === 'job'
             && (row.status === 'queued' || row.status === 'running')
+          const canRetry = isAdmin && row.kind === 'job' && row.status === 'failed'
           return <article className="activity-feed-row" key={`${row.kind}:${row.id}`}>
             <span className={`activity-feed-mark ${row.kind}`} aria-hidden />
             <div className="activity-feed-main">
@@ -160,6 +176,10 @@ export default function ActivityPage() {
                 disabled={busyId === row.id} onClick={() => void cancel(row)}>
                 {busyId === row.id ? 'Stopping…' : 'Cancel job'}
               </button>}
+              {canRetry && <button type="button" className="text-button"
+                disabled={busyId === row.id} onClick={() => void retry(row)}>
+                {busyId === row.id ? 'Retrying…' : 'Retry job'}
+              </button>}
             </div>
           </article>
         })}
@@ -169,6 +189,6 @@ export default function ActivityPage() {
         <p>{error ? 'The rest of your workspace remains available.' : 'New jobs and events will appear here as work runs.'}</p>
         {!error && (query || filter !== 'all') && <button className="btn" type="button" onClick={() => { setQuery(''); setFilter('all') }}>Clear filters</button>}
       </div>}
-    <p className="activity-feed-note">The feed refreshes every 20 seconds. Job cancellation is available to administrators when the backend permits it; retries are launched from the originating workspace.</p>
+    <p className="activity-feed-note">The feed refreshes every 20 seconds. Administrators can cancel active jobs or retry failed jobs when the backend permits it. A retry creates a new job while preserving the original failure record.</p>
   </div>
 }

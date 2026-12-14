@@ -137,6 +137,11 @@ export const chatApi = {
       depth: options.depth ?? 'auto',
       use_knowledge: options.useKnowledge ?? true,
       collection_ids: options.collectionIds ?? null,
+      document_scope: options.documentScope ? {
+        document_id: options.documentScope.documentId,
+        ...(options.documentScope.page === undefined ? {} : { page: options.documentScope.page }),
+        ...(options.documentScope.quote ? { quote: options.documentScope.quote } : {}),
+      } : undefined,
       attachments_text: options.attachmentsText ?? '',
       attachment_ids: options.attachmentIds ?? [],
       image_attachments: options.imageAttachments ?? [],

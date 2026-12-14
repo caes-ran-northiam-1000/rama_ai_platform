@@ -42,6 +42,9 @@ class CollectionBody(BaseModel):
 class SearchBody(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     collection_ids: list[str] | None = None
+    document_id: str | None = Field(default=None, max_length=128)
+    page: int | None = Field(default=None, ge=1)
+    quote: str | None = Field(default=None, min_length=1, max_length=1000)
     limit: int = Field(default=8, ge=1, le=50)
     kind: str | None = Field(default=None, max_length=40)
     tags: list[str] = Field(default_factory=list, max_length=32)
@@ -247,6 +250,25 @@ PREVIEW_CHARS = 20_000
 MAX_PREVIEW_CHARS = 200_000
 
 
+def _preview_elements(sections: list[dict], *, max_chars: int = MAX_PREVIEW_CHARS) -> list[dict]:
+    elements: list[dict] = []
+    remaining = max_chars
+    for index, section in enumerate(sections):
+        if remaining <= 0:
+            break
+        if not isinstance(section, dict):
+            continue
+        text = str(section.get("text") or "").strip()
+        if not text:
+            continue
+        bounded = text[:remaining]
+        elements.append({"id": str(section.get("id") or f"section-{index + 1}"),
+                         "type": "text",
+                         "page": section.get("page"), "text": bounded})
+        remaining -= len(bounded)
+    return elements
+
+
 def _preview_from_parsed(request: Request, document_id: str, user_id: str) -> dict | None:
     """Full parsed text for sydney workspace documents (``parsed.json`` store).
 
@@ -307,7 +329,8 @@ def _preview_from_pending_upload(request: Request, document_id: str,
         return {"text": text, "chars": len(text),
                 "truncated": len(text) > PREVIEW_CHARS,
                 "pages": len({s.get("page") for s in sections if s.get("page") is not None}) or None,
-                "chunks": 0, "source": "upload"}
+                "chunks": 0, "source": "upload",
+                "elements": _preview_elements(sections)}
     except Exception:  # noqa: BLE001 - queued source may disappear as indexing finishes
         return None
 @router.get("/documents/{document_id}/preview")
@@ -351,6 +374,7 @@ def document_preview(document_id: str, request: Request,
             "truncated": end < len(full_text),
             "pages": (parsed or {}).get("pages"),
             "chunks": doc.get("chunks") or 0,
+            "elements": (parsed or {}).get("elements") or [],
         }
 
     parts: list[str] = []
@@ -362,8 +386,11 @@ def document_preview(document_id: str, request: Request,
             "COUNT(DISTINCT CASE WHEN page IS NOT NULL THEN page END) "
             "FROM chunks WHERE document_id=?", (document_id,)).fetchone()
         rows = c.execute(
-            "SELECT text FROM chunks WHERE document_id=? ORDER BY ord",
+            "SELECT text, page, ord FROM chunks WHERE document_id=? ORDER BY ord",
             (document_id,))
+        element_rows = c.execute(
+            "SELECT text, page, ord FROM chunks WHERE document_id=? ORDER BY ord LIMIT 500",
+            (document_id,)).fetchall()
         total_chunks, total_chars, pages = (int(stats[0]), int(stats[1]),
                                             int(stats[2]) or None)
         total_output_chars = total_chars + max(total_chunks - 1, 0) * 2
@@ -395,6 +422,11 @@ def document_preview(document_id: str, request: Request,
         "truncated": next_offset_chars < total_output_chars,
         "pages": pages,
         "chunks": total_chunks,
+        "elements": _preview_elements([
+            {"id": f"chunk-{int(r['ord'])}", "page": r["page"],
+             "text": str(r["text"])}
+            for r in element_rows
+        ]),
     }
 
 
@@ -412,10 +444,26 @@ def delete_document(document_id: str, request: Request, p: Principal = Depends(w
 async def search(body: SearchBody, request: Request, p: Principal = Depends(read_dep)) -> dict:
     from .chat import visible_collection_ids
     ids = visible_collection_ids(request, p, body.collection_ids)
+    if body.page is not None and not body.document_id:
+        raise HTTPException(422, "A document_id is required when filtering by page.")
+    if body.document_id:
+        doc = request.app.state.index.get_document(body.document_id)
+        document_collection_id = str((doc or {}).get("collection_id") or "")
+        try:
+            accessible = visible_collection_ids(
+                request, p, [document_collection_id] if document_collection_id else [])
+        except HTTPException as exc:
+            raise HTTPException(404, "Document not found.") from exc
+        if not doc or document_collection_id not in accessible:
+            raise HTTPException(404, "Document not found.")
+        if body.collection_ids is not None and document_collection_id not in ids:
+            raise HTTPException(404, "Document not found.")
+        ids = [document_collection_id]
     if not ids:
         return {"results": [], "retrieval": {"backend": "none"}}
     filters = {key: getattr(body, key) for key in ("kind", "tags", "language", "source_system",
-                                                    "source_uri", "created_after", "created_before")
+                                                    "source_uri", "created_after", "created_before",
+                                                    "document_id", "page", "quote")
                if getattr(body, key) not in (None, [], "")}
     try:
         records, info = await request.app.state.pipeline.retrieve(

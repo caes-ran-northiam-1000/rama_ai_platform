@@ -123,6 +123,7 @@ export const api = {
     activity: (params?: { limit?: number; source?: string }) =>
       ramaApi.v5Activity(params),
     cancelTask: (id: string) => ramaApi.cancelTask(id),
+    retryTask: (id: string) => ramaApi.retryTask(id),
     upload: (file: File, opts?: { name?: string; visibility?: string }) =>
       ramaApi.uploadIntakeSource(file, opts)
   },

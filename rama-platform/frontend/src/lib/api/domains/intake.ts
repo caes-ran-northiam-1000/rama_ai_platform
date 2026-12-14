@@ -98,5 +98,9 @@ export const intakeApi = {
     return rama(`/api/v5/tasks/${encodeURIComponent(id)}/cancel`,
       { method: 'POST', body: {} })
   },
+  async retryTask(id: string): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/tasks/${encodeURIComponent(id)}/retry`,
+      { method: 'POST', body: {} })
+  },
 
 }

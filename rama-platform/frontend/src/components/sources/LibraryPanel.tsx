@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api/client'
+import type { Citation } from '../../types'
 import { intakeSources, library } from '../../lib/intake/intake'
 import { fetchCompleteMarkdownPreview } from '../../lib/knowledge/markdownPreview'
 import { useAppActions, useAppState, useAppSelector } from '../../lib/store/AppStore'
@@ -268,6 +269,9 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
   const [collectionsMenu, setCollectionsMenu] = useState(false)
   const [prev, setPrev] = useState<DDoc | null>(null)
   const [prevText, setPrevText] = useState('')
+  const [previewElements, setPreviewElements] = useState<Array<{
+    id: string; type: string; page: number | null; text: string
+  }>>([])
   const [previewOriginal, setPreviewOriginal] = useState('')
   const [editedText, setEditedText] = useState('')
   const [previewNotice, setPreviewNotice] = useState('')
@@ -275,12 +279,20 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
   const [editingPreview, setEditingPreview] = useState(false)
   const [loadingEditor, setLoadingEditor] = useState(false)
   const [savingPreview, setSavingPreview] = useState(false)
+  const [documentAnswer, setDocumentAnswer] = useState('')
+  const [documentCitations, setDocumentCitations] = useState<Citation[]>([])
+  const [documentAsking, setDocumentAsking] = useState(false)
+  const [documentAskError, setDocumentAskError] = useState('')
+  const [highlightedElementId, setHighlightedElementId] = useState('')
+  const [documentConversationId, setDocumentConversationId] = useState('')
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [drag, setDrag] = useState(false)
   const [busy, setBusy] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const newColRef = useRef<HTMLInputElement>(null)
   const openedDocumentRoute = useRef<string | null>(null)
+  const cancelDocumentQuestion = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelDocumentQuestion.current?.(), [])
 
   const col = L.cols.find(c => c.collection_id === view) ?? null
   const target = col?.collection_id ?? L.cols[0]?.collection_id ?? ''
@@ -310,12 +322,21 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
   const tog = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const pick = (id: string) => { setOpen(id); setPrev(null) }
   const showPreview = async (d: DDoc) => {
+    cancelDocumentQuestion.current?.()
+    cancelDocumentQuestion.current = null
+    setDocumentAnswer('')
+    setDocumentCitations([])
+    setDocumentAsking(false)
+    setDocumentAskError('')
+    setHighlightedElementId('')
+    setDocumentConversationId('')
     setPrev(d)
     setCanEditPreview(false)
     setEditingPreview(false)
     setPreviewNotice('')
     setPreviewOriginal('')
     setEditedText('')
+    setPreviewElements([])
     setPrevText('Loading…')
     const markdown = isMarkdownRecord(d)
     if (markdown) {
@@ -343,6 +364,18 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
     }
     try {
       const p = await L.preview(d.id)
+      const rawElements = Array.isArray(p.elements) ? p.elements : []
+      setPreviewElements(rawElements.flatMap((item, index) => {
+        if (!item || typeof item !== 'object') return []
+        const element = item as Record<string, unknown>
+        if (typeof element.text !== 'string' || !element.text.trim()) return []
+        return [{
+          id: typeof element.id === 'string' ? element.id : `element-${index + 1}`,
+          type: typeof element.type === 'string' ? element.type : 'text',
+          page: typeof element.page === 'number' ? element.page : null,
+          text: element.text,
+        }]
+      }))
       const text = p.text ?? p.preview ?? p.content
       const previewTruncated = p.truncated === true
       const previewText = typeof text === 'string' ? text : ''
@@ -404,6 +437,8 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
     void showPreview(doc)
   }, [standaloneDocumentId, L.allDocs]) // eslint-disable-line react-hooks/exhaustive-deps
   const returnToLibrary = () => {
+    cancelDocumentQuestion.current?.()
+    cancelDocumentQuestion.current = null
     setPrev(null)
     window.history.pushState(null, '', '/sources')
     window.dispatchEvent(new PopStateEvent('popstate'))
@@ -430,9 +465,51 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
       setSavingPreview(false)
     }
   }
+  const askDocument = async (prompt: string, page: number | 'all', quote?: string) => {
+    if (!prev || documentAsking) return
+    setDocumentAsking(true)
+    setDocumentAnswer('')
+    setDocumentCitations([])
+    setDocumentAskError('')
+    const threadId = documentConversationId
+      || `pending:${crypto.randomUUID()}:${prev.name}`
+    try {
+      cancelDocumentQuestion.current = await api.chat.streamAnswer(threadId, prompt, {
+        onToken: token => setDocumentAnswer(answer => answer + token),
+        onReplace: answer => setDocumentAnswer(answer),
+        onSaved: info => setDocumentConversationId(info.conversationId),
+        onDone: message => {
+          setDocumentAnswer(message.content)
+          setDocumentCitations(message.citations ?? [])
+          setDocumentAsking(false)
+          if (message.status === 'error') setDocumentAskError('The document question could not be completed.')
+          cancelDocumentQuestion.current = null
+        },
+        onError: message => setDocumentAskError(message),
+      }, {
+        collectionIds: [prev.col],
+        documentScope: {
+          documentId: prev.id,
+          ...(page === 'all' ? {} : { page }),
+          ...(quote ? { quote } : {}),
+        },
+        depth: 'standard',
+      })
+    } catch (error) {
+      setDocumentAskError(error instanceof Error ? error.message : 'The document question failed.')
+      setDocumentAsking(false)
+      cancelDocumentQuestion.current = null
+    }
+  }
   const workspace = prev && <SourceDocumentWorkspace
     title={prev.name}
     text={editingPreview ? editedText : prevText}
+    elements={previewElements}
+    answer={documentAnswer}
+    citations={documentCitations}
+    asking={documentAsking}
+    askError={documentAskError}
+    highlightedElementId={highlightedElementId}
     notice={previewNotice}
     editing={editingPreview}
     canEdit={canEditPreview}
@@ -444,6 +521,15 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
     onTextChange={setEditedText}
     onCancel={() => { setEditedText(previewOriginal); setEditingPreview(false) }}
     onSave={() => void savePreview()}
+    onAsk={(question, page, quote) => void askDocument(question, page, quote)}
+    onCitationSelect={citation => {
+      const quote = citation.quote?.trim()
+      const target = previewElements.find(element =>
+        (citation.page == null || element.page === citation.page)
+        && Boolean(quote)
+        && (element.text.includes(quote!) || quote!.includes(element.text.slice(0, 80))))
+      setHighlightedElementId(target?.id ?? '')
+    }}
   />
   const confirmDeleteDoc = async () => {
     if (!deleteDoc) return

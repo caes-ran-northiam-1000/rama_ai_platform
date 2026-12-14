@@ -325,6 +325,22 @@ class WorkspaceRuntime:
         """Return parsed text + metadata for the document reader UI."""
         doc = self._load_parsed(document_id, user_id)
         text = doc.get("text") or ""
+        elements = []
+        remaining = 200_000
+        for index, section in enumerate(doc.get("sections") or []):
+            if remaining <= 0:
+                break
+            if not isinstance(section, dict):
+                continue
+            section_text = str(section.get("text") or "").strip()
+            if not section_text:
+                continue
+            bounded = section_text[:remaining]
+            elements.append({
+                "id": f"section-{index + 1}", "type": "text",
+                "page": section.get("page"), "text": bounded,
+            })
+            remaining -= len(bounded)
         return {
             "document_id": document_id,
             "filename": doc.get("filename"),
@@ -333,6 +349,7 @@ class WorkspaceRuntime:
             "sections": len(doc.get("sections") or []),
             "text": text[:200_000],
             "truncated": len(text) > 200_000,
+            "elements": elements,
         }
 
     _DOC_STAGES = {

@@ -609,6 +609,16 @@ def _fts_query(text: str) -> str:
     return " OR ".join('"' + t.replace('"', '""') + '"' for t in terms)
 
 
+def _chunk_page(locator: str | None, fallback: object = None) -> int | None:
+    match = re.search(r"(?:^|/)page:(\d+)(?:/|$)", locator or "")
+    if match:
+        return int(match.group(1))
+    try:
+        return int(fallback) if fallback is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _display_text(text: str, record_kind: str | None = None) -> str:
     """Source-facing text: Q/A records show the answer, not the schema wrapper."""
     t = str(text or "")
@@ -1167,6 +1177,15 @@ class KnowledgeIndex:
                 column = "r.kind" if field == "kind" else f"l.{field}"
                 clauses.append(f"{column}=?")
                 params.append(str(value))
+        if filters.get("document_id"):
+            clauses.append("l.document_id=?")
+            params.append(str(filters["document_id"]))
+        if filters.get("page") is not None:
+            clauses.append("instr('/'||k.locator||'/', '/page:'||?||'/')>0")
+            params.append(str(filters["page"]))
+        if filters.get("quote"):
+            clauses.append("instr(k.text, ?)>0")
+            params.append(str(filters["quote"]))
         tags = filters.get("tags") or []
         if isinstance(tags, str):
             tags = [tags]
@@ -1211,7 +1230,8 @@ class KnowledgeIndex:
                          "cite_id": row["legacy_chunk_id"] or f"{row['document_id']}:{row['ordinal']}",
                          "locator": row["locator"], "document_id": row["document_id"],
                          "collection_id": row["collection"], "document_name": row["source_uri"] or row["title"],
-                         "title": row["title"], "kind": row["kind"], "page": parser.get("page"),
+                         "title": row["title"], "kind": row["kind"],
+                         "page": _chunk_page(row["locator"], parser.get("page")),
                          "heading": parser.get("heading"), "text": row["text"],
                          "display_text": _display_text(row["text"], parser.get("record_kind")),
                          "question": parser.get("question") or "", "record_index": parser.get("record_index"),
@@ -1329,7 +1349,8 @@ class KnowledgeIndex:
                          "cite_id": row["legacy_chunk_id"] or f"{row['document_id']}:{row['ordinal']}",
                          "locator": row["locator"], "document_id": row["document_id"],
                          "collection_id": row["collection"], "document_name": row["source_uri"] or row["title"],
-                         "title": row["title"], "kind": row["kind"], "page": parser.get("page"),
+                         "title": row["title"], "kind": row["kind"],
+                         "page": _chunk_page(row["locator"], parser.get("page")),
                          "heading": parser.get("heading"), "text": row["text"],
                          "display_text": _display_text(row["text"], parser.get("record_kind")),
                          "question": parser.get("question") or "", "record_index": parser.get("record_index"),

@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -279,6 +280,18 @@ class FileVectorStore:
     @staticmethod
     def _matches_filters(chunk: dict, record: dict, lineage: dict, filters: dict | None) -> bool:
         filters = filters or {}
+        if filters.get("document_id") and lineage.get("document_id") != filters["document_id"]:
+            return False
+        if filters.get("page") is not None:
+            match = re.search(r"(?:^|/)page:(\d+)(?:/|$)", str(chunk.get("locator") or ""))
+            page = int(match.group(1)) if match else chunk.get("page")
+            try:
+                if int(page) != int(filters["page"]):
+                    return False
+            except (TypeError, ValueError):
+                return False
+        if filters.get("quote") and str(filters["quote"]) not in str(chunk.get("text") or ""):
+            return False
         if filters.get("kind") and record.get("kind") != filters["kind"]:
             return False
         if filters.get("language") and lineage.get("language") != filters["language"]:
@@ -296,9 +309,7 @@ class FileVectorStore:
             tag_values = set(json.loads(tags)) if isinstance(tags, str) else set(tags)
         except (TypeError, json.JSONDecodeError):
             tag_values = set()
-        if filters.get("tags") and not tag_values.intersection(filters["tags"]):
-            return False
-        return True
+        return not filters.get("tags") or bool(tag_values.intersection(filters["tags"]))
 
     def search(self, queries: list[str], query_vecs: list[list[float]] | None,
                model: str | None, collection_ids: list[str], limit: int,
@@ -365,6 +376,8 @@ class FileVectorStore:
                 metadata = {}
             parser = metadata.get("rms_ingest", {}).get("parser", {})
             document_id = lineage.get("document_id")
+            page_match = re.search(r"(?:^|/)page:(\d+)(?:/|$)", str(chunk.get("locator") or ""))
+            page = int(page_match.group(1)) if page_match else parser.get("page")
             results.append({
                 "record_id": record["record_id"], "chunk_id": chunk_id,
                 "ragplus_chunk_id": chunk_id, "cite_id": f"{document_id}:{chunk.get('ordinal', 0)}",
@@ -372,7 +385,7 @@ class FileVectorStore:
                 "collection_id": record.get("collection"),
                 "document_name": lineage.get("source_uri") or record.get("title"),
                 "title": record.get("title"), "kind": record.get("kind"),
-                "page": parser.get("page"), "heading": parser.get("heading"),
+                "page": page, "heading": parser.get("heading"),
                 "text": chunk.get("text", ""),
                 "display_text": chunk.get("text", ""),
                 "question": chunk.get("question") or parser.get("question") or "",

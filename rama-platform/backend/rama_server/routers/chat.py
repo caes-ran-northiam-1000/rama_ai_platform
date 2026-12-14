@@ -27,6 +27,12 @@ router = APIRouter(tags=["chat"])
 log = logging.getLogger(__name__)
 
 
+class DocumentScope(BaseModel):
+    document_id: str = Field(min_length=1, max_length=128)
+    page: int | None = Field(default=None, ge=1)
+    quote: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
 @router.get("/api/media/vision-health")
 async def vision_health(request: Request, p: Principal = Depends(require_verified)):
     if not request.app.state.settings.vision_enabled:
@@ -40,6 +46,7 @@ class ChatBody(BaseModel):
     question: str = Field(min_length=1, max_length=20000)
     conversation_id: str | None = Field(default=None, max_length=64)
     collection_ids: list[str] | None = Field(default=None, max_length=50)
+    document_scope: DocumentScope | None = None
     use_knowledge: bool = True
     depth: str = Field(default="auto", pattern=r"^(auto|brief|standard|detailed|expanded|comprehensive|advanced)$")
     response_format: str = Field(default="auto", max_length=32)
@@ -794,9 +801,15 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     if regen_target is not None:
         stored_scope = (((regen_target.get("data") or {}).get("context") or {})
                         .get("scope") or {})
+    if regen_target is not None:
+        effective_document_scope = stored_scope.get("document_scope")
+    elif body.document_scope is not None:
+        effective_document_scope = body.document_scope.model_dump(exclude_none=True)
+    else:
+        effective_document_scope = None
     collections: list[str] = []
     scope_mode = "none"
-    if body.use_knowledge or stored_scope.get("mode") == "project":
+    if body.use_knowledge or stored_scope.get("mode") == "project" or effective_document_scope:
         project_scope = None
         eff_project_id = body.project_id or stored_scope.get("project_id")
         if (p is not None and eff_project_id and syd is not None
@@ -818,6 +831,37 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
             scope_mode = ("selected" if body.collection_ids is not None else "all")
             collections = (project_scope if project_scope is not None
                            else visible_collection_ids(request, p, body.collection_ids))
+    retrieval_filters: dict[str, Any] = {}
+    if effective_document_scope:
+        try:
+            doc_scope = DocumentScope.model_validate(effective_document_scope)
+        except Exception as exc:
+            raise HTTPException(400, "The saved document scope is invalid.") from exc
+        if p is None:
+            raise HTTPException(404, "Document not found.")
+        scoped_doc = request.app.state.index.get_document(doc_scope.document_id)
+        if not scoped_doc:
+            raise HTTPException(404, "Document not found.")
+        document_collection_id = str(scoped_doc.get("collection_id") or "")
+        try:
+            accessible_collections = visible_collection_ids(
+                request, p, [document_collection_id] if document_collection_id else [])
+        except HTTPException as exc:
+            raise HTTPException(404, "Document not found.") from exc
+        if document_collection_id not in accessible_collections:
+            raise HTTPException(404, "Document not found.")
+        if scope_mode == "project" and document_collection_id not in collections:
+            raise HTTPException(404, "Document not found.")
+        if body.collection_ids is not None and document_collection_id not in collections:
+            raise HTTPException(404, "Document not found.")
+        collections = [document_collection_id]
+        if scope_mode != "project":
+            scope_mode = "selected"
+        retrieval_filters = {"document_id": doc_scope.document_id}
+        if doc_scope.page is not None:
+            retrieval_filters["page"] = doc_scope.page
+        if doc_scope.quote:
+            retrieval_filters["quote"] = doc_scope.quote
     memories: list[str] = []
     if p:
         prefs = store.get_preferences(p.user_id)
@@ -840,7 +884,8 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
         pre_ids = (f"msg_{uuid.uuid4().hex[:16]}", f"msg_{uuid.uuid4().hex[:16]}")
 
     eff_use_knowledge = (scope_mode != "none"
-                         and (body.use_knowledge if regen_target is None else True))
+                         and ((body.use_knowledge or bool(effective_document_scope))
+                              if regen_target is None else True))
     # Effective-context record (Grace Mini 2 item 2): persisted on the
     # assistant message so users can inspect exactly what informed a response.
     import re as _re
@@ -848,6 +893,8 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     context = {
         "scope": {"mode": scope_mode, "collection_ids": collections,
                   "collection_count": len(collections),
+                  "document_scope": (doc_scope.model_dump(exclude_none=True)
+                                     if effective_document_scope else None),
                   "project_id": body.project_id or stored_scope.get("project_id")
                   or conv.get("project_id")},
         "request": {"use_knowledge": eff_use_knowledge, "depth": body.depth,
@@ -894,7 +941,8 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
     except Exception:
         pass
     areq = AnswerRequest(question=_q_eff, user_id=(p.user_id if p else None), history=_history_from_conversation(hist_conv),
-                         collection_ids=collections, use_knowledge=eff_use_knowledge, depth=body.depth,
+                         collection_ids=collections, retrieval_filters=retrieval_filters,
+                         use_knowledge=eff_use_knowledge, depth=body.depth,
                          response_format=body.response_format, comprehensive=body.comprehensive,
                          generation=body.generation, memories=memories,
                          attachments_text=body.attachments_text,

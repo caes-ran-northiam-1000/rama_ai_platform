@@ -3069,9 +3069,16 @@ html { scroll-behavior: smooth; }
 .video-transcript { display: grid; gap: 4px; max-height: 240px; overflow: auto; }
 .video-transcript button { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); text-align: left; cursor: pointer; }
 .video-transcript button:hover { background: var(--surface-2); }
+.video-transcript button[aria-current="time"] { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--text); }
 .video-transcript time { color: var(--accent); font-variant-numeric: tabular-nums; }
 .video-transcript-text { max-height: 240px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface-2); white-space: pre-wrap; }
 .video-transcript-text p { margin-bottom: 0; }
+.video-notes { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.video-notes h3 { margin: 0; font-size: 1rem; }
+.video-notes form { display: flex; gap: 8px; }
+.video-notes ul { display: grid; gap: 6px; max-height: 200px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.video-notes li { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 7px; background: var(--surface-2); }
+.video-notes li span { flex: 1; white-space: pre-wrap; }
 @media (max-width: 760px) {
   .workflow-builder-layout { grid-template-columns: minmax(0, 1fr); }
   .activity-feed-row { flex-wrap: wrap; }

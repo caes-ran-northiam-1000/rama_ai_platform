@@ -54,6 +54,71 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
     <span className="ev-kpi-value">{value}</span>{sub && <span className="ev-xs ev-mu">{sub}</span>}</div>
 }
 
+function CapabilityReadiness() {
+  type CapabilitySummary = {
+    id: string; kind: string; provider: string; status: string
+    locality: string; data_class_ceiling: string; enabled?: boolean | null
+  }
+  type ProviderSummary = {
+    name: string; source: string; locality: string; health: string
+    capabilities: string[]
+  }
+  const [snapshot, setSnapshot] = useState<{
+    capabilities: CapabilitySummary[]
+    providers: ProviderSummary[]
+    counts: Record<string, number>
+  } | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      setSnapshot(await api.models.capabilities())
+      setError('')
+    } catch (cause) {
+      setError(errorMessage(cause, 'Capability catalog is unavailable.'))
+    } finally { setLoading(false) }
+  }, [])
+  // Start the catalog read on mount; state updates happen after the request settles.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void refresh() }, [refresh])
+  const byId = new Map((snapshot?.capabilities ?? []).map(capability =>
+    [capability.id, capability]))
+  return <section className="card ev-stack" aria-label="Multimodal capability readiness">
+    <div className="ev-row">
+      <div><h2 className="card-title">Multimodal capability readiness</h2>
+        <p className="ev-mu ev-sm">Live advertised resources and cached health, not fixture-based quality scores. Provider availability does not prove a modality workflow succeeds.</p></div>
+      <button className="btn sm" type="button" onClick={() => void refresh()} disabled={loading}>
+        {loading ? 'Refreshing…' : 'Refresh'}
+      </button>
+    </div>
+    {error && <p role="alert" className="form-error">{error}</p>}
+    {loading && !snapshot ? <p role="status">Loading capability catalog…</p>
+      : snapshot ? <>
+        <div className="ev-row">
+          <span>{snapshot.counts.available ?? 0} available</span>
+          <span>{snapshot.counts.unavailable ?? 0} unavailable</span>
+          <span>{snapshot.counts.declared_only ?? 0} declared, unverified</span>
+        </div>
+        <div className="ev-table-wrap"><table className="ev-table">
+          <thead><tr><th>Resource</th><th>Capability</th><th>State</th><th>Provider health</th><th>Locality</th></tr></thead>
+          <tbody>{snapshot.providers.flatMap(provider =>
+            provider.capabilities.length ? provider.capabilities.map(id => {
+              const capability = byId.get(id)
+              return <tr key={`${provider.name}:${id}`}>
+                <td>{provider.name}</td><td>{capability?.kind ?? id}</td>
+                <td>{capability?.status ?? 'unknown'}{capability?.enabled === false ? ' · disabled' : ''}</td>
+                <td>{provider.health}</td><td>{provider.locality}</td>
+              </tr>
+            }) : [<tr key={provider.name}><td>{provider.name}</td><td>—</td>
+              <td>No advertised capabilities</td><td>{provider.health}</td><td>{provider.locality}</td></tr>])}
+          </tbody>
+        </table></div>
+        <p className="ev-mu ev-xs">Remote health is the registry’s cached status; this view does not run active probes or claim measured probe latency.</p>
+      </> : !error && <p role="status">Capability catalog is unavailable.</p>}
+  </section>
+}
+
 export default function EvalPage() {
   const a = useAppActions()
   const [days, setDays] = useState(7)
@@ -207,6 +272,8 @@ export default function EvalPage() {
         <span>Request records: {req.n ?? '—'}</span>
       </div>
     </details>}
+
+    <div style={{ marginTop: 16 }}><CapabilityReadiness /></div>
 
     <div className="ev-grid2" style={{ marginTop: 16 }}>
       {!metricsForPeriod ? <div className="card ev-mu" role="status">Request metrics unavailable for this period.</div> : <>

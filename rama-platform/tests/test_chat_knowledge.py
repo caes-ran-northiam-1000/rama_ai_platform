@@ -18,6 +18,15 @@ def _pdf_bytes(text: str) -> bytes:
     return bytes(pdf.output())
 
 
+def _pdf_pages_bytes(*pages: str) -> bytes:
+    pdf = FPDF()
+    pdf.set_font("Helvetica", size=11)
+    for text in pages:
+        pdf.add_page()
+        pdf.multi_cell(0, 6, text)
+    return bytes(pdf.output())
+
+
 def _docx_bytes(text: str) -> bytes:
     d = docx.Document()
     d.add_heading("Water report", level=1)
@@ -56,6 +65,64 @@ def test_pdf_and_docx_ingestion_and_search(client):
     assert r.status_code == 200
     assert r.json()["results"][0]["document_name"] == "report.pdf"
     assert r.json()["results"][0]["page"] == 1
+
+
+def test_document_page_scope_constrains_search_and_chat(client):
+    user = register(client, "page_scoped")
+    cid = _collection(user)
+    document = _upload(
+        user, cid, "two-pages.pdf",
+        _pdf_pages_bytes(
+            "ALPHA PAGE marker about the first section.",
+            "BRAVO PAGE marker about the second section.",
+        ),
+    )
+    document_id = document["document_id"]
+
+    wrong_page = user.req("POST", "/api/knowledge/search", json={
+        "query": "BRAVO",
+        "document_id": document_id,
+        "page": 1,
+    })
+    assert wrong_page.status_code == 200
+    assert wrong_page.json()["results"] == []
+
+    right_page = user.req("POST", "/api/knowledge/search", json={
+        "query": "BRAVO",
+        "document_id": document_id,
+        "page": 2,
+    })
+    assert right_page.status_code == 200
+    assert right_page.json()["results"]
+    assert all(result["page"] == 2 for result in right_page.json()["results"])
+
+    wrong_passage = user.req("POST", "/api/knowledge/search", json={
+        "query": "BRAVO",
+        "document_id": document_id,
+        "page": 2,
+        "quote": "first section",
+    })
+    assert wrong_passage.status_code == 200
+    assert wrong_passage.json()["results"] == []
+
+    response = user.req("POST", "/api/chat/stream", json={
+        "question": "What is stated in this passage about BRAVO?",
+        "collection_ids": [cid],
+        "document_scope": {"document_id": document_id, "page": 2},
+    })
+    assert response.status_code == 200, response.text
+    sources = next(event for event in sse_events(response.text)
+                   if event["type"] == "sources")["records"]
+    assert sources
+    assert all(source["document_id"] == document_id and source["page"] == 2
+               for source in sources)
+
+    other_user = register(client, "page_scoped_other")
+    denied = other_user.req("POST", "/api/chat/stream", json={
+        "question": "What does this document say?",
+        "document_scope": {"document_id": document_id, "page": 2},
+    })
+    assert denied.status_code == 404
 
 
 def test_duplicate_and_bad_uploads(client):

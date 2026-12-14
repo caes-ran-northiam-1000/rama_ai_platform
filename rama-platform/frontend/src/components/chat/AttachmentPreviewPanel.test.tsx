@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   getAttachment: vi.fn(),
   attachmentContentUrl: vi.fn(),
+  mediaVideoFrames: vi.fn(),
   state: {
     dark: false,
     previewAttachment: {
@@ -28,6 +29,7 @@ vi.mock('../../lib/api/client', () => ({
     chat: {
       getAttachment: mocks.getAttachment,
       attachmentContentUrl: mocks.attachmentContentUrl,
+      mediaVideoFrames: mocks.mediaVideoFrames,
     },
   },
 }))
@@ -51,6 +53,9 @@ vi.mock('../common/Icon', () => ({ default: () => null }))
 describe('AttachmentPreviewPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.state.previewAttachment = {
+      id: 'attachment-1', name: 'notes.md', media_type: 'text/markdown', size: 1536,
+    }
     mocks.getAttachment.mockResolvedValue(mocks.state.previewAttachment)
     mocks.attachmentContentUrl.mockReturnValue('/api/chat/attachments/attachment-1/content')
   })
@@ -86,5 +91,36 @@ describe('AttachmentPreviewPanel', () => {
     mocks.close.mockClear()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(mocks.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores timestamped notes for analyzed video attachments', async () => {
+    const stored = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    })
+    mocks.state.previewAttachment = {
+      id: 'video-1', name: 'clip.mp4', media_type: 'video/mp4', size: 1024,
+    }
+    mocks.getAttachment.mockResolvedValue(mocks.state.previewAttachment)
+    mocks.attachmentContentUrl.mockReturnValue('/api/chat/attachments/video-1/content')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, blob: async () => new Blob(['video']),
+    }))
+    mocks.mediaVideoFrames.mockResolvedValue({
+      status: 'ok', duration_s: 12, frames: [{ timestamp_s: 0, data: 'frame' }],
+      scene_timestamps_s: [], audio_transcript_segments: [],
+    })
+    render(<AttachmentPreviewPanel />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze video timeline' }))
+    await screen.findByRole('region', { name: 'Timestamped video notes' })
+    fireEvent.change(screen.getByLabelText('Add a note at the current playback time'), {
+      target: { value: 'Important moment' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add at 00:00' }))
+    expect(await screen.findByText('Important moment')).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem('rama.video-notes.video-1') || '[]'))
+      .toMatchObject([{ timestamp: 0, text: 'Important moment' }])
+    vi.unstubAllGlobals()
   })
 })

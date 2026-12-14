@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { missions, type CapabilityItem, type MissionCreateInput, type MissionSummary } from '../../lib/missions/missions'
+import { automationApi, type AutomationWorkflow } from '../../lib/automation/automation'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 
 const MAX_STEPS = 12
@@ -13,6 +14,153 @@ function errorText(kind: string, message?: string): string {
 
 function workflowSteps(raw: string): string[] {
   return raw.split('\n').map(line => line.trim()).filter(Boolean).slice(0, MAX_STEPS)
+}
+
+function AutomationBuilder() {
+  const [items, setItems] = useState<AutomationWorkflow[]>([])
+  const [name, setName] = useState('')
+  const [trigger, setTrigger] = useState<'manual' | 'schedule' | 'event'>('manual')
+  const [schedule, setSchedule] = useState('0 9 * * 1-5')
+  const [eventType, setEventType] = useState('source.ingested')
+  const [conditionField, setConditionField] = useState('')
+  const [conditionOp, setConditionOp] = useState('exists')
+  const [conditionValue, setConditionValue] = useState('')
+  const [tool, setTool] = useState('')
+  const [argumentsText, setArgumentsText] = useState('{}')
+  const [scopes, setScopes] = useState('')
+  const [approval, setApproval] = useState(true)
+  const [sample, setSample] = useState('{"source":{"status":"ready"}}')
+  const [selectedRuns, setSelectedRuns] = useState<Array<Record<string, unknown>>>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const refresh = useCallback(async () => {
+    try { setItems(await automationApi.list()); setError('') }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load automations.') }
+    finally { setLoading(false) }
+  }, [])
+  useEffect(() => { void Promise.resolve().then(refresh) }, [refresh])
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault()
+    let args: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(argumentsText)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Action input must be a JSON object.')
+      }
+      args = parsed as Record<string, unknown>
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Invalid action input JSON.')
+      return
+    }
+    setBusy('create'); setError(''); setNotice('')
+    const workflowId = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'workflow'}-${Date.now().toString(36)}`
+    const triggerDefinition = trigger === 'schedule'
+      ? { type: 'schedule', schedule: { kind: 'cron', expr: schedule, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } }
+      : trigger === 'event' ? { type: 'event', event_type: eventType.trim() } : { type: 'manual' }
+    const conditions = conditionField.trim()
+      ? [{ type: conditionOp, field: conditionField.trim(), ...(conditionOp === 'exists' || conditionOp === 'missing' ? {} : { value: conditionValue }) }]
+      : []
+    try {
+      const created = await automationApi.create({
+        workflow_id: workflowId, name: name.trim(), enabled: false,
+        trigger: triggerDefinition,
+        conditions,
+        actions: [{ type: tool.trim(), input: args,
+          permission_scope: scopes.split(',').map(scope => scope.trim()).filter(Boolean),
+          approval }],
+        limits: { max_actions: 1, max_runtime_seconds: 900 },
+      })
+      setName('')
+      setNotice(`Created ${created.name || name.trim()} in disabled state. Review its trigger and action before enabling.`)
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the automation.')
+    } finally { setBusy('') }
+  }
+
+  const toggle = async (item: AutomationWorkflow) => {
+    setBusy(item.workflow_id); setError('')
+    try {
+      await automationApi.setEnabled(item.workflow_id, !item.enabled)
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not change automation status.')
+    } finally { setBusy('') }
+  }
+  const run = async (item: AutomationWorkflow) => {
+    let payload: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(sample)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Sample input must be a JSON object.')
+      }
+      payload = parsed as Record<string, unknown>
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Invalid sample input.')
+      return
+    }
+    setBusy(item.workflow_id); setError('')
+    try {
+      await automationApi.run(item.workflow_id, payload)
+      setSelectedRuns(await automationApi.runs(item.workflow_id))
+      setNotice(`Manual run started for ${item.name}.`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The manual run failed.')
+    } finally { setBusy('') }
+  }
+  const loadRuns = async (item: AutomationWorkflow) => {
+    setBusy(item.workflow_id); setError('')
+    try { setSelectedRuns(await automationApi.runs(item.workflow_id)) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load run history.') }
+    finally { setBusy('') }
+  }
+
+  return <section className="automation-builder">
+    <div className="section-heading"><div><span className="eyebrow">Trigger-based automation</span><h2>Automations</h2></div>
+      <button className="text-button" type="button" onClick={() => void refresh()}>Refresh</button></div>
+    {error && <div role="alert" className="notice error">{error}</div>}
+    {notice && <div role="status" className="notice">{notice}</div>}
+    <form className="workspace-form-card workflow-form" onSubmit={event => void create(event)}>
+      <h3>Create automation</h3>
+      <label>Name<input className="input" value={name} onChange={event => setName(event.target.value)} maxLength={120} required /></label>
+      <label>Trigger<select className="input" value={trigger} onChange={event => setTrigger(event.target.value as typeof trigger)}>
+        <option value="manual">Manual run only</option><option value="schedule">Schedule (cron)</option><option value="event">Platform event</option>
+      </select></label>
+      {trigger === 'schedule' && <label>Cron schedule (browser timezone)<input className="input" value={schedule} onChange={event => setSchedule(event.target.value)} required placeholder="0 9 * * 1-5" /></label>}
+      {trigger === 'event' && <label>Event type<input className="input" value={eventType} onChange={event => setEventType(event.target.value)} required /></label>}
+      <div className="automation-condition">
+        <h4>Optional condition</h4>
+        <label>Payload field path<input className="input" value={conditionField} onChange={event => setConditionField(event.target.value)} placeholder="event.payload.status" /></label>
+        <label>Operator<select className="input" value={conditionOp} onChange={event => setConditionOp(event.target.value)}>
+          {['exists','missing','equals','not_equals','contains','gt','gte','lt','lte'].map(op => <option key={op}>{op}</option>)}
+        </select></label>
+        {!['exists','missing'].includes(conditionOp) && <label>Expected value<input className="input" value={conditionValue} onChange={event => setConditionValue(event.target.value)} /></label>}
+      </div>
+      <label>Action tool ID<input className="input" value={tool} onChange={event => setTool(event.target.value)} required placeholder="Exact registered tool identifier" /></label>
+      <label>Action input (JSON object)<textarea className="input" value={argumentsText} onChange={event => setArgumentsText(event.target.value)} rows={3} /></label>
+      <label>Permission scopes (comma-separated)<input className="input" value={scopes} onChange={event => setScopes(event.target.value)} placeholder="sources.read, reports.write" /></label>
+      <label className="automation-checkbox"><input type="checkbox" checked={approval} onChange={event => setApproval(event.target.checked)} /> Require approval before action</label>
+      <p className="muted">New automations are disabled until you review and enable them. Only registered tools are accepted by the server; approval is enabled by default.</p>
+      <button className="btn primary" type="submit" disabled={busy === 'create' || !name.trim() || !tool.trim()}>{busy === 'create' ? 'Creating…' : 'Create disabled automation'}</button>
+    </form>
+    <label className="automation-sample">Manual run sample payload (JSON object)<textarea className="input" value={sample} onChange={event => setSample(event.target.value)} rows={3} /></label>
+    <div className="workspace-record-list">
+      {loading ? <p role="status">Loading automations…</p> : items.length ? items.map(item => <article className="record-card" key={item.workflow_id}>
+        <div><span className={`status-pill ${item.enabled ? 'done' : 'active'}`}>{item.enabled ? 'enabled' : 'disabled'}</span><strong>{item.name || item.workflow_id}</strong><p>{item.workflow_id} · {JSON.stringify(item.trigger ?? item.definition?.trigger ?? {})}</p></div>
+        <div className="activity-feed-actions">
+          <button className="btn" type="button" disabled={!!busy} onClick={() => void toggle(item)}>{item.enabled ? 'Pause' : 'Enable'}</button>
+          <button className="text-button" type="button" disabled={!!busy} onClick={() => void run(item)}>Run with sample</button>
+          <button className="text-button" type="button" disabled={!!busy} onClick={() => void loadRuns(item)}>Run history</button>
+        </div>
+      </article>) : <div className="empty-inline"><strong>No automations yet.</strong><span>Define a typed trigger and action above.</span></div>}
+    </div>
+    {!!selectedRuns.length && <section aria-label="Automation run history"><h3>Recent runs</h3>{selectedRuns.map((run, index) =>
+      <article className="record-card" key={String(run.run_id ?? index)}><strong>{String(run.status ?? 'run')}</strong><span>{String(run.started_at ?? run.created_at ?? '')}</span><pre>{JSON.stringify(run, null, 2)}</pre></article>)}</section>}
+  </section>
 }
 
 export default function WorkflowsPage() {
@@ -30,6 +178,7 @@ export default function WorkflowsPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [builderMode, setBuilderMode] = useState<'missions' | 'automations'>('missions')
   const steps = useMemo(() => workflowSteps(taskText), [taskText])
   const availableCapabilities = capabilities.filter(capability => capability.available)
 
@@ -85,9 +234,14 @@ export default function WorkflowsPage() {
         <h1 className="page-title">Workflow builder</h1>
         <p className="page-sub">Define a goal and ordered task graph; Rama runs it through the durable mission service.</p>
       </div>
-      <button className="btn" type="button" onClick={() => actions.setView('missions')}>Open mission runs</button>
+      <div className="activity-feed-actions">
+        <button className={`btn ${builderMode === 'missions' ? 'primary' : ''}`} type="button" onClick={() => setBuilderMode('missions')}>Mission plans</button>
+        <button className={`btn ${builderMode === 'automations' ? 'primary' : ''}`} type="button" onClick={() => setBuilderMode('automations')}>Triggers &amp; actions</button>
+        <button className="btn" type="button" onClick={() => actions.setView('missions')}>Open mission runs</button>
+      </div>
     </header>
 
+    {builderMode === 'automations' ? <AutomationBuilder /> : <>
     {notice && <div className="notice" role="status">{notice}</div>}
     {error && <div className="notice error" role="alert">{error}</div>}
 
@@ -115,7 +269,7 @@ export default function WorkflowsPage() {
         <label>Steps <small>One task per line, up to {MAX_STEPS}.</small>
           <textarea className="input workflow-task-input" value={taskText} onChange={event => setTaskText(event.target.value)} rows={8} required />
         </label>
-        <p className="muted workflow-builder-note">This creates an executable mission plan. Scheduled triggers and conditional branches are not exposed by the current backend API, so this builder does not claim to configure them.</p>
+        <p className="muted workflow-builder-note">Mission plans execute immediately through the durable mission service. For schedules and event triggers, switch to “Triggers &amp; actions”.</p>
         <button className="btn primary" type="submit" disabled={saving || !title.trim() || !objective.trim() || !steps.length || !capabilityRef}>
           {saving ? 'Creating workflow…' : 'Create and queue workflow'}
         </button>
@@ -143,5 +297,6 @@ export default function WorkflowsPage() {
           </article>
         })}</div> : <div className="empty-inline"><strong>No workflow runs yet.</strong><span>Create a plan above to queue its first execution.</span></div>}
     </section>
+    </>}
   </div>
 }

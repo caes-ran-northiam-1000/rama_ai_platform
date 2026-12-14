@@ -313,6 +313,7 @@ export interface StreamHandlers {
 
 export interface ChatRequestOptions {
   collectionIds?: string[] | null
+  documentScope?: { documentId: string; page?: number; quote?: string }
   useKnowledge?: boolean
   depth?: 'auto' | 'brief' | 'standard' | 'detailed' | 'expanded' | 'comprehensive' | 'advanced'
   attachmentsText?: string

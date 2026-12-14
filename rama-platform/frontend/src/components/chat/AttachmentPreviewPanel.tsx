@@ -45,6 +45,9 @@ export default function AttachmentPreviewPanel() {
   const [videoBusy, setVideoBusy] = useState(false)
   const [videoError, setVideoError] = useState('')
   const [videoQuery, setVideoQuery] = useState('')
+  const [videoNotes, setVideoNotes] = useState<Array<{ id: string; timestamp: number; text: string }>>([])
+  const [videoNoteDraft, setVideoNoteDraft] = useState('')
+  const [videoTime, setVideoTime] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const attachmentId = attachment?.id
   const panelRef = useFocusTrap<HTMLElement>({
@@ -84,6 +87,29 @@ export default function AttachmentPreviewPanel() {
   const currentName = current?.name
   const contentUrl = currentId ? api.chat.attachmentContentUrl(currentId) : ''
   const kind = attachmentKind(current)
+  useEffect(() => {
+    if (!currentId) return
+    let active = true
+    void Promise.resolve().then(() => {
+      try {
+        const saved = localStorage.getItem(`rama.video-notes.${currentId}`)
+        const parsed: unknown = saved ? JSON.parse(saved) : []
+        if (active) setVideoNotes(Array.isArray(parsed) ? parsed.filter(note =>
+          note && typeof note.id === 'string' && typeof note.text === 'string'
+          && Number.isFinite(note.timestamp)) : [])
+      } catch {
+        if (active) {
+          setVideoNotes([])
+          setVideoError('Saved video notes could not be read from this browser.')
+        }
+      }
+      if (active) {
+        setVideoNoteDraft('')
+        setVideoTime(0)
+      }
+    })
+    return () => { active = false }
+  }, [currentId])
   const source = useMemo<PreviewSource | null>(() => currentId && currentName ? ({
     kind: 'url',
     url: contentUrl,
@@ -158,6 +184,32 @@ export default function AttachmentPreviewPanel() {
     !needle || `${current.name} ${index + 1} ${frame.timestamp.toFixed(2)}`.toLowerCase().includes(needle))
   const visibleSegments = (videoState?.segments ?? []).filter(segment =>
     !needle || segment.text.toLowerCase().includes(needle))
+  const addVideoNote = () => {
+    const text = videoNoteDraft.trim()
+    if (!text || !currentId) return
+    const next = [...videoNotes, {
+      id: crypto.randomUUID(),
+      timestamp: videoRef.current?.currentTime ?? videoTime,
+      text,
+    }]
+    try {
+      localStorage.setItem(`rama.video-notes.${currentId}`, JSON.stringify(next))
+      setVideoNotes(next)
+      setVideoNoteDraft('')
+    } catch {
+      setVideoError('The note could not be saved in this browser. Check available storage.')
+    }
+  }
+  const removeVideoNote = (noteId: string) => {
+    if (!currentId) return
+    const next = videoNotes.filter(note => note.id !== noteId)
+    try {
+      localStorage.setItem(`rama.video-notes.${currentId}`, JSON.stringify(next))
+      setVideoNotes(next)
+    } catch {
+      setVideoError('The note could not be removed from browser storage.')
+    }
+  }
 
   return (
     <div className="attachment-preview-layer">
@@ -204,7 +256,8 @@ export default function AttachmentPreviewPanel() {
           {loading && <div className="attachment-preview-status" role="status">Loading attachment details…</div>}
           {error && <div className="attachment-preview-error" role="alert">{error}</div>}
           {isVideo ? <div className="attachment-preview-viewer video-reviewer">
-            <video ref={videoRef} controls preload="metadata" src={contentUrl} aria-label={`${current.name} video player`} />
+            <video ref={videoRef} controls preload="metadata" src={contentUrl} aria-label={`${current.name} video player`}
+              onTimeUpdate={event => setVideoTime(event.currentTarget.currentTime)} />
             <div className="video-review-tools">
               <button type="button" className="btn primary" onClick={() => void analyzeVideo()} disabled={videoBusy}>
                 {videoBusy ? 'Extracting timeline…' : videoState ? 'Refresh timeline' : 'Analyze video timeline'}
@@ -220,12 +273,31 @@ export default function AttachmentPreviewPanel() {
                   </button>)}
                 </div>
                 {videoState.segments.length > 0 ? <div className="video-transcript" aria-label="Timestamped transcript">
-                  {visibleSegments.map((segment, index) => <button type="button" key={`${segment.start}-${index}`} onClick={() => seekTo(segment.start)}>
+                  {visibleSegments.map((segment, index) => <button type="button" key={`${segment.start}-${index}`}
+                    aria-current={videoTime >= segment.start && videoTime <= segment.end ? 'time' : undefined}
+                    onClick={() => seekTo(segment.start)}>
                     <time>{new Date(Math.max(0, segment.start) * 1000).toISOString().slice(14, 19)}</time><span>{segment.text}</span>
                   </button>)}
                 </div> : videoState.transcript
                   ? <div className="video-transcript-text"><strong>Transcript</strong><p>{videoState.transcript}</p></div>
                   : <p className="muted">No speech transcript was available for this clip.</p>}
+                <section className="video-notes" aria-label="Timestamped video notes">
+                  <h3>Timestamped notes</h3>
+                  <form onSubmit={event => { event.preventDefault(); addVideoNote() }}>
+                    <label className="sr-only" htmlFor="video-note-input">Add a note at the current playback time</label>
+                    <input id="video-note-input" className="input" value={videoNoteDraft}
+                      onChange={event => setVideoNoteDraft(event.target.value)}
+                      placeholder="Note about this moment…" maxLength={1000} />
+                    <button className="btn" type="submit" disabled={!videoNoteDraft.trim()}>Add at {new Date(videoTime * 1000).toISOString().slice(14, 19)}</button>
+                  </form>
+                  {videoNotes.length > 0 ? <ul>{videoNotes.map(note => <li key={note.id}>
+                    <button type="button" className="text-button" onClick={() => seekTo(note.timestamp)}>
+                      {new Date(note.timestamp * 1000).toISOString().slice(14, 19)}
+                    </button><span>{note.text}</span>
+                    <button type="button" className="text-button danger" aria-label={`Delete note: ${note.text}`}
+                      onClick={() => removeVideoNote(note.id)}>Remove</button>
+                  </li>)}</ul> : <p className="muted">Notes are stored in this browser and stay linked to this attachment.</p>}
+                </section>
               </>}
             </div>
           </div> : <div className="attachment-preview-viewer">

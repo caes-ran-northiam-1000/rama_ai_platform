@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitFor } from '@testing-library/react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { Artifact } from '../../types'
 
-const mocks = vi.hoisted(() => ({ upsert: vi.fn(async () => undefined) }))
+const mocks = vi.hoisted(() => ({
+  upsert: vi.fn(async () => undefined),
+  saveVersion: vi.fn(async () => undefined),
+}))
 
 vi.mock('../api/client', () => ({
-  api: { artifacts: { upsert: mocks.upsert } },
+  api: { artifacts: { upsert: mocks.upsert, saveVersion: mocks.saveVersion } },
 }))
 vi.mock('../artifacts/artifactEvents', () => ({
-  artifactEvents: { created: vi.fn(), updated: vi.fn() },
+  artifactEvents: { created: vi.fn(), updated: vi.fn(), versioned: vi.fn() },
 }))
 
 import { createArtifactActions } from './artifactActions'
@@ -190,5 +194,26 @@ describe('archiveLegacyShelfNoteCopies', () => {
     expect(currentArtifacts[0]).toMatchObject({ archived: true, content: source.content })
     expect(currentArtifacts[1]).toEqual(otherThreadCopy)
     expect(api.artifacts.upsert).toHaveBeenCalledWith(currentArtifacts[0])
+  })
+})
+
+describe('saveArtifactVersion', () => {
+  it('surfaces server persistence failure while retaining the local session version', async () => {
+    let currentArtifacts: Artifact[] = [source]
+    const setArtifacts: Dispatch<SetStateAction<Artifact[]>> = updater => {
+      currentArtifacts = typeof updater === 'function' ? updater(currentArtifacts) : updater
+    }
+    const showToast = vi.fn()
+    mocks.saveVersion.mockRejectedValueOnce(new Error('offline'))
+    const actions = createArtifactActions({
+      artifacts: currentArtifacts, threads: [], activeThreadId: null,
+      setArtifacts, showToast,
+    })
+
+    actions.saveArtifactVersion(source.id, '# Revised', 'Reviewed')
+
+    expect(currentArtifacts[0].content).toBe('# Revised')
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(
+      'Version is saved in this session, but server sync failed.'))
   })
 })

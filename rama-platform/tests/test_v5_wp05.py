@@ -102,6 +102,7 @@ def test_flag_off_returns_404(client):
     assert admin.req("GET", "/api/v5/tasks/abc").status_code == 404
     r = admin.req("POST", "/api/v5/tasks/abc/cancel")
     assert r.status_code == 404
+    assert admin.req("POST", "/api/v5/tasks/abc/retry").status_code == 404
 
 
 def test_flag_on_but_sydney_jobs_off_returns_503(v5_factory, tmp_path):
@@ -128,6 +129,7 @@ def test_admin_only(v5_client):
     assert user.req("GET", "/api/v5/tasks").status_code == 403
     assert user.req("GET", "/api/v5/tasks/x").status_code == 403
     assert user.req("POST", "/api/v5/tasks/x/cancel").status_code == 403
+    assert user.req("POST", "/api/v5/tasks/x/retry").status_code == 403
     # admin still fine
     assert admin.req("GET", "/api/v5/tasks").status_code == 200
 
@@ -248,6 +250,37 @@ def test_cancel_terminal_and_missing(v5_client):
     r = admin.req("POST", f"/api/v5/tasks/{j.job_id}/cancel")
     assert r.status_code == 409
     assert admin.req("POST", "/api/v5/tasks/nope/cancel").status_code == 404
+
+
+def test_retry_failed_job_creates_new_history_row(v5_client):
+    admin = _admin(v5_client)
+    _stop_workers(v5_client)
+    jobs = _jobs(v5_client)
+    original = jobs.store.enqueue(
+        "sydney.parse_document", {"document_id": "doc-retry"},
+        max_attempts=1)
+    jobs.store.claim("test-w")
+    jobs.store.fail(original.job_id, "temporary parser failure")
+
+    response = admin.req("POST", f"/api/v5/tasks/{original.job_id}/retry")
+    assert response.status_code == 200, response.text
+    result = response.json()
+    retry = result["task"]
+    assert result["retried_from"] == original.job_id
+    assert retry["job_id"] != original.job_id
+    assert retry["kind"] == "sydney.parse_document"
+    assert retry["payload"] == {"document_id": "doc-retry"}
+    assert retry["status"] == "queued"
+    assert jobs.store.detail(original.job_id)["status"] == "failed"
+
+
+def test_retry_rejects_nonfailed_and_missing_jobs(v5_client):
+    admin = _admin(v5_client)
+    _stop_workers(v5_client)
+    queued = _jobs(v5_client).store.enqueue("sydney.parse_document", {})
+    assert admin.req(
+        "POST", f"/api/v5/tasks/{queued.job_id}/retry").status_code == 409
+    assert admin.req("POST", "/api/v5/tasks/missing/retry").status_code == 404
 
 
 def test_cancel_already_cancelled_is_idempotent(v5_client):

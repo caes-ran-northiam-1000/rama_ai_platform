@@ -311,6 +311,7 @@ export default function ComputePage() {
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [workbookSheets, setWorkbookSheets] = useState<{ name: string; csv: string }[]>([])
   const [selectedSheet, setSelectedSheet] = useState('')
+  const [importAllSheets, setImportAllSheets] = useState(false)
   const [parsingWorkbook, setParsingWorkbook] = useState(false)
   const [localPath, setLocalPath] = useState('')
   const [localName, setLocalName] = useState('')
@@ -335,6 +336,7 @@ export default function ComputePage() {
     setUploadFile(file ?? null)
     setWorkbookSheets([])
     setSelectedSheet('')
+    setImportAllSheets(false)
     setActionErr(null)
     if (!file || !/\.xlsx?$/i.test(file.name)) return
     setParsingWorkbook(true)
@@ -446,20 +448,45 @@ export default function ComputePage() {
     if (!uploadFile) { setActionErr('Choose a CSV/TSV/JSONL file first.'); return }
     setBusy('upload'); setActionErr(null); setNotice(null)
     try {
-      const sheet = workbookSheets.find(item => item.name === selectedSheet)
-      const fileToUpload = sheet
-        ? new File([sheet.csv], `${uploadFile.name.replace(/\.xlsx?$/i, '')}-${sheet.name}.csv`, { type: 'text/csv' })
-        : uploadFile
-      const datasetName = uploadName.trim()
-        || (sheet ? `${uploadFile.name.replace(/\.xlsx?$/i, '')} — ${sheet.name}` : undefined)
-      const res = await compute.registerUpload(fileToUpload, datasetName)
-      if (res.ok) {
-        setUploadFile(null); setUploadName(''); setWorkbookSheets([]); setSelectedSheet('')
-        await load()
-        select(res.value)   // select() clears transient notices — set after
-        setNotice(`Dataset “${res.value.name}” registered (${res.value.dataset_id}).`)
+      const sheets = workbookSheets.length
+        ? importAllSheets ? workbookSheets
+          : workbookSheets.filter(item => item.name === selectedSheet)
+        : []
+      const imported: ComputeDataset[] = []
+      const failures: string[] = []
+      const failedSheets: { name: string; csv: string }[] = []
+      const uploadEntries = sheets.length ? sheets : [{ name: '', csv: '' }]
+      for (const sheet of uploadEntries) {
+        const fileToUpload = sheet.name
+          ? new File([sheet.csv], `${uploadFile.name.replace(/\.xlsx?$/i, '')}-${sheet.name}.csv`, { type: 'text/csv' })
+          : uploadFile
+        const datasetName = uploadName.trim()
+          ? (sheet.name && importAllSheets ? `${uploadName.trim()} — ${sheet.name}` : uploadName.trim())
+          : (sheet.name ? `${uploadFile.name.replace(/\.xlsx?$/i, '')} — ${sheet.name}` : undefined)
+        const res = await compute.registerUpload(fileToUpload, datasetName)
+        if (res.ok) imported.push(res.value)
+        else {
+          failures.push(`${sheet.name || uploadFile.name}: ${errText(res.kind, 'Upload failed.', res.message)}`)
+          if (sheet.name) failedSheets.push(sheet)
+        }
+      }
+      if (!imported.length) {
+        setActionErr(failures.join(' · ') || 'No workbook sheets were selected.')
+        return
+      }
+      await load()
+      select(imported.at(-1) ?? null)
+      if (failures.length) {
+        setWorkbookSheets(failedSheets)
+        setSelectedSheet(failedSheets[0]?.name ?? '')
+        setImportAllSheets(failedSheets.length > 1)
+        setNotice(`Imported ${imported.length} dataset(s); failed sheets remain selected for retry: ${failures.join(' · ')}`)
       } else {
-        setActionErr(errText(res.kind, 'Upload failed.', res.message))
+        setUploadFile(null); setUploadName(''); setWorkbookSheets([]); setSelectedSheet('')
+        setImportAllSheets(false)
+        setNotice(!sheets.length && imported.length === 1
+          ? `Dataset “${imported[0].name}” registered (${imported[0].dataset_id}).`
+          : `Imported ${imported.length} dataset(s)${sheets.length > 1 ? ` from ${uploadFile.name}` : ''}.`)
       }
     } finally { setBusy(null) }
   }
@@ -579,12 +606,18 @@ export default function ComputePage() {
             onChange={e => void chooseUploadFile(e.target.files?.[0])} />
           {parsingWorkbook && <p role="status" className="muted">Reading workbook sheets…</p>}
           {workbookSheets.length > 0 && <>
+            <label className="automation-checkbox">
+              <input type="checkbox" checked={importAllSheets}
+                onChange={event => setImportAllSheets(event.target.checked)} />
+              Import all {workbookSheets.length} non-empty sheets as separate datasets
+            </label>
             <label className="compute-sheet-select">Sheet to import
-              <select className="input" value={selectedSheet} onChange={event => setSelectedSheet(event.target.value)}>
+              <select className="input" value={selectedSheet} onChange={event => setSelectedSheet(event.target.value)}
+                disabled={importAllSheets}>
                 {workbookSheets.map(sheet => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
               </select>
             </label>
-            <p className="muted">The selected sheet is converted to CSV in your browser; the original workbook is unchanged.</p>
+            <p className="muted">Sheets are converted to CSV in your browser; the original workbook is unchanged.</p>
             {selectedSheet && <pre className="src-transient-body compute-sheet-preview" aria-label="Selected sheet preview">
               {(workbookSheets.find(sheet => sheet.name === selectedSheet)?.csv ?? '').split(/\r?\n/).slice(0, 6).join('\n')}
             </pre>}
@@ -593,8 +626,8 @@ export default function ComputePage() {
             value={uploadName} onChange={e => setUploadName(e.target.value)}
             aria-label="Dataset name" />
           <button className="btn primary" type="submit"
-            disabled={busy === 'upload' || parsingWorkbook || !uploadFile || (workbookSheets.length > 0 && !selectedSheet)}>
-            {busy === 'upload' ? 'Uploading…' : 'Upload dataset'}</button>
+            disabled={busy === 'upload' || parsingWorkbook || !uploadFile || (workbookSheets.length > 0 && !selectedSheet && !importAllSheets)}>
+            {busy === 'upload' ? 'Uploading…' : importAllSheets ? 'Import selected workbook sheets' : 'Upload dataset'}</button>
         </form>
 
         <form className="src-register" onSubmit={e => {

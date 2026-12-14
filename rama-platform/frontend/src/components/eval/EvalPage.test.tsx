@@ -12,10 +12,11 @@ const mocks = vi.hoisted(() => ({
   documents: vi.fn(),
   adminFetch: vi.fn(),
   showToast: vi.fn(),
+  capabilities: vi.fn(),
 }))
 
 vi.mock('../../lib/api/client', () => ({
-  api: { eval: {
+  api: { models: { capabilities: mocks.capabilities }, eval: {
     metrics: mocks.metrics, runs: mocks.runs, run: mocks.run,
     retrieval: mocks.retrieval, answers: mocks.answers,
   } },
@@ -54,9 +55,34 @@ beforeEach(() => {
   mocks.collections.mockResolvedValue({ ok: true, value: [] })
   mocks.documents.mockResolvedValue({ ok: true, value: [] })
   mocks.adminFetch.mockResolvedValue(monitor)
+  mocks.capabilities.mockResolvedValue({
+    schema_version: 'v5.capabilities/1',
+    counts: { available: 1, unavailable: 0, declared_only: 1 },
+    capabilities: [
+      { id: 'vision-a', kind: 'vision', provider: 'local', status: 'available',
+        locality: 'local', data_class_ceiling: 'private' },
+      { id: 'audio-b', kind: 'audio', provider: 'remote', status: 'declared_only',
+        locality: 'remote', data_class_ceiling: 'public' },
+    ],
+    providers: [
+      { name: 'Local model', source: 'model', locality: 'local', health: 'ready',
+        capabilities: ['vision-a'] },
+      { name: 'Remote speech', source: 'provider', locality: 'remote', health: 'not-probed',
+        capabilities: ['audio-b'] },
+    ],
+  })
 })
 
 describe('EvalPage', () => {
+  it('shows capability availability without presenting it as quality scoring', async () => {
+    render(<EvalPage />)
+
+    expect(await screen.findByRole('region', { name: 'Multimodal capability readiness' })).toBeTruthy()
+    expect(screen.getByText('vision')).toBeTruthy()
+    expect(screen.getByText('declared_only')).toBeTruthy()
+    expect(screen.getByText(/not fixture-based quality scores/i)).toBeTruthy()
+  })
+
   it('renders labeled queue values and preserves measured zeros', async () => {
     render(<EvalPage />)
 

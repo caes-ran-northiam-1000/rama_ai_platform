@@ -45,6 +45,7 @@ class AnswerRequest:
     question: str
     history: list[dict] = field(default_factory=list)      # [{role, content}]
     collection_ids: list[str] = field(default_factory=list)
+    retrieval_filters: dict[str, Any] = field(default_factory=dict)
     use_knowledge: bool = True
     depth: str = "auto"
     response_format: str = "auto"
@@ -934,6 +935,10 @@ class AnswerPipeline:
         queries = lr.build_search_queries(context_query or question, mode)
         embed_ms = 0.0
         retriever = getattr(self, "rag_retriever", None)
+        if filters:
+            # External retrievers do not receive the internal document/page
+            # filters; use the index path rather than risk unscoped matches.
+            retriever = None
         fused: list[dict] = []
         info: dict = {}
         if retriever is not None:
@@ -1086,7 +1091,8 @@ class AnswerPipeline:
                               collection_count=len(req.collection_ids)) as retrieval_stage:
                 records, rinfo = await self.retrieve(req.question, req.collection_ids, mode,
                                                      comm.contextual_search_query(req.question, plan),
-                                                     req.user_id)
+                                                     req.user_id,
+                                                     req.retrieval_filters)
                 retrieval_stage.update({"candidate_count": rinfo.get("candidates", len(records)),
                                         "selected_count": len(records),
                                         "backend": rinfo.get("backend", "hybrid"),

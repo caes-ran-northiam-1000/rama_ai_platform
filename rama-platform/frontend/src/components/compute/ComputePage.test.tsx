@@ -18,6 +18,17 @@ vi.mock('../../lib/compute/compute', async (importOriginal) => {
   return { ...orig, compute: mocks.compute }
 })
 
+vi.mock('xlsx', () => ({
+  read: () => ({
+    SheetNames: ['Sales', 'Expenses'],
+    Sheets: { Sales: { id: 'sales' }, Expenses: { id: 'expenses' } },
+  }),
+  utils: {
+    sheet_to_csv: (sheet: { id: string }) =>
+      sheet.id === 'sales' ? 'region,amount\nwest,90\n' : 'category,cost\ntravel,20\n',
+  },
+}))
+
 const api = mocks.compute
 
 const DATASET: ComputeDataset = {
@@ -202,6 +213,28 @@ describe('ComputePage', () => {
       .toHaveBeenCalledWith(file, undefined))
     await waitFor(() =>
       expect(screen.getByText(/registered \(ds_abc123\)/)).toBeInTheDocument())
+  })
+
+  it('imports all workbook sheets as separate datasets', async () => {
+    api.registerUpload.mockImplementation(async (file: File) => ({
+      ok: true, value: { ...DATASET, dataset_id: file.name, name: file.name },
+    }))
+    render(<ComputePage />)
+    await waitFor(() => screen.getByText('Sales 2026'))
+    fireEvent.change(screen.getByLabelText('Dataset file'), {
+      target: { files: [new File(['workbook'], 'finance.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      })] },
+    })
+    const importAll = await screen.findByLabelText(
+      'Import all 2 non-empty sheets as separate datasets')
+    fireEvent.click(importAll)
+    fireEvent.click(screen.getByText('Import selected workbook sheets'))
+    await waitFor(() => expect(api.registerUpload).toHaveBeenCalledTimes(2))
+    expect(api.registerUpload.mock.calls.map(([file]) => file.name))
+      .toEqual(['finance-Sales.csv', 'finance-Expenses.csv'])
+    expect(await screen.findByText(/Imported 2 dataset\(s\) from finance\.xlsx/))
+      .toBeInTheDocument()
   })
 })
 
