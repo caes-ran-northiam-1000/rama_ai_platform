@@ -190,14 +190,15 @@ class ModelManager:
         # a fallback update only while the slot still points at that fallback.
         old = getattr(self, "_backend", None)
         self._backend = value
-        if old is None or getattr(self, "_fallback_backend", None) is old:
+        fallback_updated = old is None or getattr(self, "_fallback_backend", None) is old
+        if fallback_updated:
             self._fallback_backend = value
-        registry = getattr(self, "provider_registry", None)
-        if registry is not None:
-            profile = getattr(self, "profile", {})
-            kind = str(getattr(value, "name", None) or profile.get("backend") or "echo")
-            config = dict(profile.get("config") or {})
-            self._register_provider("default", value, kind, config)
+            registry = getattr(self, "provider_registry", None)
+            if registry is not None:
+                profile = getattr(self, "profile", {})
+                kind = str(getattr(value, "name", None) or profile.get("backend") or "echo")
+                config = dict(profile.get("config") or {})
+                self._register_provider("default", value, kind, config)
 
     async def warm_profile(self, profile_id: str, kind: str,
                            config: dict[str, Any]) -> dict[str, Any]:
@@ -364,7 +365,6 @@ class ModelManager:
             self._daemon_readiness = self._daemon_readiness_by_backend.get(id(new), "unknown")
             old = self.backend
             self._backend = new
-            self._register_provider("default", new, backend, config)
             self._active_signature = hashlib.sha256(json.dumps(
                 [backend, config], sort_keys=True, default=str).encode()).hexdigest()
             self.profile = {"backend": backend, "config": {k: v for k, v in config.items() if k != "api_key"}}
@@ -397,6 +397,7 @@ class ModelManager:
             # only operation that changes the stable fallback backend.
             self._fallback_backend = self.backend
             self._fallback_profile = self.profile
+            self._register_provider("default", self._fallback_backend, kind, model_cfg)
             if self._fallback_backend.supports_embeddings and model_cfg.get("embedding_model"):
                 self.embedder = self._fallback_backend
             elif self.embedder is not None and self.embedder is not self._fallback_backend:
