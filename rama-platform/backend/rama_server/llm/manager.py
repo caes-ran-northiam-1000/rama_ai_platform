@@ -472,7 +472,8 @@ class ModelManager:
     # ---- generation ---------------------------------------------------------
     async def stream(self, messages: list[ChatMessage], params: GenParams,
                      cancel: threading.Event, queue_timeout: float = 120,
-                     route_request: ModelRouteRequest | None = None) -> AsyncIterator[str]:
+                     route_request: ModelRouteRequest | None = None,
+                     provider_timeout: float = 600) -> AsyncIterator[str]:
         profile_id = self._request_profile.get()
         if route_request is None:
             route_request = self._infer_route_request(
@@ -504,7 +505,7 @@ class ModelManager:
 
                 async for chunk in self.model_router.stream(
                         route_request, messages, params, cancel,
-                        timeout_s=queue_timeout,
+                        timeout_s=provider_timeout,
                         on_provider_selected=selected_provider):
                     if cancel.is_set():
                         break
@@ -534,10 +535,12 @@ class ModelManager:
             self._sem.release()
 
     async def complete(self, messages: list[ChatMessage], params: GenParams,
-                       route_request: ModelRouteRequest | None = None) -> str:
+                       route_request: ModelRouteRequest | None = None,
+                       provider_timeout: float = 600) -> str:
         cancel = threading.Event()
         return "".join([c async for c in self.stream(
-            messages, params, cancel, route_request=route_request)])
+            messages, params, cancel, route_request=route_request,
+            provider_timeout=provider_timeout)])
 
     async def embed(self, texts: list[str]) -> list[list[float]] | None:
         if not self.embedder:
