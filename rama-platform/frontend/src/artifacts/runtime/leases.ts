@@ -7,7 +7,6 @@ type Entry = {
   lastUsed: number
   evicted: boolean
   destroyers: Set<() => void>
-  listeners: Set<() => void>
 }
 const CAPACITY: Record<ResourceKind, number> = { webgl: 2, worker: 2 }
 const entries = new Map<string, Entry>()
