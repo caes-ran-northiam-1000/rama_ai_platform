@@ -316,12 +316,13 @@ class ModelRouter:
             except Exception as exc:
                 last_error = exc
                 self.registry.record_failure(provider.provider_id, exc)
-                if emitted or cancel.is_set() or not _retryable(exc) or attempt + 1 >= attempts:
+                if emitted or cancel.is_set() or attempt + 1 >= attempts:
                     raise BackendError(
                         f"Model provider {provider.provider_id} failed"
                         + (" after streaming began" if emitted else "")
                         + f": {type(exc).__name__}: {exc}") from exc
-                await asyncio.sleep(max(0.0, retry_base_delay_s) * (2 ** attempt))
+                if _retryable(exc):
+                    await asyncio.sleep(max(0.0, retry_base_delay_s) * (2 ** attempt))
             finally:
                 close = getattr(iterator, "aclose", None)
                 if callable(close):

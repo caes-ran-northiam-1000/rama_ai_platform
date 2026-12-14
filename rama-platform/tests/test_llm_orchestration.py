@@ -186,3 +186,12 @@ def test_model_manager_auto_routes_image_requests_to_vision_capable_provider():
         finally:
             await manager.close()
     asyncio.run(scenario())
+
+
+def test_router_fails_over_from_auth_failure_without_transient_retry_delay():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("bad-key", error=BackendError("HTTP 401 unauthorized"), quality=0.9))
+    registry.register(candidate("healthy", chunks=["recovered"], quality=0.8))
+    result = asyncio.run(ModelRouter(registry).complete(
+        ModelRouteRequest(), [ChatMessage("user", "hi")], GenParams()))
+    assert result == "recovered"

@@ -112,8 +112,13 @@ class ModelManager:
             output_cost_per_1k=number("output_cost_per_1k", 0.0, 0.0, 1_000_000.0),
             quality_score=number("quality_score", 0.5, 0.0, 1.0),
             expected_latency_ms=number("expected_latency_ms", 1000.0, 0.0, 3_600_000.0),
-            is_local=(str(config.get("locality") or "").lower() == "local"
-                      or bool(config.get("is_local", getattr(backend, "is_local", False)))),
+            is_local=(
+                str(config.get("locality") or "").lower() == "local"
+                or (config.get("locality") is None
+                    and (config.get("is_local") if isinstance(config.get("is_local"), bool)
+                         else bool(getattr(backend, "is_local", False)))
+                    is True)
+            ),
             priority=integer(("priority",), 100),
             metadata={"backend": kind, "model": info.get("model")},
         ))
@@ -187,6 +192,12 @@ class ModelManager:
         self._backend = value
         if old is None or getattr(self, "_fallback_backend", None) is old:
             self._fallback_backend = value
+        registry = getattr(self, "provider_registry", None)
+        if registry is not None:
+            profile = getattr(self, "profile", {})
+            kind = str(getattr(value, "name", None) or profile.get("backend") or "echo")
+            config = dict(profile.get("config") or {})
+            self._register_provider("default", value, kind, config)
 
     async def warm_profile(self, profile_id: str, kind: str,
                            config: dict[str, Any]) -> dict[str, Any]:
@@ -451,6 +462,10 @@ class ModelManager:
                 "health": self.provider_registry.health(provider.provider_id),
             })
         return result
+
+    async def probe_provider(self, provider_id: str) -> dict[str, Any]:
+        """Run an explicit health probe for one registered provider."""
+        return await self.provider_registry.probe(provider_id)
 
     # ---- generation ---------------------------------------------------------
     async def stream(self, messages: list[ChatMessage], params: GenParams,
