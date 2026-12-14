@@ -653,10 +653,13 @@ class NativeProviderBackend(ModelBackend):
                             "schema": dict(spec.schema),
                         }
                     }
-                response = await self.client.post(
-                    f"{self.base_url}/v1/messages", json=payload,
+                response = await _post_with_cancellation(
+                    self.client, f"{self.base_url}/v1/messages",
+                    cancellation=cancel, json=payload,
                     headers={"x-api-key": self.api_key,
                              "anthropic-version": "2023-06-01"})
+                if response is None:
+                    return
                 if response.is_error:
                     raise BackendError(
                         f"Anthropic HTTP {response.status_code}: {response.text[:500]}")
