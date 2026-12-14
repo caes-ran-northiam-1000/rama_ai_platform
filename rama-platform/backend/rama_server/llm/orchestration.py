@@ -15,6 +15,8 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .base import BackendError, ChatMessage, GenParams, ModelBackend
+from .contracts import (AdapterRequest, Completed, ProviderError, ProviderEvent,
+                        ToolCall, backend_events, validate_tool_call)
 from .capabilities import MODEL_CAPABILITIES
 from .contracts import normalize_routing_policy
 
@@ -338,6 +340,76 @@ class ModelRouter:
                         + f": {type(exc).__name__}: {exc}") from exc
                 if _retryable(exc):
                     await asyncio.sleep(max(0.0, retry_base_delay_s) * (2 ** attempt))
+            finally:
+                close = getattr(iterator, "aclose", None)
+                if callable(close):
+                    await close()
+
+    async def stream_events(
+        self, route: ModelRouteRequest, adapter_request: AdapterRequest,
+        cancel: threading.Event, *, timeout_s: float = 120.0,
+        max_attempts: int = 3,
+    ) -> AsyncIterator[ProviderEvent]:
+        """Route normalized events; fail over only before the first event."""
+        attempted: set[str] = set()
+        last_error: BaseException | None = None
+        for attempt in range(max(1, int(max_attempts))):
+            ranked = self.candidates(replace(
+                route, excluded=route.excluded | frozenset(attempted)))
+            if not ranked:
+                if last_error:
+                    raise BackendError(
+                        f"No provider could complete the event request: {type(last_error).__name__}: {last_error}"
+                    ) from last_error
+                raise BackendError("No provider satisfies the requested event capabilities.")
+            provider = ranked[0]
+            attempted.add(provider.provider_id)
+            started = time.perf_counter()
+            emitted = False
+            backend = provider.backend
+            native = getattr(backend, "stream_events", None)
+            iterator = (native(adapter_request).__aiter__() if callable(native)
+                        else backend_events(
+                            backend, list(adapter_request.messages),
+                            adapter_request.params, cancel).__aiter__())
+            try:
+                while not cancel.is_set():
+                    remaining = timeout_s - (time.perf_counter() - started)
+                    if remaining <= 0:
+                        raise TimeoutError(
+                            f"provider {provider.provider_id} exceeded {timeout_s:g}s")
+                    try:
+                        event = await asyncio.wait_for(
+                            iterator.__anext__(), timeout=remaining)
+                    except StopAsyncIteration:
+                        self.registry.record_success(
+                            provider.provider_id, (time.perf_counter() - started) * 1000)
+                        return
+                    if isinstance(event, ToolCall):
+                        validate_tool_call(event, adapter_request.tools)
+                    emitted = True
+                    if isinstance(event, Completed):
+                        self.registry.record_success(
+                            provider.provider_id, (time.perf_counter() - started) * 1000)
+                        yield event
+                        return
+                    if isinstance(event, ProviderError):
+                        self.registry.record_failure(
+                            provider.provider_id, BackendError(event.message))
+                        yield event
+                        return
+                    yield event
+                return
+            except Exception as exc:
+                last_error = exc
+                self.registry.record_failure(provider.provider_id, exc)
+                if emitted or cancel.is_set() or attempt + 1 >= max_attempts:
+                    raise BackendError(
+                        f"Provider {provider.provider_id} event stream failed"
+                        + (" after emitting an event" if emitted else "")
+                        + f": {type(exc).__name__}: {exc}") from exc
+                if _retryable(exc):
+                    await asyncio.sleep(0.1 * (2 ** attempt))
             finally:
                 close = getattr(iterator, "aclose", None)
                 if callable(close):

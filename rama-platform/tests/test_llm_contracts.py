@@ -114,3 +114,50 @@ def test_openai_compatible_native_tool_and_structured_output_events():
     assert any(isinstance(event, Usage) and event.total_tokens == 16 for event in events)
     assert backend.client.payload["tools"][0]["function"]["name"] == "lookup"
     assert backend.client.payload["tool_choice"] == "auto"
+
+
+def test_model_manager_routes_native_tool_calls_end_to_end():
+    from rama_server.llm.manager import ModelManager
+    from rama_server.llm.orchestration import ModelRouteRequest
+    from rama_server.llm.contracts import Completed, ToolCall
+    from pathlib import Path
+    import threading
+
+    class NativeBackend:
+        name = "openai"
+        supports_embeddings = False
+        is_local = False
+        def info(self):
+            return {"backend": self.name, "model": "native-test", "loaded": True}
+        async def health(self):
+            return {"ok": True}
+        async def stream(self, messages, params, cancel):
+            if False:
+                yield ""
+        async def stream_events(self, request):
+            yield ToolCall("call-native", "lookup", {"id": "N1"})
+            yield Completed(finish_reason="tool_calls")
+        async def close(self):
+            return None
+
+    manager = ModelManager(Path.cwd(), [])
+    backend = NativeBackend()
+    manager._register_provider("native", backend, "openai", {
+        "capabilities": ["tool-use", "structured-output"],
+    })
+    tool = ToolDefinition("lookup", "Look up a record", {
+        "type": "object", "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+    })
+    async def collect():
+        try:
+            return [event async for event in manager.stream_events(
+                [], __import__("rama_server.llm.base", fromlist=["GenParams"]).GenParams(),
+                threading.Event(), tools=[tool],
+                route_request=ModelRouteRequest(output_tokens=32),
+            )]
+        finally:
+            await manager.close()
+    events = asyncio.run(collect())
+    assert any(isinstance(event, ToolCall) and event.call_id == "call-native" for event in events)
+    assert isinstance(events[-1], Completed)

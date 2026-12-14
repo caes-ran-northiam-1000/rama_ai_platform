@@ -10,6 +10,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from collections.abc import AsyncIterator
@@ -19,6 +20,7 @@ from .base import (AudioPart, ChatMessage, DocumentPart, GenParams, ImagePart,
                   ModelBackend, TextPart, VideoPart)
 from .capabilities import MODEL_CAPABILITIES, model_adapter_supports
 from .orchestration import ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter
+from .contracts import AdapterRequest, ProviderEvent, StructuredOutputSpec, ToolDefinition
 
 log = logging.getLogger("rama.models")
 _RETRYABLE_HTTP_STATUS = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b")
@@ -534,6 +536,56 @@ class ModelManager:
                     emitted = emitted or bool(chunk)
                     yield chunk
                 self._request_used_fallback.set(True)
+        finally:
+            self._active -= 1
+            self._sem.release()
+
+    async def stream_events(
+        self, messages: list[ChatMessage], params: GenParams,
+        cancel: threading.Event, *,
+        tools: tuple[ToolDefinition, ...] | list[ToolDefinition] = (),
+        tool_choice: str = "auto",
+        response_format: StructuredOutputSpec | None = None,
+        route_request: ModelRouteRequest | None = None,
+        queue_timeout: float = 120,
+        provider_timeout: float = 600,
+    ) -> AsyncIterator[ProviderEvent]:
+        """Stream normalized provider events through the shared model router.
+
+        Tool and schema capabilities become hard routing constraints. A model
+        profile must explicitly declare them and its adapter must implement
+        the corresponding native event transport.
+        """
+        if route_request is None:
+            route_request = self._infer_route_request(
+                messages, params, self._request_profile.get() or "default")
+        required = set(route_request.capabilities)
+        if tools:
+            required.add("tool-use")
+        if response_format is not None:
+            required.add("structured-output")
+        route_request = replace(route_request, capabilities=frozenset(required))
+        adapter_request = AdapterRequest(
+            messages=messages, params=params, tools=tuple(tools),
+            tool_choice=tool_choice, response_format=response_format,
+            cancellation=cancel,
+        )
+        self._waiting += 1
+        try:
+            await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
+        except TimeoutError:
+            raise BackendError("Server busy: generation queue timed out.") from None
+        finally:
+            self._waiting -= 1
+        self._active += 1
+        try:
+            async for event in self.model_router.stream_events(
+                route_request, adapter_request, cancel,
+                timeout_s=provider_timeout,
+            ):
+                if cancel.is_set():
+                    break
+                yield event
         finally:
             self._active -= 1
             self._sem.release()
