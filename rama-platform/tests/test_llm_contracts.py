@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import pytest
 
-from rama_server.llm.base import (AudioPart, BackendError, ChatMessage, ImagePart, VideoPart,\n                                  gemini_content, openai_content)
+from rama_server.llm.base import (AudioPart, BackendError, ChatMessage, ImagePart, VideoPart,
+                                  gemini_content, openai_content)
 from rama_server.llm.contracts import (
     AdapterCapabilities, Completed, ProviderError, StructuredOutputSpec,
     TextDelta, ToolCall, ToolDefinition, normalize_routing_policy,
