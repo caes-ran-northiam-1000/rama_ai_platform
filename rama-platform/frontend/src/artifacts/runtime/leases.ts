@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useSyncExternalStore } from 'react'
 
 type ResourceKind = 'webgl' | 'worker'
 type Entry = {
@@ -55,7 +55,8 @@ function release(id: string) {
 }
 
 export function useResourceLease(id: string, kind: ResourceKind) {
-  const leaseId = `${kind}:${id}`
+  const instanceId = useId()
+  const leaseId = `${kind}:${id}:${instanceId}`
   const subscribe = useCallback((listener: () => void) => {
     let set = subscribers.get(leaseId)
     if (!set) { set = new Set(); subscribers.set(leaseId, set) }
@@ -72,7 +73,6 @@ export function useResourceLease(id: string, kind: ResourceKind) {
   const registerTeardown = registerDestroy
   // Acquire only after subscription is established; this also handles StrictMode
   // mount/unmount replay without leaving phantom active leases.
-  ReactUseEffect(() => { acquire(leaseId, kind); return () => release(leaseId) }, [leaseId, kind])
+  useEffect(() => { acquire(leaseId, kind); return () => release(leaseId) }, [leaseId, kind])
   return { evicted, rejoin, registerDestroy, registerTeardown }
 }
-import { useEffect as ReactUseEffect } from 'react'
