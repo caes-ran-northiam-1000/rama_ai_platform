@@ -27,7 +27,9 @@ function tokenize(source: string): Token[] {
   const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)(?:([eE][+-]?\d+))?|([A-Za-z_][A-Za-z0-9_]*)|(\+|-|\*|\/|%|\^|\(|\)|,))/
   let offset = 0
   while (offset < source.length) {
-    const match = pattern.exec(source.slice(offset))
+    const remaining = source.slice(offset)
+    if (!remaining.trim()) break
+    const match = pattern.exec(remaining)
     if (!match) throw new ExprError(`Unexpected token at position ${offset}`)
     const raw = match[0]
     offset += raw.length

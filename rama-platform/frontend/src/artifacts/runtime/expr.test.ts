@@ -6,6 +6,7 @@ describe('safe arithmetic expression compiler', () => {
     expect(compile('x^2 + y', ['x', 'y'])(3, 4)).toBe(13)
     expect(compile('-2^2 + pi')(0)).toBeCloseTo(Math.PI - 4)
     expect(compile('2 * (x + 1)')(3)).toBe(8)
+    expect(compile('x + 1   ')(2)).toBe(3)
   })
   it('supports bounded math functions', () => {
     expect(compile('sqrt(abs(x)) + max(2, 3)')(-16)).toBe(7)
