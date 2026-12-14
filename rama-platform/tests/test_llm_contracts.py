@@ -199,7 +199,8 @@ def test_gemini_video_frame_fallback_requires_explicit_frames():
 
 def test_anthropic_native_tool_call_events_and_payload_mapping():
     from rama_server.llm.backends import NativeProviderBackend
-    from rama_server.llm.contracts import AdapterRequest, GenParams, Usage
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, Usage
 
     class Response:
         status_code = 200
@@ -241,7 +242,8 @@ def test_anthropic_native_tool_call_events_and_payload_mapping():
 
 def test_gemini_native_structured_output_and_usage_events():
     from rama_server.llm.backends import NativeProviderBackend
-    from rama_server.llm.contracts import AdapterRequest, GenParams, StructuredOutput, Usage
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, StructuredOutput, Usage
 
     class Response:
         status_code = 200
