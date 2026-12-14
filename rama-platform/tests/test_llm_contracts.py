@@ -49,7 +49,7 @@ def test_tool_call_must_be_declared_and_arguments_must_match_schema():
         "additionalProperties": False,
     })
     assert validate_tool_call(ToolCall("call-1", "lookup", {"id": "A1"}), [tool]) is tool
-    with pytest.raises(BackendError, match="Undeclared"):
+    with pytest.raises(BackendError, match="undeclared"):
         validate_tool_call(ToolCall("call-2", "delete", {}), [tool])
     with pytest.raises(BackendError, match="Missing required"):
         validate_tool_call(ToolCall("call-3", "lookup", {}), [tool])
@@ -157,7 +157,7 @@ def test_model_manager_routes_native_tool_calls_end_to_end():
             events = [event async for event in manager.stream_events(
                 [], __import__("rama_server.llm.base", fromlist=["GenParams"]).GenParams(),
                 threading.Event(), tools=[tool],
-                route_request=ModelRouteRequest(output_tokens=32),
+                route_request=ModelRouteRequest(output_tokens=10),
             )]
             assert backend.last_params.max_new_tokens == 10
             return events

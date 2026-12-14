@@ -93,7 +93,10 @@ class ModelManager:
                 capabilities.add(capability)
         if getattr(backend, "supports_embeddings", False):
             capabilities.add("embeddings")
-        info = backend.info()
+        info_method = getattr(backend, "info", None)
+        info = info_method() if callable(info_method) else {
+            "backend": kind, "model": getattr(backend, "model", None), "loaded": True,
+        }
 
         def number(key: str, default: float, low: float, high: float) -> float:
             try:
@@ -460,7 +463,7 @@ class ModelManager:
             result.append({
                 "provider_id": provider.provider_id,
                 "backend": provider.backend.name,
-                "model": provider.backend.info().get("model"),
+                "model": (provider.backend.info().get("model") if callable(getattr(provider.backend, "info", None)) else None),
                 "capabilities": sorted(provider.capabilities),
                 "context_window": provider.context_window,
                 "max_output_tokens": provider.max_output_tokens,
@@ -482,8 +485,23 @@ class ModelManager:
                      provider_timeout: float = 600) -> AsyncIterator[str]:
         profile_id = self._request_profile.get()
         if route_request is None:
-            route_request = self._infer_route_request(
-                messages, params, profile_id or "default")
+            # Profiles injected by older embedders/tests may not yet have a
+            # registry entry. Preserve their legacy stream/fallback semantics.
+            if profile_id is not None and self.provider_registry.get(profile_id) is None:
+                route_request = None
+            else:
+                if profile_id is None:
+                    default_provider = self.provider_registry.get("default")
+                    if (default_provider is None
+                            or default_provider.backend is not self._fallback_backend):
+                        fallback_profile = self._fallback_profile or {}
+                        fallback_kind = str(fallback_profile.get("backend") or
+                                             getattr(self._fallback_backend, "name", "echo"))
+                        fallback_config = dict(fallback_profile.get("config") or {})
+                        self._register_provider(
+                            "default", self._fallback_backend, fallback_kind, fallback_config)
+                route_request = self._infer_route_request(
+                    messages, params, profile_id or "default")
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)

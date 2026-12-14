@@ -128,7 +128,7 @@ class ModelProviderRegistry:
         self._health: dict[str, _ProviderHealth] = {}
         self._lock = threading.RLock()
         self.failure_threshold = max(1, int(failure_threshold))
-        self.cooldown_s = max(0.1, float(cooldown_s))
+        self.cooldown_s = max(0.001, float(cooldown_s))
         self.latency_alpha = min(1.0, max(0.01, float(latency_alpha)))
 
     def register(self, provider: ModelProvider) -> None:

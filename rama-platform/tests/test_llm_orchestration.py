@@ -227,7 +227,7 @@ def test_model_manager_does_not_route_embedding_only_profiles_for_chat():
 
 def test_model_manager_keeps_fallback_signal_until_chat_scope_finishes():
     manager = ModelManager(Path.cwd(), [])
-    broken = FakeBackend("broken", error=TimeoutError("provider timed out"), quality=0.9)
+    broken = FakeBackend("broken", error=TimeoutError("provider timed out"))
     manager._profile_backends["broken-profile"] = broken
     manager._register_provider("broken-profile", broken, "openai", {})
     async def scenario():
