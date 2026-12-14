@@ -397,3 +397,29 @@ def test_ollama_native_structured_output_uses_json_schema():
     assert any(isinstance(event, StructuredOutput)
                and event.value == {"answer": "42"} for event in events)
     assert backend.client.payload["format"]["type"] == "object"
+
+
+def test_native_provider_request_is_cancelled_in_flight():
+    from rama_server.llm.backends import _post_with_cancellation
+
+    class Client:
+        cancelled = False
+
+        async def post(self, *_args, **_kwargs):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+
+    async def scenario():
+        client = Client()
+        cancellation = threading.Event()
+        request = asyncio.create_task(_post_with_cancellation(
+            client, "https://provider.invalid", cancellation=cancellation))
+        await asyncio.sleep(0.01)
+        cancellation.set()
+        result = await asyncio.wait_for(request, timeout=0.5)
+        assert result is None
+        assert client.cancelled
+
+    asyncio.run(scenario())
