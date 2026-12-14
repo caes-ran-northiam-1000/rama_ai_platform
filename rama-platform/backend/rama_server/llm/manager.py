@@ -16,6 +16,8 @@ from collections.abc import AsyncIterator
 
 from .backends import BackendError, DaemonBackend, EchoBackend, build_backend
 from .base import ChatMessage, GenParams, ModelBackend
+from .capabilities import MODEL_CAPABILITIES, model_adapter_supports
+from .orchestration import ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter
 
 log = logging.getLogger("rama.models")
 _RETRYABLE_HTTP_STATUS = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b")
@@ -66,6 +68,50 @@ class ModelManager:
             f"rama_model_profile_{id(self)}", default=None)
         self._request_used_fallback: ContextVar[bool] = ContextVar(
             f"rama_model_fallback_{id(self)}", default=False)
+        self.provider_registry = ModelProviderRegistry()
+        self.model_router = ModelRouter(self.provider_registry)
+        self._register_provider("default", self.backend, "echo", {})
+
+    def _register_provider(self, provider_id: str, backend: ModelBackend,
+                           kind: str, config: dict[str, Any]) -> None:
+        """Publish a warmed backend to the shared capability-aware router."""
+        profile = {"backend": kind, "config": config}
+        capabilities = {"text"}
+        for capability in MODEL_CAPABILITIES - {"text", "embeddings"}:
+            if model_adapter_supports(profile, capability):
+                capabilities.add(capability)
+        if getattr(backend, "supports_embeddings", False):
+            capabilities.add("embeddings")
+        info = backend.info()
+        def number(key: str, default: float, low: float, high: float) -> float:
+            try:
+                return min(high, max(low, float(config.get(key, default))))
+            except (TypeError, ValueError):
+                return default
+        def integer(keys: tuple[str, ...], default: int) -> int:
+            for key in keys:
+                try:
+                    value = int(config.get(key))
+                    if value > 0:
+                        return value
+                except (TypeError, ValueError):
+                    continue
+            return default
+        self.provider_registry.unregister(provider_id)
+        self.provider_registry.register(ModelProvider(
+            provider_id=provider_id, backend=backend,
+            capabilities=frozenset(capabilities),
+            context_window=integer(("context_window", "context_length"), 8192),
+            max_output_tokens=integer(("max_output_tokens", "max_new_tokens"), 4096),
+            input_cost_per_1k=number("input_cost_per_1k", 0.0, 0.0, 1_000_000.0),
+            output_cost_per_1k=number("output_cost_per_1k", 0.0, 0.0, 1_000_000.0),
+            quality_score=number("quality_score", 0.5, 0.0, 1.0),
+            expected_latency_ms=number("expected_latency_ms", 1000.0, 0.0, 3_600_000.0),
+            is_local=(str(config.get("locality") or "").lower() == "local"
+                      or bool(config.get("is_local", getattr(backend, "is_local", False)))),
+            priority=integer(("priority",), 100),
+            metadata={"backend": kind, "model": info.get("model")},
+        ))
 
     @property
     def current_backend(self) -> ModelBackend:
@@ -140,6 +186,7 @@ class ModelManager:
                     raise
             previous = self._profile_backends.get(profile_id)
             self._profile_backends[profile_id] = new
+            self._register_provider(profile_id, new, kind, safe_config)
             self._profile_signatures[profile_id] = signature
             self._profile_meta[profile_id] = {
                 "backend": kind,
@@ -178,6 +225,7 @@ class ModelManager:
             backend = self._profile_backends.pop(profile_id, None)
             self._profile_signatures.pop(profile_id, None)
             self._profile_meta.pop(profile_id, None)
+            self.provider_registry.unregister(profile_id)
         if (backend is not None and backend is not self.backend
                 and backend is not self._fallback_backend):
             try:
@@ -252,6 +300,7 @@ class ModelManager:
             self._daemon_readiness = self._daemon_readiness_by_backend.get(id(new), "unknown")
             old = self.backend
             self._backend = new
+            self._register_provider("default", new, backend, config)
             self._active_signature = hashlib.sha256(json.dumps(
                 [backend, config], sort_keys=True, default=str).encode()).hexdigest()
             self.profile = {"backend": backend, "config": {k: v for k, v in config.items() if k != "api_key"}}
@@ -328,9 +377,28 @@ class ModelManager:
                                                         "concurrency": self._concurrency},
                 "embeddings": bool(self.embedder)}
 
+    def provider_status(self) -> list[dict[str, Any]]:
+        """Return safe routing metadata and health for every registered model."""
+        result = []
+        for provider in self.provider_registry.providers():
+            result.append({
+                "provider_id": provider.provider_id,
+                "backend": provider.backend.name,
+                "model": provider.backend.info().get("model"),
+                "capabilities": sorted(provider.capabilities),
+                "context_window": provider.context_window,
+                "max_output_tokens": provider.max_output_tokens,
+                "is_local": provider.is_local,
+                "quality_score": provider.quality_score,
+                "expected_latency_ms": provider.expected_latency_ms,
+                "health": self.provider_registry.health(provider.provider_id),
+            })
+        return result
+
     # ---- generation ---------------------------------------------------------
     async def stream(self, messages: list[ChatMessage], params: GenParams,
-                     cancel: threading.Event, queue_timeout: float = 120) -> AsyncIterator[str]:
+                     cancel: threading.Event, queue_timeout: float = 120,
+                     route_request: ModelRouteRequest | None = None) -> AsyncIterator[str]:
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
@@ -346,6 +414,13 @@ class ModelManager:
                     else None)
         emitted = False
         try:
+            if route_request is not None:
+                async for chunk in self.model_router.stream(
+                        route_request, messages, params, cancel, timeout_s=queue_timeout):
+                    if cancel.is_set():
+                        break
+                    yield chunk
+                return
             try:
                 async for chunk in backend.stream(messages, params, cancel):
                     if cancel.is_set():
@@ -369,9 +444,11 @@ class ModelManager:
             self._active -= 1
             self._sem.release()
 
-    async def complete(self, messages: list[ChatMessage], params: GenParams) -> str:
+    async def complete(self, messages: list[ChatMessage], params: GenParams,
+                       route_request: ModelRouteRequest | None = None) -> str:
         cancel = threading.Event()
-        return "".join([c async for c in self.stream(messages, params, cancel)])
+        return "".join([c async for c in self.stream(
+            messages, params, cancel, route_request=route_request)])
 
     async def embed(self, texts: list[str]) -> list[list[float]] | None:
         if not self.embedder:

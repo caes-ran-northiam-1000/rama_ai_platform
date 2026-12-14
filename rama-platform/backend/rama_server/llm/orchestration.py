@@ -1,0 +1,329 @@
+"""Capability-aware model provider registry and resilient routing.
+
+This module is the shared orchestration boundary over the existing ModelBackend
+adapters. It owns routing and health policy; backends retain their native
+protocol encoding.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import threading
+import time
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from .base import BackendError, ChatMessage, GenParams, ModelBackend
+from .capabilities import MODEL_CAPABILITIES
+
+_RETRYABLE = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b", re.IGNORECASE)
+
+
+def _retryable(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    cause = exc.__cause__
+    while cause is not None:
+        if type(cause).__module__.startswith("httpx") and any(
+            token in type(cause).__name__ for token in ("Timeout", "Connect", "Network", "Transport")
+        ):
+            return True
+        cause = cause.__cause__
+    return bool(_RETRYABLE.search(str(exc)))
+
+
+@dataclass(frozen=True)
+class ModelRouteRequest:
+    """Constraints and preferences for selecting a model provider."""
+
+    capabilities: frozenset[str] = frozenset({"text"})
+    input_tokens: int = 0
+    output_tokens: int = 1024
+    preferred_local: bool = False
+    max_estimated_cost: float | None = None
+    max_latency_ms: float | None = None
+    min_quality: float = 0.0
+    provider_hint: str | None = None
+    model_hint: str | None = None
+    excluded: frozenset[str] = frozenset()
+    strategy: str = "balanced"
+
+    def __post_init__(self) -> None:
+        normalized = frozenset(str(value).strip().lower().replace("_", "-")
+                               for value in self.capabilities)
+        unknown = normalized - MODEL_CAPABILITIES
+        if unknown:
+            raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
+        if self.input_tokens < 0 or self.output_tokens < 0:
+            raise ValueError("token estimates cannot be negative")
+        if not 0.0 <= self.min_quality <= 1.0:
+            raise ValueError("min_quality must be between 0 and 1")
+        if self.strategy not in {"balanced", "quality", "cost", "latency", "locality"}:
+            raise ValueError("unsupported routing strategy")
+        object.__setattr__(self, "capabilities", normalized)
+
+
+@dataclass(frozen=True)
+class ModelProvider:
+    """A registered backend plus normalized routing metadata."""
+
+    provider_id: str
+    backend: ModelBackend
+    capabilities: frozenset[str] = frozenset({"text"})
+    context_window: int = 8192
+    max_output_tokens: int = 4096
+    input_cost_per_1k: float = 0.0
+    output_cost_per_1k: float = 0.0
+    quality_score: float = 0.5
+    expected_latency_ms: float = 1000.0
+    is_local: bool = False
+    priority: int = 100
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.provider_id.strip():
+            raise ValueError("provider_id cannot be empty")
+        normalized = frozenset(str(value).strip().lower().replace("_", "-")
+                               for value in self.capabilities)
+        unknown = normalized - MODEL_CAPABILITIES
+        if unknown:
+            raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
+        if self.context_window < 1 or self.max_output_tokens < 1:
+            raise ValueError("context and output limits must be positive")
+        if min(self.input_cost_per_1k, self.output_cost_per_1k,
+               self.expected_latency_ms) < 0:
+            raise ValueError("cost and latency estimates cannot be negative")
+        if not 0.0 <= self.quality_score <= 1.0:
+            raise ValueError("quality_score must be between 0 and 1")
+        object.__setattr__(self, "capabilities", normalized)
+
+    def estimated_cost(self, request: ModelRouteRequest) -> float:
+        return ((request.input_tokens * self.input_cost_per_1k)
+                + (request.output_tokens * self.output_cost_per_1k)) / 1000.0
+
+
+@dataclass
+class _ProviderHealth:
+    state: str = "healthy"
+    successes: int = 0
+    failures: int = 0
+    consecutive_failures: int = 0
+    latency_ema_ms: float | None = None
+    last_error: str | None = None
+    last_success_at: float | None = None
+    last_failure_at: float | None = None
+    open_until: float = 0.0
+
+
+class ModelProviderRegistry:
+    """Thread-safe provider catalog with health and circuit-breaker state."""
+
+    def __init__(self, *, failure_threshold: int = 3,
+                 cooldown_s: float = 30.0, latency_alpha: float = 0.2) -> None:
+        self._providers: dict[str, ModelProvider] = {}
+        self._health: dict[str, _ProviderHealth] = {}
+        self._lock = threading.RLock()
+        self.failure_threshold = max(1, int(failure_threshold))
+        self.cooldown_s = max(0.1, float(cooldown_s))
+        self.latency_alpha = min(1.0, max(0.01, float(latency_alpha)))
+
+    def register(self, provider: ModelProvider) -> None:
+        with self._lock:
+            self._providers[provider.provider_id] = provider
+            self._health.setdefault(provider.provider_id, _ProviderHealth())
+
+    def unregister(self, provider_id: str) -> None:
+        with self._lock:
+            self._providers.pop(provider_id, None)
+            self._health.pop(provider_id, None)
+
+    def get(self, provider_id: str) -> ModelProvider | None:
+        with self._lock:
+            return self._providers.get(provider_id)
+
+    def providers(self) -> tuple[ModelProvider, ...]:
+        with self._lock:
+            return tuple(self._providers.values())
+
+    def health(self, provider_id: str) -> dict[str, Any]:
+        with self._lock:
+            state = self._health.get(provider_id)
+            if state is None:
+                return {"state": "unregistered"}
+            now = time.monotonic()
+            status = "half_open" if state.state == "open" and now >= state.open_until else state.state
+            return {
+                "state": status, "successes": state.successes,
+                "failures": state.failures,
+                "consecutive_failures": state.consecutive_failures,
+                "latency_ema_ms": state.latency_ema_ms,
+                "last_error": state.last_error,
+                "last_success_at": state.last_success_at,
+                "last_failure_at": state.last_failure_at,
+                "retry_at_monotonic": state.open_until if status == "open" else None,
+            }
+
+    def record_success(self, provider_id: str, latency_ms: float) -> None:
+        with self._lock:
+            state = self._health.get(provider_id)
+            if state is None:
+                return
+            state.successes += 1
+            state.consecutive_failures = 0
+            state.state = "healthy"
+            state.last_error = None
+            state.last_success_at = time.time()
+            latency = max(0.0, float(latency_ms))
+            state.latency_ema_ms = (latency if state.latency_ema_ms is None else
+                                    self.latency_alpha * latency
+                                    + (1 - self.latency_alpha) * state.latency_ema_ms)
+
+    def record_failure(self, provider_id: str, error: BaseException) -> None:
+        with self._lock:
+            state = self._health.get(provider_id)
+            if state is None:
+                return
+            state.failures += 1
+            state.consecutive_failures += 1
+            state.last_failure_at = time.time()
+            state.last_error = f"{type(error).__name__}: {error}"[:300]
+            if state.consecutive_failures >= self.failure_threshold:
+                state.state = "open"
+                state.open_until = time.monotonic() + self.cooldown_s
+            else:
+                state.state = "degraded"
+
+    async def probe(self, provider_id: str) -> dict[str, Any]:
+        provider = self.get(provider_id)
+        if provider is None:
+            return {"ok": False, "state": "unregistered"}
+        started = time.perf_counter()
+        try:
+            result = await provider.backend.health()
+            latency_ms = (time.perf_counter() - started) * 1000
+            if result.get("ok"):
+                self.record_success(provider_id, latency_ms)
+            else:
+                self.record_failure(provider_id, BackendError(str(result.get("error") or "health check failed")))
+            return {**result, "latency_ms": round(latency_ms, 2),
+                    "health": self.health(provider_id)}
+        except Exception as exc:
+            self.record_failure(provider_id, exc)
+            return {"ok": False, "error": str(exc), "health": self.health(provider_id)}
+
+
+class ModelRouter:
+    """Selects eligible providers and retries only before any output is emitted."""
+
+    def __init__(self, registry: ModelProviderRegistry) -> None:
+        self.registry = registry
+
+    def candidates(self, request: ModelRouteRequest) -> list[ModelProvider]:
+        now = time.monotonic()
+        eligible: list[ModelProvider] = []
+        for provider in self.registry.providers():
+            health = self.registry.health(provider.provider_id)
+            if provider.provider_id in request.excluded:
+                continue
+            if health["state"] == "open" and (health.get("retry_at_monotonic") or 0) > now:
+                continue
+            if not request.capabilities.issubset(provider.capabilities):
+                continue
+            if request.input_tokens + request.output_tokens > provider.context_window:
+                continue
+            if request.output_tokens > provider.max_output_tokens:
+                continue
+            if provider.quality_score < request.min_quality:
+                continue
+            observed_latency = health.get("latency_ema_ms") or provider.expected_latency_ms
+            if request.max_latency_ms is not None and observed_latency > request.max_latency_ms:
+                continue
+            if request.max_estimated_cost is not None and provider.estimated_cost(request) > request.max_estimated_cost:
+                continue
+            if request.provider_hint and provider.provider_id != request.provider_hint:
+                continue
+            if request.model_hint and str(provider.backend.info().get("model") or "") != request.model_hint:
+                continue
+            eligible.append(provider)
+        return sorted(eligible, key=lambda item: self._score(item, request), reverse=True)
+
+    def _score(self, provider: ModelProvider, request: ModelRouteRequest) -> tuple[float, int, str]:
+        health = self.registry.health(provider.provider_id)
+        latency = health.get("latency_ema_ms") or provider.expected_latency_ms
+        cost = provider.estimated_cost(request)
+        weights = {
+            "balanced": (0.40, 0.25, 0.20, 0.15),
+            "quality": (0.70, 0.10, 0.10, 0.10),
+            "cost": (0.20, 0.60, 0.10, 0.10),
+            "latency": (0.20, 0.10, 0.60, 0.10),
+            "locality": (0.20, 0.10, 0.10, 0.60),
+        }[request.strategy]
+        score = (weights[0] * provider.quality_score
+                 + weights[1] / (1.0 + cost)
+                 + weights[2] / (1.0 + latency / 1000.0)
+                 + weights[3] * (1.0 if provider.is_local else 0.0))
+        if request.preferred_local and provider.is_local:
+            score += 0.15
+        if health["state"] == "degraded":
+            score -= 0.25
+        return score, -provider.priority, provider.provider_id
+
+    async def stream(self, request: ModelRouteRequest, messages: list[ChatMessage],
+                     params: GenParams, cancel: threading.Event, *,
+                     timeout_s: float = 120.0, max_attempts: int = 3,
+                     retry_base_delay_s: float = 0.1) -> AsyncIterator[str]:
+        """Stream from ranked candidates; never switch providers after first token."""
+        attempted: set[str] = set()
+        attempts = max(1, int(max_attempts))
+        last_error: BaseException | None = None
+        for attempt in range(attempts):
+            ranked = self.candidates(replace(request, excluded=request.excluded | frozenset(attempted)))
+            if not ranked:
+                if last_error is not None:
+                    raise BackendError(
+                        f"No remaining model provider could complete the request: {type(last_error).__name__}: {last_error}"
+                    ) from last_error
+                raise BackendError("No healthy model provider satisfies the requested capabilities and limits.")
+            provider = ranked[0]
+            attempted.add(provider.provider_id)
+            started = time.perf_counter()
+            emitted = False
+            iterator = provider.backend.stream(messages, params, cancel).__aiter__()
+            try:
+                while not cancel.is_set():
+                    remaining = timeout_s - (time.perf_counter() - started)
+                    if remaining <= 0:
+                        raise TimeoutError(f"provider {provider.provider_id} exceeded {timeout_s:g}s")
+                    try:
+                        chunk = await asyncio.wait_for(iterator.__anext__(), timeout=remaining)
+                    except StopAsyncIteration:
+                        self.registry.record_success(provider.provider_id,
+                                                      (time.perf_counter() - started) * 1000)
+                        return
+                    if chunk:
+                        emitted = True
+                        yield chunk
+                return
+            except Exception as exc:
+                last_error = exc
+                self.registry.record_failure(provider.provider_id, exc)
+                if emitted or cancel.is_set() or not _retryable(exc) or attempt + 1 >= attempts:
+                    raise BackendError(
+                        f"Model provider {provider.provider_id} failed"
+                        + (" after streaming began" if emitted else "")
+                        + f": {type(exc).__name__}: {exc}") from exc
+                await asyncio.sleep(max(0.0, retry_base_delay_s) * (2 ** attempt))
+            finally:
+                close = getattr(iterator, "aclose", None)
+                if callable(close):
+                    await close()
+
+    async def complete(self, request: ModelRouteRequest, messages: list[ChatMessage],
+                       params: GenParams, *, timeout_s: float = 120.0) -> str:
+        cancel = threading.Event()
+        return "".join([chunk async for chunk in self.stream(
+            request, messages, params, cancel, timeout_s=timeout_s)])
+
+
+__all__ = ["ModelProvider", "ModelProviderRegistry", "ModelRouteRequest", "ModelRouter"]

@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from pathlib import Path
+from collections.abc import AsyncIterator
+
+import pytest
+
+from rama_server.llm.base import BackendError, ChatMessage, GenParams, ModelBackend
+from rama_server.llm.manager import ModelManager
+from rama_server.llm.orchestration import (
+    ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter,
+)
+
+
+class FakeBackend(ModelBackend):
+    def __init__(self, name: str, chunks: list[str] | None = None,
+                 error: Exception | None = None, latency: float = 0.0):
+        self.name = name
+        self.chunks = chunks or []
+        self.error = error
+        self.latency = latency
+
+    def info(self):
+        return {"backend": self.name, "model": self.name, "loaded": True}
+
+    async def health(self):
+        return {"ok": True}
+
+    async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        if self.latency:
+            await asyncio.sleep(self.latency)
+        if self.error:
+            raise self.error
+        for chunk in self.chunks:
+            if cancel.is_set():
+                return
+            yield chunk
+
+
+def candidate(name: str, *, capabilities=frozenset({"text"}),
+              quality=0.5, latency=100.0, cost=0.0, local=False,
+              context=8192, output=4096, error=None, chunks=None):
+    return ModelProvider(
+        provider_id=name, backend=FakeBackend(name, chunks=chunks, error=error, latency=latency / 1000),
+        capabilities=capabilities, context_window=context, max_output_tokens=output,
+        input_cost_per_1k=cost, output_cost_per_1k=cost,
+        quality_score=quality, expected_latency_ms=latency, is_local=local,
+    )
+
+
+def test_registry_replaces_and_unregisters_provider():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("local", local=True))
+    replacement = candidate("local", quality=0.9)
+    registry.register(replacement)
+    assert registry.get("local") is replacement
+    registry.unregister("local")
+    assert registry.get("local") is None
+    assert registry.health("local")["state"] == "unregistered"
+
+
+def test_router_filters_capability_context_quality_cost_and_latency():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("text-only"))
+    registry.register(candidate("vision", capabilities=frozenset({"text", "vision"}),
+                                context=4096, quality=0.9, latency=20, cost=0.01))
+    registry.register(candidate("small-context", context=100))
+    router = ModelRouter(registry)
+    request = ModelRouteRequest(
+        capabilities=frozenset({"text", "vision"}), input_tokens=1000,
+        output_tokens=1000, min_quality=0.8, max_estimated_cost=0.03,
+        max_latency_ms=100,
+    )
+    assert [provider.provider_id for provider in router.candidates(request)] == ["vision"]
+
+
+def test_router_prefers_local_when_requested():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("cloud", quality=0.8, latency=50))
+    registry.register(candidate("local", quality=0.7, latency=100, local=True))
+    router = ModelRouter(registry)
+    assert router.candidates(ModelRouteRequest(preferred_local=True))[0].provider_id == "local"
+
+
+def test_circuit_breaker_opens_and_recovers_after_cooldown():
+    registry = ModelProviderRegistry(failure_threshold=2, cooldown_s=0.01)
+    registry.register(candidate("unstable"))
+    registry.record_failure("unstable", RuntimeError("first"))
+    registry.record_failure("unstable", RuntimeError("second"))
+    assert registry.health("unstable")["state"] == "open"
+    assert not ModelRouter(registry).candidates(ModelRouteRequest())
+    time.sleep(0.02)
+    assert registry.health("unstable")["state"] == "half_open"
+    assert ModelRouter(registry).candidates(ModelRouteRequest())
+
+
+def test_router_fails_over_before_first_token_and_records_health():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("broken", error=TimeoutError("upstream timeout"), quality=0.9))
+    registry.register(candidate("healthy", chunks=["hello", " world"], quality=0.8))
+    router = ModelRouter(registry)
+    result = asyncio.run(router.complete(
+        ModelRouteRequest(), [ChatMessage("user", "hi")], GenParams()))
+    assert result == "hello world"
+    assert registry.health("broken")["failures"] == 1
+    assert registry.health("healthy")["successes"] == 1
+
+
+def test_router_never_retries_after_emitting_partial_output():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("partial", chunks=["partial"], quality=0.9))
+    registry.register(candidate("backup", chunks=["backup"], quality=0.4))
+    backend = registry.get("partial").backend
+
+    async def broken_stream(messages, params, cancel):
+        yield "partial"
+        raise RuntimeError("connection dropped")
+    backend.stream = broken_stream
+    router = ModelRouter(registry)
+    async def scenario():
+        output = []
+        with pytest.raises(BackendError, match="after streaming began"):
+            async for chunk in router.stream(
+                ModelRouteRequest(), [ChatMessage("user", "hi")],
+                GenParams(), threading.Event()):
+                output.append(chunk)
+        assert output == ["partial"]
+    asyncio.run(scenario())
+
+
+def test_router_enforces_total_provider_timeout_and_fails_over():
+    registry = ModelProviderRegistry()
+    registry.register(candidate("slow", latency=100, quality=1.0))
+    registry.register(candidate("fast", chunks=["ok"], latency=0, quality=0.5))
+    router = ModelRouter(registry)
+    result = asyncio.run(router.complete(
+        ModelRouteRequest(), [ChatMessage("user", "hi")], GenParams(), timeout_s=0.02))
+    assert result == "ok"
+
+
+def test_route_request_rejects_unknown_capabilities_and_bad_limits():
+    with pytest.raises(ValueError, match="unknown model capabilities"):
+        ModelRouteRequest(capabilities=frozenset({"telepathy"}))
+    with pytest.raises(ValueError, match="cannot be negative"):
+        ModelRouteRequest(input_tokens=-1)
+
+
+def test_model_manager_registers_default_and_routes_through_shared_orchestrator():
+    manager = ModelManager(Path.cwd(), [])
+    assert manager.provider_registry.get("default") is not None
+    async def scenario():
+        try:
+            answer = await manager.complete(
+                [ChatMessage("user", "hello")], GenParams(),
+                route_request=ModelRouteRequest(capabilities=frozenset({"text"})))
+            assert "hello" in answer
+            status = manager.provider_status()
+            assert any(item["provider_id"] == "default" for item in status)
+        finally:
+            await manager.close()
+    asyncio.run(scenario())
