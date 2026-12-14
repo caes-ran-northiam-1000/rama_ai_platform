@@ -16,6 +16,7 @@ from typing import Any
 
 from .base import BackendError, ChatMessage, GenParams, ModelBackend
 from .capabilities import MODEL_CAPABILITIES
+from .contracts import normalize_routing_policy
 
 _RETRYABLE = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b", re.IGNORECASE)
 
@@ -60,8 +61,7 @@ class ModelRouteRequest:
             raise ValueError("token estimates cannot be negative")
         if not 0.0 <= self.min_quality <= 1.0:
             raise ValueError("min_quality must be between 0 and 1")
-        if self.strategy not in {"balanced", "quality", "cost", "latency", "locality"}:
-            raise ValueError("unsupported routing strategy")
+        object.__setattr__(self, "strategy", normalize_routing_policy(self.strategy))
         object.__setattr__(self, "capabilities", normalized)
 
 
