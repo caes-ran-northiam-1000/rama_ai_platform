@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .base import (BackendError, ModelBackend, iterate_in_thread,
-                   render_chat_template, message_text, openai_content,
+                   render_chat_template, message_text, message_images, openai_content,
                    anthropic_content, gemini_content)
 
 
@@ -181,6 +181,111 @@ class OllamaBackend(ModelBackend):
                         break
         except httpx.HTTPError as exc:
             raise BackendError(f"Ollama unreachable at {self.base_url}: {exc}") from exc
+
+    async def stream_events(self, request) -> AsyncIterator[Any]:
+        """Execute Ollama's native tool and JSON-schema chat contract."""
+        from .contracts import (
+            Completed, StructuredOutput, TextDelta, ToolCall, Usage,
+            parse_structured_output,
+        )
+
+        if request.cancellation is not None and request.cancellation.is_set():
+            return
+        messages = []
+        for message in request.messages:
+            row: dict[str, Any] = {
+                "role": message.role,
+                "content": message_text(message),
+            }
+            images = []
+            for image in message_images(message):
+                data = image.data
+                if data.startswith("data:") and "," in data:
+                    data = data.split(",", 1)[1]
+                images.append(data)
+            if images:
+                row["images"] = images
+            messages.append(row)
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "stream": False,
+            "keep_alive": self.keep_alive,
+            "messages": messages,
+            "options": {
+                "temperature": request.params.temperature,
+                "top_p": request.params.top_p,
+                "top_k": request.params.top_k,
+                "repeat_penalty": request.params.repetition_penalty,
+                "num_predict": request.params.max_new_tokens,
+                "num_ctx": request.params.context_length,
+                **({"seed": request.params.seed}
+                   if request.params.seed is not None else {}),
+                **({"stop": request.params.stop}
+                   if request.params.stop else {}),
+            },
+        }
+        if request.tools and request.tool_choice != "none":
+            payload["tools"] = [{
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": dict(tool.parameters),
+                },
+            } for tool in request.tools]
+        if request.response_format is not None:
+            payload["format"] = dict(request.response_format.schema)
+
+        try:
+            response = await self.client.post("/api/chat", json=payload)
+            if response.is_error:
+                raise BackendError(
+                    f"Ollama HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            message = body.get("message") or {}
+            text = str(message.get("content") or "")
+            if text:
+                if request.response_format is not None:
+                    yield parse_structured_output(text, request.response_format)
+                else:
+                    yield TextDelta(text)
+
+            tool_calls = message.get("tool_calls") or []
+            if request.tool_choice == "required" and not tool_calls:
+                raise BackendError(
+                    "Ollama did not return a required tool call.")
+            for index, call in enumerate(tool_calls):
+                function = call.get("function") or {}
+                arguments = function.get("arguments") or {}
+                if isinstance(arguments, str):
+                    try:
+                        arguments = json.loads(arguments)
+                    except json.JSONDecodeError as exc:
+                        raise BackendError(
+                            "Ollama returned invalid JSON tool arguments.") from exc
+                if not isinstance(arguments, dict):
+                    raise BackendError(
+                        "Ollama tool arguments must be a JSON object.")
+                yield ToolCall(
+                    call_id=str(call.get("id") or f"ollama-call-{index + 1}"),
+                    name=str(function.get("name") or ""),
+                    arguments=arguments,
+                )
+
+            prompt_tokens = int(body.get("prompt_eval_count") or 0)
+            output_tokens = int(body.get("eval_count") or 0)
+            if prompt_tokens or output_tokens:
+                yield Usage(
+                    input_tokens=prompt_tokens,
+                    output_tokens=output_tokens,
+                    total_tokens=prompt_tokens + output_tokens,
+                )
+            if request.cancellation is None or not request.cancellation.is_set():
+                yield Completed(finish_reason=str(body.get("done_reason") or "stop"))
+        except httpx.HTTPError as exc:
+            raise BackendError(
+                f"Ollama unreachable at {self.base_url}: {exc}") from exc
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embedding_model:

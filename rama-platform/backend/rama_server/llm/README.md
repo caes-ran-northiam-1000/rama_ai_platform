@@ -37,12 +37,13 @@ The native adapter wire formats remain in backends.py; adding tool calling, JSON
 
 ## Native provider event parity
 
-The OpenAI-compatible, Anthropic Messages, and Gemini generateContent
-adapters expose normalized non-streaming event requests for tool calls and
-JSON-schema outputs. All three preserve provider-native validation failures;
+The OpenAI-compatible, Anthropic Messages, Gemini generateContent, and
+Ollama chat adapters expose normalized non-streaming event requests for tool
+calls and JSON-schema outputs. All three preserve provider-native validation failures;
 they do not silently remove unsupported tool or schema parameters. Anthropic
 uses `input_schema` and `tool_use` blocks; Gemini uses
-`functionDeclarations` and `functionCall` parts. Ordinary text chat retains
+`functionDeclarations` and `functionCall` parts; Ollama uses its native
+`tools`/`tool_calls` chat contract and JSON-schema `format`. Ordinary text chat retains
 the existing string-stream interface.
 
 Provider health snapshots include bounded rolling latency samples (p50/p95),

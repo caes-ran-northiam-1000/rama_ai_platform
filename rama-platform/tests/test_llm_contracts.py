@@ -306,3 +306,94 @@ def test_provider_registry_exposes_bounded_latency_percentiles_and_usage():
     assert health["input_tokens"] == 100
     assert health["output_tokens"] == 25
     assert health["estimated_cost"] == 0.0042
+
+
+def test_ollama_native_tool_call_events_and_usage():
+    from rama_server.llm.backends import OllamaBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, Usage
+
+    class Response:
+        status_code = 200
+        is_error = False
+        text = ""
+        def json(self):
+            return {
+                "message": {
+                    "content": "",
+                    "tool_calls": [{
+                        "function": {
+                            "name": "lookup",
+                            "arguments": {"id": "A1"},
+                        }
+                    }],
+                },
+                "prompt_eval_count": 10,
+                "eval_count": 4,
+                "done_reason": "tool_calls",
+            }
+
+    class Client:
+        async def post(self, path, json):
+            self.path, self.payload = path, json
+            return Response()
+
+    backend = OllamaBackend.__new__(OllamaBackend)
+    backend.model, backend.base_url = "qwen-test", "http://127.0.0.1:11434"
+    backend.keep_alive, backend.client = -1, Client()
+    tool = ToolDefinition("lookup", "Find a record", {
+        "type": "object", "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+    })
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "find A1")], params=GenParams(),
+        tools=[tool], tool_choice="required")
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+    events = asyncio.run(collect())
+    assert any(isinstance(event, ToolCall)
+               and event.name == "lookup"
+               and event.arguments == {"id": "A1"} for event in events)
+    assert any(isinstance(event, Usage) and event.total_tokens == 14
+               for event in events)
+    assert backend.client.path == "/api/chat"
+    assert backend.client.payload["stream"] is False
+    assert backend.client.payload["tools"][0]["function"]["name"] == "lookup"
+
+
+def test_ollama_native_structured_output_uses_json_schema():
+    from rama_server.llm.backends import OllamaBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, StructuredOutput
+
+    class Response:
+        status_code = 200
+        is_error = False
+        text = ""
+        def json(self):
+            return {"message": {"content": '{"answer":"42"}'},
+                    "prompt_eval_count": 5, "eval_count": 3,
+                    "done_reason": "stop"}
+
+    class Client:
+        async def post(self, path, json):
+            self.path, self.payload = path, json
+            return Response()
+
+    backend = OllamaBackend.__new__(OllamaBackend)
+    backend.model, backend.base_url = "qwen-test", "http://127.0.0.1:11434"
+    backend.keep_alive, backend.client = -1, Client()
+    spec = StructuredOutputSpec(schema={
+        "type": "object", "required": ["answer"],
+        "properties": {"answer": {"type": "string"}},
+        "additionalProperties": False,
+    })
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "answer")], params=GenParams(),
+        response_format=spec)
+    async def collect():
+        return [event async for event in backend.stream_events(request)]
+    events = asyncio.run(collect())
+    assert any(isinstance(event, StructuredOutput)
+               and event.value == {"answer": "42"} for event in events)
+    assert backend.client.payload["format"]["type"] == "object"
