@@ -580,7 +580,7 @@ class NativeProviderBackend(ModelBackend):
 
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
         """Stream text deltas from Anthropic Messages or Gemini SSE endpoints."""
-        system = "\\n\\n".join(
+        system = "\n\n".join(
             message_text(message) for message in messages if message.role == "system")
         try:
             if self.name == "anthropic":
