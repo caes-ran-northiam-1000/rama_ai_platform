@@ -267,7 +267,7 @@ class OpenAICompatBackend(ModelBackend):
         an upstream rejection is surfaced instead of silently dropping them.
         """
         from .contracts import (
-            Completed, StructuredOutput, TextDelta, ToolCall,
+            Completed, TextDelta, ToolCall,
             Usage, parse_structured_output,
         )
 

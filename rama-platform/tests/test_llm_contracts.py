@@ -135,6 +135,7 @@ def test_model_manager_routes_native_tool_calls_end_to_end():
             if False:
                 yield ""
         async def stream_events(self, request):
+            self.last_params = request.params
             yield ToolCall("call-native", "lookup", {"id": "N1"})
             yield Completed(finish_reason="tool_calls")
         async def close(self):
@@ -144,6 +145,7 @@ def test_model_manager_routes_native_tool_calls_end_to_end():
     backend = NativeBackend()
     manager._register_provider("native", backend, "openai", {
         "capabilities": ["tool-use", "structured-output"],
+        "context_window": 100, "max_output_tokens": 10,
     })
     tool = ToolDefinition("lookup", "Look up a record", {
         "type": "object", "required": ["id"],
@@ -151,11 +153,13 @@ def test_model_manager_routes_native_tool_calls_end_to_end():
     })
     async def collect():
         try:
-            return [event async for event in manager.stream_events(
+            events = [event async for event in manager.stream_events(
                 [], __import__("rama_server.llm.base", fromlist=["GenParams"]).GenParams(),
                 threading.Event(), tools=[tool],
                 route_request=ModelRouteRequest(output_tokens=32),
             )]
+            assert backend.last_params.max_new_tokens == 10
+            return events
         finally:
             await manager.close()
     events = asyncio.run(collect())

@@ -368,10 +368,20 @@ class ModelRouter:
             emitted = False
             backend = provider.backend
             native = getattr(backend, "stream_events", None)
-            iterator = (native(adapter_request).__aiter__() if callable(native)
+            routed_params = replace(
+                adapter_request.params,
+                context_length=min(adapter_request.params.context_length, provider.context_window),
+                max_new_tokens=min(
+                    adapter_request.params.max_new_tokens, provider.max_output_tokens,
+                    route.output_tokens,
+                    max(1, provider.context_window - route.input_tokens),
+                ),
+            )
+            routed_request = replace(adapter_request, params=routed_params)
+            iterator = (native(routed_request).__aiter__() if callable(native)
                         else backend_events(
-                            backend, list(adapter_request.messages),
-                            adapter_request.params, cancel).__aiter__())
+                            backend, list(routed_request.messages),
+                            routed_request.params, cancel).__aiter__())
             try:
                 while not cancel.is_set():
                     remaining = timeout_s - (time.perf_counter() - started)
