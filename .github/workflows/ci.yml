@@ -1,5 +1,9 @@
 name: CI
 
+# CI only reads repository contents; never grant write permissions to build jobs.
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, master, caes, "cathey_*"]
@@ -17,6 +21,9 @@ jobs:
   backend-tests:
     name: Backend tests (rama-platform)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: rama-platform/backend
@@ -54,6 +61,9 @@ jobs:
   frontend-build:
     name: Frontend build + unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: rama-platform/frontend
@@ -90,6 +100,9 @@ jobs:
     # feature-off contract. The harness owns its disposable temporary data
     # root and server lifecycle.
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
     needs: [backend-tests, frontend-build]
     steps:
       - uses: actions/checkout@v4
@@ -131,6 +144,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     continue-on-error: true
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     needs: [backend-tests, frontend-build]
     steps:
       - uses: actions/checkout@v4
