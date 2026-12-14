@@ -1023,6 +1023,19 @@ def make_v5_task_handler(
         if _grant is not None:
             parsed = dict(parsed)
             parsed.update(_grant)  # effective ctx from STORED record
+        elif parsed.get("parent_task_id") == parsed.get("mission_id"):
+            # Ordinary mission tasks use parent_task_id only as a durable
+            # mission-inbox correlation key. They are NOT delegated and
+            # cannot bring their own tool/resource grant in task_payload.
+            parsed = dict(parsed)
+            parsed.update({
+                "parent_task_id": None,
+                "to_agent_id": None,
+                "permitted_tool_ids": [],
+                "delegation_depth": 0,
+                "budget": None,
+                "authorized_resources": [],
+            })
 
         # -- catalog resolution: unknown agents fail the job loudly --------
         try:
