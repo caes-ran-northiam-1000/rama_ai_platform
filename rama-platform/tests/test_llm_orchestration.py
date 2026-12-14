@@ -221,3 +221,21 @@ def test_model_manager_does_not_route_embedding_only_profiles_for_chat():
         item.provider_id for item in manager.model_router.candidates(ModelRouteRequest())
     }
     asyncio.run(manager.close())
+
+
+def test_model_manager_keeps_fallback_signal_until_chat_scope_finishes():
+    manager = ModelManager(Path.cwd(), [])
+    broken = FakeBackend("broken", error=TimeoutError("provider timed out"), quality=0.9)
+    manager._profile_backends["broken-profile"] = broken
+    manager._register_provider("broken-profile", broken, "openai", {})
+    async def scenario():
+        try:
+            async with manager.route_profile("broken-profile"):
+                answer = await manager.complete(
+                    [ChatMessage("user", "fallback check")], GenParams())
+                assert "fallback check" in answer
+                assert manager.request_used_fallback is True
+                assert manager.current_backend is manager._fallback_backend
+        finally:
+            await manager.close()
+    asyncio.run(scenario())

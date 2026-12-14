@@ -302,19 +302,18 @@ class ModelManager:
 
     @asynccontextmanager
     async def route_profile(self, profile_id: str | None):
-        """Route one request to a hot saved profile; the default stays intact."""
-        if profile_id is None:
-            yield
-            return
-        if profile_id not in self._profile_backends:
+        """Scope model selection and fallback telemetry to one chat request."""
+        if profile_id is not None and profile_id not in self._profile_backends:
             raise BackendError("Selected model is not warm yet. Retry after it finishes loading.")
-        token = self._request_profile.set(profile_id)
+        profile_token = self._request_profile.set(profile_id)
         fallback_token = self._request_used_fallback.set(False)
+        selected_token = self._request_selected_provider.set(None)
         try:
             yield
         finally:
-            self._request_profile.reset(token)
+            self._request_selected_provider.reset(selected_token)
             self._request_used_fallback.reset(fallback_token)
+            self._request_profile.reset(profile_token)
 
     @property
     def request_used_fallback(self) -> bool:
@@ -494,8 +493,8 @@ class ModelManager:
         emitted = False
         try:
             if route_request is not None:
-                selected_token = self._request_selected_provider.set(None)
-                fallback_token = self._request_used_fallback.set(False)
+                self._request_selected_provider.set(None)
+                self._request_used_fallback.set(False)
 
                 def selected_provider(provider_id: str) -> None:
                     self._request_selected_provider.set(provider_id)
@@ -503,17 +502,13 @@ class ModelManager:
                         bool(route_request.preferred_provider
                              and provider_id != route_request.preferred_provider))
 
-                try:
-                    async for chunk in self.model_router.stream(
-                            route_request, messages, params, cancel,
-                            timeout_s=queue_timeout,
-                            on_provider_selected=selected_provider):
-                        if cancel.is_set():
-                            break
-                        yield chunk
-                finally:
-                    self._request_selected_provider.reset(selected_token)
-                    self._request_used_fallback.reset(fallback_token)
+                async for chunk in self.model_router.stream(
+                        route_request, messages, params, cancel,
+                        timeout_s=queue_timeout,
+                        on_provider_selected=selected_provider):
+                    if cancel.is_set():
+                        break
+                    yield chunk
                 return
             try:
                 async for chunk in backend.stream(messages, params, cancel):
