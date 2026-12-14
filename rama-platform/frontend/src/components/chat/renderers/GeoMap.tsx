@@ -33,13 +33,14 @@ export default function GeoMap({ spec }: { spec: GeoSpec }) {
     })
     map.addControl(new maplibregl.NavigationControl())
     mapRef.current = map
-    lease.registerDestroy(() => {
+    const unregister = lease.registerDestroy(() => {
       markerRef.current?.remove()
       markerRef.current = null
       map.remove()
       mapRef.current = null
     })
     return () => {
+      unregister()
       markerRef.current?.remove()
       markerRef.current = null
       map.remove()

@@ -11,10 +11,11 @@ type Entry = {
 }
 const CAPACITY: Record<ResourceKind, number> = { webgl: 2, worker: 2 }
 const entries = new Map<string, Entry>()
+const subscribers = new Map<string, Set<() => void>>()
 let clock = 0
 
 function notify(entry: Entry) {
-  for (const listener of entry.listeners) listener()
+  for (const listener of subscribers.get(entry.id) ?? []) listener()
 }
 function destroy(entry: Entry) {
   if (entry.evicted) return
@@ -27,7 +28,7 @@ function destroy(entry: Entry) {
 function acquire(id: string, kind: ResourceKind): Entry {
   let entry = entries.get(id)
   if (!entry) {
-    entry = { id, kind, lastUsed: ++clock, evicted: true, destroyers: new Set(), listeners: new Set() }
+    entry = { id, kind, lastUsed: ++clock, evicted: true, destroyers: new Set() }
     entries.set(id, entry)
   }
   entry.lastUsed = ++clock
@@ -57,10 +58,13 @@ function release(id: string) {
 export function useResourceLease(id: string, kind: ResourceKind) {
   const leaseId = `${kind}:${id}`
   const subscribe = useCallback((listener: () => void) => {
-    const entry = entries.get(leaseId)
-    if (!entry) return () => undefined
-    entry.listeners.add(listener)
-    return () => entry.listeners.delete(listener)
+    let set = subscribers.get(leaseId)
+    if (!set) { set = new Set(); subscribers.set(leaseId, set) }
+    set.add(listener)
+    return () => {
+      set?.delete(listener)
+      if (set?.size === 0) subscribers.delete(leaseId)
+    }
   }, [leaseId])
   const getSnapshot = useCallback(() => entries.get(leaseId)?.evicted ?? false, [leaseId])
   const evicted = useSyncExternalStore(subscribe, getSnapshot, () => false)
