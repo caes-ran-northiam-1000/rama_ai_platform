@@ -579,66 +579,93 @@ class NativeProviderBackend(ModelBackend):
                     "error": f"{self.name.title()} request failed: {exc}"}
 
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
-        system = "\n\n".join(message_text(m) for m in messages if m.role == "system")
-        conversation = [{"role": m.role, "content": (anthropic_content(m) if self.name == "anthropic" else m.content)}
-                        for m in messages if m.role in {"user", "assistant"}]
+        """Stream text deltas from Anthropic Messages or Gemini SSE endpoints."""
+        system = "\\n\\n".join(
+            message_text(message) for message in messages if message.role == "system")
         try:
             if self.name == "anthropic":
-                payload: dict[str, Any] = {"model": self.model,
+                conversation = [
+                    {"role": message.role, "content": anthropic_content(message)}
+                    for message in messages if message.role in {"user", "assistant"}
+                ]
+                payload: dict[str, Any] = {
+                    "model": self.model,
                     "max_tokens": min(params.max_new_tokens, 8192),
-                    "messages": conversation, "stream": False,
-                    "temperature": params.temperature, "top_p": params.top_p}
+                    "messages": conversation,
+                    "stream": True,
+                    "temperature": params.temperature,
+                    "top_p": params.top_p,
+                }
                 if system:
                     payload["system"] = system
-                response = await _post_with_cancellation(
-                    self.client, f"{self.base_url}/v1/messages",
-                    cancellation=cancel, json=payload,
-                    headers={"x-api-key": self.api_key,
-                             "anthropic-version": "2023-06-01"})
-                if response is None:
-                    return
-                if response.is_error:
-                    raise BackendError(f"Anthropic HTTP {response.status_code}: {response.text[:300]}")
-                text = "".join(str(part.get("text") or "")
-                               for part in response.json().get("content", [])
-                               if part.get("type") == "text")
+                url = f"{self.base_url}/v1/messages"
+                headers = {
+                    "x-api-key": self.api_key,
+                    "anthropic-version": "2023-06-01",
+                }
             else:
                 gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
                                else f"{self.base_url}/v1beta")
-                contents = [{"role": "model" if m.role == "assistant" else "user",
-                             "parts": gemini_content(m)} for m in messages
-                            if m.role in {"user", "assistant"}]
+                contents = [
+                    {"role": "model" if message.role == "assistant" else "user",
+                     "parts": gemini_content(message)}
+                    for message in messages if message.role in {"user", "assistant"}
+                ]
+                payload = {
+                    "contents": contents,
+                    "generationConfig": {
+                        "maxOutputTokens": min(params.max_new_tokens, 8192),
+                        "temperature": params.temperature,
+                        "topP": params.top_p,
+                    },
+                }
                 if system:
-                    payload = {"systemInstruction": {"parts": [{"text": system}]},
-                               "contents": contents,
-                               "generationConfig": {"maxOutputTokens": min(params.max_new_tokens, 8192),
-                                                    "temperature": params.temperature,
-                                                    "topP": params.top_p}}
-                else:
-                    payload = {"contents": contents,
-                               "generationConfig": {"maxOutputTokens": min(params.max_new_tokens, 8192),
-                                                    "temperature": params.temperature,
-                                                    "topP": params.top_p}}
-                response = await _post_with_cancellation(
-                    self.client,
-                    f"{gemini_base}/models/{self.model}:generateContent",
-                    cancellation=cancel,
-                    headers={"x-goog-api-key": self.api_key}, json=payload)
-                if response is None:
-                    return
-                if response.is_error:
-                    raise BackendError(f"Gemini HTTP {response.status_code}: {response.text[:300]}")
-                candidates = response.json().get("candidates", [])
-                text = "".join(str(part.get("text") or "")
-                               for candidate in candidates
-                               for part in candidate.get("content", {}).get("parts", []))
-                if not text:
+                    payload["systemInstruction"] = {"parts": [{"text": system}]}
+                url = f"{gemini_base}/models/{self.model}:streamGenerateContent?alt=sse"
+                headers = {"x-goog-api-key": self.api_key}
+
+            async with self.client.stream(
+                "POST", url, headers=headers, json=payload
+            ) as response:
+                if response.status_code >= 400:
+                    detail = (await response.aread())[:500].decode("utf-8", "ignore")
                     raise BackendError(
-                        f"Gemini model {self.model} returned no text. Select a text chat model, not an audio/TTS model.")
-            if text and not cancel.is_set():
-                yield text
+                        f"{self.name.title()} HTTP {response.status_code}: {detail}")
+                async for line in _iter_lines_with_cancellation(
+                    response.aiter_lines(), cancel
+                ):
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        event = json.loads(data)
+                    except json.JSONDecodeError as exc:
+                        raise BackendError(
+                            f"{self.name.title()} returned malformed streaming JSON.") from exc
+                    if event.get("error"):
+                        error = event["error"]
+                        message = error.get("message") if isinstance(error, dict) else error
+                        raise BackendError(f"{self.name.title()} streaming error: {message}")
+                    if self.name == "anthropic":
+                        if event.get("type") == "error":
+                            raise BackendError(
+                                f"Anthropic streaming error: {event.get('error') or event}")
+                        delta = event.get("delta") or {}
+                        text = delta.get("text") if event.get("type") == "content_block_delta" else None
+                        if text and (cancel is None or not cancel.is_set()):
+                            yield str(text)
+                    else:
+                        for candidate in event.get("candidates") or []:
+                            parts = (candidate.get("content") or {}).get("parts") or []
+                            for part in parts:
+                                text = part.get("text")
+                                if text and (cancel is None or not cancel.is_set()):
+                                    yield str(text)
         except httpx.HTTPError as exc:
-            raise BackendError(f"{self.name.title()} request failed: {exc}") from exc
+            raise BackendError(
+                f"{self.name.title()} request failed: {exc}") from exc
 
     async def stream_events(self, request) -> AsyncIterator[Any]:
         """Execute native Anthropic/Gemini tool and JSON-schema requests.
