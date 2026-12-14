@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App'
+const App = React.lazy(() => import('./App'))
 import { markStale } from './artifacts/runtime/buildStatus'
 import './styles/index'
 
@@ -17,6 +17,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <React.Suspense fallback={<div className="auth-page"><div className="auth-card auth-loading" role="status">Loading Rama workspace…</div></div>}>
+      <App />
+    </React.Suspense>
   </React.StrictMode>
 )
