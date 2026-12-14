@@ -75,18 +75,19 @@ export default function PyodideRunner({ code }: { code: string }) {
   }
 
   useEffect(() => {
-    lease.registerTeardown(() => {
+    const unregister = lease.registerTeardown(() => {
       window.clearTimeout(timerRef.current)
       terminatePyodideWorker()
       attachRef.current?.()
       attachRef.current = null
     })
     return () => {
+      unregister()
       window.clearTimeout(timerRef.current)
       attachRef.current?.()
       attachRef.current = null
     }
-  })
+  }, [lease.registerTeardown])
 
   return (
     <div className="cv-pyodide">
