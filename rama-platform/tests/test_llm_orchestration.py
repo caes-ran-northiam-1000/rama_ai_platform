@@ -8,7 +8,8 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from rama_server.llm.base import BackendError, ChatMessage, GenParams, ModelBackend
+from rama_server.llm.base import (BackendError, ChatMessage, GenParams, ImagePart,
+                                  ModelBackend, TextPart)
 from rama_server.llm.manager import ModelManager
 from rama_server.llm.orchestration import (
     ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter,
@@ -119,6 +120,7 @@ def test_router_never_retries_after_emitting_partial_output():
         yield "partial"
         raise RuntimeError("connection dropped")
     backend.stream = broken_stream
+
     router = ModelRouter(registry)
     async def scenario():
         output = []
@@ -151,6 +153,7 @@ def test_route_request_rejects_unknown_capabilities_and_bad_limits():
 def test_model_manager_registers_default_and_routes_through_shared_orchestrator():
     manager = ModelManager(Path.cwd(), [])
     assert manager.provider_registry.get("default") is not None
+
     async def scenario():
         try:
             answer = await manager.complete(
@@ -159,6 +162,27 @@ def test_model_manager_registers_default_and_routes_through_shared_orchestrator(
             assert "hello" in answer
             status = manager.provider_status()
             assert any(item["provider_id"] == "default" for item in status)
+        finally:
+            await manager.close()
+    asyncio.run(scenario())
+
+
+def test_model_manager_auto_routes_image_requests_to_vision_capable_provider():
+    manager = ModelManager(Path.cwd(), [])
+    vision_backend = FakeBackend("vision", chunks=["vision answer"])
+    manager._register_provider("vision-profile", vision_backend, "openai", {
+        "supports_images": True, "context_window": 8192, "max_output_tokens": 4096,
+    })
+
+    async def scenario():
+        try:
+            answer = await manager.complete(
+                [ChatMessage("user", [TextPart("text", "What is shown?"),
+                                      ImagePart("image", "image/png", "cG5n")])],
+                GenParams())
+            assert answer == "vision answer"
+            health = manager.provider_registry.health("vision-profile")
+            assert health["successes"] == 1
         finally:
             await manager.close()
     asyncio.run(scenario())

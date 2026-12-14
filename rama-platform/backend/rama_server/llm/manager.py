@@ -15,7 +15,8 @@ from typing import Any
 from collections.abc import AsyncIterator
 
 from .backends import BackendError, DaemonBackend, EchoBackend, build_backend
-from .base import ChatMessage, GenParams, ModelBackend
+from .base import (AudioPart, ChatMessage, DocumentPart, GenParams, ImagePart,
+                  ModelBackend, TextPart, VideoPart)
 from .capabilities import MODEL_CAPABILITIES, model_adapter_supports
 from .orchestration import ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter
 
@@ -68,6 +69,8 @@ class ModelManager:
             f"rama_model_profile_{id(self)}", default=None)
         self._request_used_fallback: ContextVar[bool] = ContextVar(
             f"rama_model_fallback_{id(self)}", default=False)
+        self._request_selected_provider: ContextVar[str | None] = ContextVar(
+            f"rama_model_selected_provider_{id(self)}", default=None)
         self.provider_registry = ModelProviderRegistry()
         self.model_router = ModelRouter(self.provider_registry)
         self._register_provider("default", self.backend, "echo", {})
@@ -83,11 +86,13 @@ class ModelManager:
         if getattr(backend, "supports_embeddings", False):
             capabilities.add("embeddings")
         info = backend.info()
+
         def number(key: str, default: float, low: float, high: float) -> float:
             try:
                 return min(high, max(low, float(config.get(key, default))))
             except (TypeError, ValueError):
                 return default
+
         def integer(keys: tuple[str, ...], default: int) -> int:
             for key in keys:
                 try:
@@ -113,9 +118,57 @@ class ModelManager:
             metadata={"backend": kind, "model": info.get("model")},
         ))
 
+    @staticmethod
+    def _infer_route_request(messages: list[ChatMessage], params: GenParams,
+                             preferred_provider: str) -> ModelRouteRequest:
+        """Infer hard modality requirements and a conservative token budget."""
+        capabilities = {"text"}
+        input_tokens = 0
+        for message in messages:
+            if isinstance(message.content, str):
+                input_tokens += (len(message.content.split()) * 4 + 2) // 3
+                continue
+            text_parts: list[str] = []
+            for part in message.content:
+                if isinstance(part, TextPart):
+                    text_parts.append(part.text)
+                elif isinstance(part, DocumentPart):
+                    capabilities.add("document-in")
+                    text_parts.append(part.text)
+                elif isinstance(part, ImagePart):
+                    capabilities.add("vision")
+                    input_tokens += max(1, int(part.token_estimate or 768))
+                elif isinstance(part, AudioPart):
+                    if part.transcript:
+                        text_parts.append(part.transcript)
+                    else:
+                        capabilities.add("audio-in")
+                elif isinstance(part, VideoPart):
+                    if part.transcript:
+                        text_parts.append(part.transcript)
+                    else:
+                        capabilities.add("video")
+                    if part.frames:
+                        capabilities.add("vision")
+            joined = " ".join(text_parts)
+            input_tokens += (len(joined.split()) * 4 + 2) // 3
+        output_tokens = min(max(1, params.max_new_tokens),
+                            max(1, min(4096, max(2, params.context_length) // 2)))
+        return ModelRouteRequest(
+            capabilities=frozenset(capabilities),
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            preferred_provider=preferred_provider,
+        )
+
     @property
     def current_backend(self) -> ModelBackend:
-        """Backend serving this async request, or Rama's configured default."""
+        """Backend selected for this request, or its active profile/default."""
+        selected_id = self._request_selected_provider.get()
+        if selected_id:
+            selected = self.provider_registry.get(selected_id)
+            if selected is not None:
+                return selected.backend
         profile_id = self._request_profile.get()
         if profile_id and self._request_used_fallback.get():
             return self._fallback_backend
@@ -358,7 +411,10 @@ class ModelManager:
 
     def status(self) -> dict[str, Any]:
         profile_id = self._request_profile.get()
-        if self._request_used_fallback.get():
+        selected_id = self._request_selected_provider.get()
+        if selected_id:
+            profile_id = selected_id if selected_id in self._profile_meta else None
+        elif self._request_used_fallback.get():
             profile_id = None
         backend = self.current_backend
         info = backend.info()
@@ -369,6 +425,7 @@ class ModelManager:
             info["readiness"] = self._daemon_readiness_by_backend.get(id(backend), "unknown")
         active_profile = self._profile_meta.get(profile_id) if profile_id else self._fallback_profile
         return {**info, "profile": active_profile, "last_error": self.last_error,
+                "providers": self.provider_status(),
                 "embedding_model": embedder_info.get("model"),
                 "embedding_backend": embedder_info.get("backend"),
                 "embedding_dimensions": embedder_info.get("dimensions"),
@@ -399,6 +456,10 @@ class ModelManager:
     async def stream(self, messages: list[ChatMessage], params: GenParams,
                      cancel: threading.Event, queue_timeout: float = 120,
                      route_request: ModelRouteRequest | None = None) -> AsyncIterator[str]:
+        profile_id = self._request_profile.get()
+        if route_request is None:
+            route_request = self._infer_route_request(
+                messages, params, profile_id or "default")
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
@@ -415,11 +476,26 @@ class ModelManager:
         emitted = False
         try:
             if route_request is not None:
-                async for chunk in self.model_router.stream(
-                        route_request, messages, params, cancel, timeout_s=queue_timeout):
-                    if cancel.is_set():
-                        break
-                    yield chunk
+                selected_token = self._request_selected_provider.set(None)
+                fallback_token = self._request_used_fallback.set(False)
+
+                def selected_provider(provider_id: str) -> None:
+                    self._request_selected_provider.set(provider_id)
+                    self._request_used_fallback.set(
+                        bool(route_request.preferred_provider
+                             and provider_id != route_request.preferred_provider))
+
+                try:
+                    async for chunk in self.model_router.stream(
+                            route_request, messages, params, cancel,
+                            timeout_s=queue_timeout,
+                            on_provider_selected=selected_provider):
+                        if cancel.is_set():
+                            break
+                        yield chunk
+                finally:
+                    self._request_selected_provider.reset(selected_token)
+                    self._request_used_fallback.reset(fallback_token)
                 return
             try:
                 async for chunk in backend.stream(messages, params, cancel):

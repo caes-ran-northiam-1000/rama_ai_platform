@@ -10,7 +10,7 @@ import asyncio
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -45,6 +45,7 @@ class ModelRouteRequest:
     max_latency_ms: float | None = None
     min_quality: float = 0.0
     provider_hint: str | None = None
+    preferred_provider: str | None = None
     model_hint: str | None = None
     excluded: frozenset[str] = frozenset()
     strategy: str = "balanced"
@@ -250,7 +251,9 @@ class ModelRouter:
 
     def _score(self, provider: ModelProvider, request: ModelRouteRequest) -> tuple[float, int, str]:
         health = self.registry.health(provider.provider_id)
-        latency = health.get("latency_ema_ms") or provider.expected_latency_ms
+        observed_latency = health.get("latency_ema_ms")
+        latency = (provider.expected_latency_ms if observed_latency is None
+                   else observed_latency)
         cost = provider.estimated_cost(request)
         weights = {
             "balanced": (0.40, 0.25, 0.20, 0.15),
@@ -265,6 +268,8 @@ class ModelRouter:
                  + weights[3] * (1.0 if provider.is_local else 0.0))
         if request.preferred_local and provider.is_local:
             score += 0.15
+        if request.preferred_provider == provider.provider_id:
+            score += 0.5
         if health["state"] == "degraded":
             score -= 0.25
         return score, -provider.priority, provider.provider_id
@@ -272,7 +277,8 @@ class ModelRouter:
     async def stream(self, request: ModelRouteRequest, messages: list[ChatMessage],
                      params: GenParams, cancel: threading.Event, *,
                      timeout_s: float = 120.0, max_attempts: int = 3,
-                     retry_base_delay_s: float = 0.1) -> AsyncIterator[str]:
+                     retry_base_delay_s: float = 0.1,
+                     on_provider_selected: Callable[[str], None] | None = None) -> AsyncIterator[str]:
         """Stream from ranked candidates; never switch providers after first token."""
         attempted: set[str] = set()
         attempts = max(1, int(max_attempts))
@@ -287,6 +293,8 @@ class ModelRouter:
                 raise BackendError("No healthy model provider satisfies the requested capabilities and limits.")
             provider = ranked[0]
             attempted.add(provider.provider_id)
+            if on_provider_selected is not None:
+                on_provider_selected(provider.provider_id)
             started = time.perf_counter()
             emitted = False
             iterator = provider.backend.stream(messages, params, cancel).__aiter__()

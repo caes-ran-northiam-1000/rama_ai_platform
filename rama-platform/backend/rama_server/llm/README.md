@@ -9,13 +9,13 @@ The llm package exposes one normalized ModelBackend streaming contract and provi
 - ModelRouteRequest expresses required capabilities, token budgets, locality preference, cost/latency/quality limits, hints, exclusions, and routing strategy (balanced, quality, cost, latency, or locality).
 - ModelRouter filters incompatible providers, ranks eligible candidates, and retries a different provider only before the first output token. Once a stream starts, it never switches providers mid-response or splices answers.
 
-ModelManager automatically publishes the default backend and warmed saved profiles to the registry. Existing callers retain their current behavior. Callers that need capability-aware selection can pass a ModelRouteRequest to ModelManager.stream(...) or ModelManager.complete(...). Provider telemetry is available from ModelManager.provider_status().
+ModelManager automatically publishes the default backend and warmed saved profiles to the registry. Existing callers retain their current behavior. ModelManager.stream(...) and ModelManager.complete(...) infer text, vision, and native document-input requirements from messages and route automatically. Callers may pass a ModelRouteRequest to override inferred constraints or preferences. Provider telemetry is available from ModelManager.provider_status().
 
 ## Configuration metadata
 
 Saved model profile config may optionally include:
 
-- capabilities: canonical capability names (for example vision, document-in, audio-in, tool-use, structured-output) that the model profile explicitly declares. A capability is routable only when the adapter contract also supports it.
+- capabilities: canonical capability names (for example vision, document-in, audio-in, tool-use) that the model profile explicitly declares. A capability is routable only when the adapter contract also supports it.
 - context_window, max_output_tokens
 - input_cost_per_1k, output_cost_per_1k
 - quality_score (0–1), expected_latency_ms, priority
