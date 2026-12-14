@@ -580,9 +580,13 @@ class NativeProviderBackend(ModelBackend):
                                "generationConfig": {"maxOutputTokens": min(params.max_new_tokens, 8192),
                                                     "temperature": params.temperature,
                                                     "topP": params.top_p}}
-                response = await self.client.post(
+                response = await _post_with_cancellation(
+                    self.client,
                     f"{gemini_base}/models/{self.model}:generateContent",
+                    cancellation=cancel,
                     headers={"x-goog-api-key": self.api_key}, json=payload)
+                if response is None:
+                    return
                 if response.is_error:
                     raise BackendError(f"Gemini HTTP {response.status_code}: {response.text[:300]}")
                 candidates = response.json().get("candidates", [])
