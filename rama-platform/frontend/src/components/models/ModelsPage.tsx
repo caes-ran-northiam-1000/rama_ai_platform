@@ -18,6 +18,11 @@ type Status = {
 type Profile = { profile_id: string; name: string; backend: string;
   config: Record<string, unknown>; loaded?: boolean; is_default?: boolean; created_at?: number; owner_id?: string | null }
 type ProviderModel = { id: string; name?: string; owned_by?: string }
+type ProviderHealth = {
+  provider_id: string; backend: string; model?: string; capabilities?: string[]
+  is_local?: boolean; context_window?: number; max_output_tokens?: number
+  health?: Record<string, unknown>
+}
 type DiscoveryResult = { ok: boolean; message: string; count?: number }
 type SavedCredential = { provider: string; base_url: string; key_hint?: string; saved?: boolean; updated_at?: number }
 type ModelPreferences = { auto: boolean; temperature: number; maxTokens: number; timeout: number; maxSteps: number; editScope: string; insertPrompt: boolean; insertReply: boolean; insertAt: string; confirmPolicy: string; contextChars: number; style: string }
@@ -67,6 +72,7 @@ export default function ModelsPage() {
   const a = useAppActions()
   const [st, setSt] = useState<Status | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
+  const [providerHealth, setProviderHealth] = useState<ProviderHealth[]>([])
   const [capabilities, setCapabilities] = useState<Awaited<ReturnType<typeof api.models.capabilities>> | null>(null)
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(false)
   const [healthCheckedAt, setHealthCheckedAt] = useState<Date | null>(null)
@@ -98,11 +104,13 @@ export default function ModelsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [s, p, credentials, capabilitySnapshot] = await Promise.all([
+      const [s, p, credentials, capabilitySnapshot, providerSnapshot] = await Promise.all([
         api.models.status(), api.models.profiles(), api.models.providerCredentials(),
         api.models.capabilities().catch(() => null),
+        api.models.providerHealth().catch(() => ({ providers: [] })),
       ])
       setSt(s as Status); setProfiles(p as unknown as Profile[])
+      setProviderHealth(providerSnapshot.providers as ProviderHealth[])
       setHealthCheckedAt(new Date())
       setSavedCredentials(credentials as SavedCredential[])
       setCapabilities(capabilitySnapshot)
@@ -139,8 +147,9 @@ export default function ModelsPage() {
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     const timer = window.setInterval(() => {
-      void api.models.status().then(status => {
+      void Promise.all([api.models.status(), api.models.providerHealth()]).then(([status, snapshot]) => {
         setSt(status as Status)
+        setProviderHealth(snapshot.providers as ProviderHealth[])
         setHealthCheckedAt(new Date())
       }).catch(() => { /* keep the last known health snapshot */ })
     }, 15_000)
@@ -169,6 +178,17 @@ export default function ModelsPage() {
   const queue = typeof st?.queue === 'object' && st.queue ? st.queue : {}
   const runtimeHealth = !st ? 'Checking' : st.last_error ? 'Degraded' : st.loaded ? 'Ready' : 'Unavailable'
   const runtimeHealthClass = runtimeHealth === 'Ready' ? 'ready' : runtimeHealth === 'Degraded' ? 'degraded' : ''
+
+  const probeProvider = async (providerId: string) => {
+    setBusy(`probe-${providerId}`); setErr('')
+    try {
+      const result = await api.models.probeProvider(providerId)
+      await load()
+      a.showToast(result.ok ? `Provider ${providerId} is healthy.` : `Provider ${providerId} probe reported an issue.`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : `Provider ${providerId} health probe failed.`)
+    } finally { setBusy('') }
+  }
 
   const config = () => Object.fromEntries(Object.entries(cfg).filter(([, v]) => v !== ''))
   const logActivity = (message: string) => setActivityLog(current => [
@@ -332,6 +352,25 @@ export default function ModelsPage() {
           <small>Used for shared retrieval and source search</small></div>
       </div>
       {healthCheckedAt && <p className="md-xs md-mu md-health-time">Updated {healthCheckedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · refreshes every 15 seconds</p>}
+    </section>
+
+    <section className="card md-provider-health" aria-label="Provider routing health">
+      <div className="md-row between"><div><h2 className="card-title">Provider routing health</h2>
+        <p className="md-mu md-sm">Live routing eligibility, recent latency, token usage, and estimated spend. Probes run only when requested.</p></div>
+        <span className="md-xs md-mu">{providerHealth.length} registered</span></div>
+      {!providerHealth.length && <p className="md-mu md-sm">No provider profiles are currently registered with the router.</p>}
+      {providerHealth.map(provider => {
+        const health = provider.health ?? {}
+        const state = str(health.state) || 'unknown'
+        return <div key={provider.provider_id} className="md-rowline">
+          <div className="md-trunc"><b className="md-sm">{provider.provider_id} · {LABELS[provider.backend] ?? provider.backend}</b>
+            <div className="md-xs md-mu">{provider.model || 'Model not reported'} · {provider.is_local ? 'local' : 'remote'} · {(provider.capabilities ?? []).join(', ')}</div>
+            <div className="md-xs md-mu">Health: {state} · p50 {str(health.latency_p50_ms) || '—'} ms · p95 {str(health.latency_p95_ms) || '—'} ms · {str(health.input_tokens) || '0'} in / {str(health.output_tokens) || '0'} out tokens · estimated cost {str(health.estimated_cost) || '0'}</div>
+          </div>
+          <button className="btn sm" type="button" disabled={busy === `probe-${provider.provider_id}`}
+            onClick={() => void probeProvider(provider.provider_id)}>{busy === `probe-${provider.provider_id}` ? 'Probing…' : 'Probe'}</button>
+        </div>
+      })}
     </section>
 
     <nav className="md-flow-tabs md-settings-tabs" aria-label="AI settings sections"><button className={flowTab === 'providers' ? 'on' : ''} onClick={() => setFlowTab('providers')}>Providers</button><button className={flowTab === 'generation' ? 'on' : ''} onClick={() => setFlowTab('generation')}>Generation &amp; editor</button><button className={flowTab === 'test' ? 'on' : ''} onClick={() => setFlowTab('test')}>Test</button></nav>

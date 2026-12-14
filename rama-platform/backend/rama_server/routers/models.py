@@ -168,6 +168,38 @@ async def discover_provider_models(body: DiscoverBody, request: Request,
     return out
 
 
+@router.get("/providers/health")
+def provider_health(request: Request, p: Principal = Depends(require_admin)) -> dict:
+    """Return safe provider-routing telemetry; never expose credentials or prompts."""
+    manager = request.app.state.models
+    registry = getattr(manager, "provider_registry", None)
+    if registry is None:
+        return {"providers": []}
+    providers = []
+    for provider in registry.providers():
+        providers.append({
+            "provider_id": provider.provider_id,
+            "backend": str(provider.metadata.get("backend") or provider.backend.name),
+            "model": provider.metadata.get("model"),
+            "capabilities": sorted(provider.capabilities),
+            "is_local": provider.is_local,
+            "context_window": provider.context_window,
+            "max_output_tokens": provider.max_output_tokens,
+            "health": registry.health(provider.provider_id),
+        })
+    return {"providers": providers}
+
+
+@router.post("/providers/{provider_id}/probe")
+async def probe_provider(provider_id: str, request: Request,
+                         p: Principal = Depends(require_admin)) -> dict:
+    """Run an explicit health probe for one configured provider."""
+    registry = getattr(request.app.state.models, "provider_registry", None)
+    if registry is None or registry.get(provider_id) is None:
+        raise HTTPException(404, "Provider not found.")
+    return await registry.probe(provider_id)
+
+
 @router.get("/status")
 def status(request: Request, p: Principal = Depends(require_verified)) -> dict:
     st = request.app.state.models.status()
