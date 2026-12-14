@@ -44,7 +44,7 @@ jobs:
       # fpdf2 is declared in rama-platform/pyproject.toml (tests/test_chat_knowledge.py
       # PDF fixture + rama_server/sydney/workspace_runtime.py).
       - name: Install backend deps
-        run: pip install -e "../[dev]"
+        run: pip install -e "../[dev,xlsx]"
 
       - name: Run backend test suite
         env:
@@ -120,7 +120,7 @@ jobs:
           cache-dependency-path: rama-platform/frontend/package-lock.json
 
       - name: Install backend deps
-        run: pip install -e "rama-platform[dev]"
+        run: pip install -e "rama-platform[dev,xlsx]"
 
       - name: Install frontend deps + browsers
         working-directory: rama-platform/frontend
@@ -164,7 +164,7 @@ jobs:
           cache-dependency-path: rama-platform/frontend/package-lock.json
 
       - name: Install backend deps
-        run: pip install -e "rama-platform[dev]"
+        run: pip install -e "rama-platform[dev,xlsx]"
 
       - name: Install frontend deps + browsers
         working-directory: rama-platform/frontend
