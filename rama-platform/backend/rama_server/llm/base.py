@@ -127,7 +127,7 @@ def _require_adapter_parts(message: ChatMessage, adapter: str,
 def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
     if isinstance(message.content, str):
         return message.content
-    _require_adapter_parts(message, "OpenAI-compatible", (TextPart, ImagePart))
+    _require_adapter_parts(message, "OpenAI-compatible", (TextPart, ImagePart, AudioPart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
@@ -135,6 +135,16 @@ def openai_content(message: ChatMessage) -> str | list[dict[str, Any]]:
         elif isinstance(part, ImagePart):
             parts.append({"type": "image_url", "image_url": {
                 "url": f"data:{part.media_type};base64,{part.data}"}})
+        elif isinstance(part, AudioPart):
+            if part.media_type in {"audio/wav", "audio/x-wav"}:
+                audio_format = "wav"
+            elif part.media_type in {"audio/mpeg", "audio/mp3"}:
+                audio_format = "mp3"
+            else:
+                raise BackendError(
+                    f"OpenAI-compatible audio input does not support {part.media_type!r}; use WAV or MP3.")
+            parts.append({"type": "input_audio", "input_audio": {
+                "data": part.data, "format": audio_format}})
     return parts
 
 
@@ -160,13 +170,32 @@ def anthropic_content(message: ChatMessage) -> str | list[dict[str, Any]]:
 def gemini_content(message: ChatMessage) -> list[dict[str, Any]]:
     if isinstance(message.content, str):
         return [{"text": message.content}]
-    _require_adapter_parts(message, "Gemini", (TextPart, ImagePart, DocumentPart))
+    _require_adapter_parts(message, "Gemini", (TextPart, ImagePart, AudioPart, VideoPart, DocumentPart))
     parts: list[dict[str, Any]] = []
     for part in message.content:
         if isinstance(part, TextPart):
             parts.append({"text": part.text})
         elif isinstance(part, ImagePart):
             parts.append({"inline_data": {"mime_type": part.media_type, "data": part.data}})
+        elif isinstance(part, AudioPart):
+            if not part.media_type.startswith("audio/") or not part.data:
+                raise BackendError("Gemini audio input requires audio/* media type and base64 data.")
+            parts.append({"inline_data": {
+                "mime_type": part.media_type, "data": part.data}})
+        elif isinstance(part, VideoPart):
+            if part.data:
+                if not part.media_type.startswith("video/"):
+                    raise BackendError("Gemini video input requires a video/* media type.")
+                parts.append({"inline_data": {
+                    "mime_type": part.media_type, "data": part.data}})
+            elif part.frames:
+                parts.extend({"inline_data": {
+                    "mime_type": frame.media_type, "data": frame.data}}
+                    for frame in part.frames)
+            elif part.transcript:
+                parts.append({"text": part.transcript})
+            else:
+                raise BackendError("Gemini video input requires video data, sampled frames, or a transcript.")
         elif isinstance(part, DocumentPart):
             if part.media_type != "application/pdf" or not part.data:
                 raise BackendError("Gemini adapter accepts native PDF attachments only.")

@@ -34,9 +34,12 @@ The OpenAI-compatible adapter now has a native non-streaming event path for
 function tool calls, JSON-schema response_format, usage, and normalized
 completion events. Tool calls are still proposals: the application must
 validate them with `validate_tool_call`, apply authorization/approval policy,
-execute the tool, and return a tool result in a subsequent model turn. Other
-legacy adapters continue to provide text streaming and selected image/PDF
-input conversions. Direct native audio/video generation and equivalent native
+execute the tool, and return a tool result in a subsequent model turn. The OpenAI-compatible message converter also supports WAV/MP3 audio input.
+Gemini native content conversion supports audio/* and video/* inline media, as
+well as explicitly sampled video frames. Model profiles must declare the
+corresponding audio-in/video capability; unsupported MIME types and empty
+media payloads fail before the upstream request. Other legacy adapters
+continue to provide text streaming and selected image/PDF input conversions. Direct native audio/video generation and equivalent native
 tool/structured-output paths for Anthropic, Gemini, and local adapters remain
 future adapter work.
 

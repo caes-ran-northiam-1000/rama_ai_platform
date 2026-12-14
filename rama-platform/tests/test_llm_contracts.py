@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import pytest
 
-from rama_server.llm.base import BackendError
+from rama_server.llm.base import (AudioPart, BackendError, ChatMessage, ImagePart, VideoPart,\n                                  gemini_content, openai_content)
 from rama_server.llm.contracts import (
     AdapterCapabilities, Completed, ProviderError, StructuredOutputSpec,
     TextDelta, ToolCall, ToolDefinition, normalize_routing_policy,
@@ -161,3 +161,32 @@ def test_model_manager_routes_native_tool_calls_end_to_end():
     events = asyncio.run(collect())
     assert any(isinstance(event, ToolCall) and event.call_id == "call-native" for event in events)
     assert isinstance(events[-1], Completed)
+
+
+def test_openai_audio_conversion_is_limited_to_supported_input_formats():
+    audio = AudioPart("audio", "audio/wav", "YmFzZTY0")
+    encoded = openai_content(ChatMessage("user", [audio]))
+    assert encoded[0]["type"] == "input_audio"
+    assert encoded[0]["input_audio"]["format"] == "wav"
+    with pytest.raises(BackendError, match="use WAV or MP3"):
+        openai_content(ChatMessage("user", [
+            AudioPart("audio", "audio/ogg", "YmFzZTY0")]))
+
+
+def test_gemini_audio_and_video_parts_convert_to_inline_data():
+    audio = AudioPart("audio", "audio/mpeg", "YXVkaW8=")
+    video = VideoPart("video", "video/mp4", data="dmlkZW8=")
+    encoded = gemini_content(ChatMessage("user", [audio, video]))
+    assert encoded == [
+        {"inline_data": {"mime_type": "audio/mpeg", "data": "YXVkaW8="}},
+        {"inline_data": {"mime_type": "video/mp4", "data": "dmlkZW8="}},
+    ]
+
+
+def test_gemini_video_frame_fallback_requires_explicit_frames():
+    frame = ImagePart("image", "image/jpeg", "ZnJhbWU=")
+    encoded = gemini_content(ChatMessage("user", [
+        VideoPart("video", "video/mp4", frames=[frame])]))
+    assert encoded == [{"inline_data": {"mime_type": "image/jpeg", "data": "ZnJhbWU="}}]
+    with pytest.raises(BackendError, match="requires video data"):
+        gemini_content(ChatMessage("user", [VideoPart("video", "video/mp4")]))
