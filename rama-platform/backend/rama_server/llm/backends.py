@@ -166,7 +166,7 @@ class OllamaBackend(ModelBackend):
             async with self.client.stream("POST", "/api/chat", json=payload) as r:
                 if r.status_code >= 400:
                     raise BackendError(f"Ollama HTTP {r.status_code}: {(await r.aread())[:300].decode('utf-8', 'ignore')}")
-                async for line in r.aiter_lines():
+                async for line in _iter_lines_with_cancellation(r.aiter_lines(), cancel):
                     if cancel.is_set():
                         break
                     if not line.strip():
@@ -190,6 +190,16 @@ class OllamaBackend(ModelBackend):
         )
 
         if request.cancellation is not None and request.cancellation.is_set():
+            return
+        if not request.tools and request.response_format is None:
+            async for chunk in self.stream(request.messages, request.params,
+                                           request.cancellation):
+                if request.cancellation is not None and request.cancellation.is_set():
+                    return
+                if chunk:
+                    yield TextDelta(str(chunk))
+            if request.cancellation is None or not request.cancellation.is_set():
+                yield Completed()
             return
         messages = []
         for message in request.messages:
@@ -378,6 +388,16 @@ class OpenAICompatBackend(ModelBackend):
 
         if request.cancellation is not None and request.cancellation.is_set():
             return
+        if not request.tools and request.response_format is None:
+            async for chunk in self.stream(request.messages, request.params,
+                                           request.cancellation):
+                if request.cancellation is not None and request.cancellation.is_set():
+                    return
+                if chunk:
+                    yield TextDelta(str(chunk))
+            if request.cancellation is None or not request.cancellation.is_set():
+                yield Completed()
+            return
         payload: dict[str, Any] = {
             "model": self.model,
             "stream": False,
@@ -469,6 +489,25 @@ class OpenAICompatBackend(ModelBackend):
 
     async def close(self) -> None:
         await self.client.aclose()
+
+
+async def _iter_lines_with_cancellation(lines, cancellation):
+    """Read an async response stream without leaving a blocked read after cancel."""
+    iterator = lines.__aiter__()
+    while cancellation is None or not cancellation.is_set():
+        task = asyncio.create_task(iterator.__anext__())
+        while not task.done():
+            if cancellation is not None and cancellation.is_set():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                return
+            await asyncio.wait({task}, timeout=0.025)
+        if cancellation is not None and cancellation.is_set():
+            return
+        try:
+            yield task.result()
+        except StopAsyncIteration:
+            return
 
 
 async def _post_with_cancellation(client: httpx.AsyncClient, url: str, *,
@@ -614,6 +653,15 @@ class NativeProviderBackend(ModelBackend):
 
         cancel = request.cancellation
         if cancel is not None and cancel.is_set():
+            return
+        if not request.tools and request.response_format is None:
+            async for chunk in self.stream(request.messages, request.params, cancel):
+                if cancel is not None and cancel.is_set():
+                    return
+                if chunk:
+                    yield TextDelta(str(chunk))
+            if cancel is None or not cancel.is_set():
+                yield Completed()
             return
         system = "\n\n".join(
             message_text(message) for message in request.messages
