@@ -75,6 +75,7 @@ def test_provider_event_protocol_rejects_events_after_terminal():
 def test_openai_compatible_native_tool_and_structured_output_events():
     class Response:
         status_code = 200
+        is_error = False
         text = ""
         def json(self):
             return {
@@ -246,6 +247,7 @@ def test_gemini_native_structured_output_and_usage_events():
     from rama_server.llm.contracts import AdapterRequest, StructuredOutput, Usage
 
     class Response:
+        is_error = False
         status_code = 200
         text = ""
         def json(self):
