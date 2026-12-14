@@ -303,7 +303,16 @@ class ModelRouter:
                 on_provider_selected(provider.provider_id)
             started = time.perf_counter()
             emitted = False
-            iterator = provider.backend.stream(messages, params, cancel).__aiter__()
+            routed_params = replace(
+                params,
+                context_length=min(params.context_length, provider.context_window),
+                max_new_tokens=min(
+                    params.max_new_tokens, provider.max_output_tokens,
+                    request.output_tokens,
+                    max(1, provider.context_window - request.input_tokens),
+                ),
+            )
+            iterator = provider.backend.stream(messages, routed_params, cancel).__aiter__()
             try:
                 while not cancel.is_set():
                     remaining = timeout_s - (time.perf_counter() - started)

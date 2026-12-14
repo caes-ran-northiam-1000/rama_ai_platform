@@ -23,6 +23,7 @@ class FakeBackend(ModelBackend):
         self.chunks = chunks or []
         self.error = error
         self.latency = latency
+        self.last_params = None
 
     def info(self):
         return {"backend": self.name, "model": self.name, "loaded": True}
@@ -31,6 +32,7 @@ class FakeBackend(ModelBackend):
         return {"ok": True}
 
     async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+        self.last_params = params
         if self.latency:
             await asyncio.sleep(self.latency)
         if self.error:
@@ -239,3 +241,15 @@ def test_model_manager_keeps_fallback_signal_until_chat_scope_finishes():
         finally:
             await manager.close()
     asyncio.run(scenario())
+
+
+def test_router_applies_provider_context_and_output_limits_to_generation():
+    registry = ModelProviderRegistry()
+    provider = candidate("bounded", context=4096, output=512, chunks=["ok"])
+    registry.register(provider)
+    request = ModelRouteRequest(input_tokens=100, output_tokens=256)
+    result = asyncio.run(ModelRouter(registry).complete(
+        request, [ChatMessage("user", "hi")], GenParams()))
+    assert result == "ok"
+    assert provider.backend.last_params.context_length == 4096
+    assert provider.backend.last_params.max_new_tokens == 256
