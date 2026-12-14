@@ -45,7 +45,7 @@ test('legacy conversation renders via markdown fallback', async ({ page, request
   await expect(page.locator('textarea[aria-label="Message"]')).toBeVisible({ timeout: 30_000 })
 
   // open the legacy conversation from the sidebar list
-  const conv = page.locator('button', { hasText: 'Legacy fallback probe' }).first()
+  const conv = page.locator('.chat-item', { hasText: 'Legacy fallback probe' }).first()
   await expect(conv).toBeVisible({ timeout: 30_000 })
   await conv.click()
 

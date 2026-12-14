@@ -53,6 +53,10 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await page.keyboard.press('Enter')
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 90_000 })
+  // Rehydrate the server-persisted conversation list after the stream commit.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Chats', exact: true }).first())
+    .toBeVisible({ timeout: 30_000 })
   const title = 'RG-I.1-C1 delete probe.'
   const item = page.locator('.chat-item', { hasText: title }).first()
   await expect(item).toBeVisible({ timeout: 30_000 })

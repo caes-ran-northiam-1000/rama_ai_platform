@@ -69,7 +69,7 @@ import json
 import logging
 import sqlite3
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
@@ -837,8 +837,14 @@ def _validate_delegated_grant(runtime: Any, parsed: Mapping[str, Any],
     grant field must faithfully equal the persisted record, and the
     effective context is built FROM the record, never the payload.
     """
+    # MissionExecutionService uses parent_task_id == mission_id to
+    # route ordinary task handoffs into the mission inbox. That is not an
+    # agent-delegation relationship. Real delegated children carry the
+    # explicit persisted delegation grant; legacy payloads are treated as
+    # delegated only when their parent differs from the enclosing mission.
+    parent_task_id = parsed.get("parent_task_id")
     is_delegated = bool(task_payload.get("delegation")) or bool(
-        parsed.get("parent_task_id"))
+        parent_task_id and parent_task_id != parsed.get("mission_id"))
     if not is_delegated:
         return None
     engine = getattr(runtime, "delegation_engine", None)
@@ -1082,7 +1088,10 @@ def make_v5_task_handler(
             task_id=task_id,
             objective=parsed["objective"],
             agent_profile_key=profile_key,
-            parent_task_id=parsed["parent_task_id"],
+            parent_task_id=(
+                parsed["parent_task_id"]
+                if parsed["parent_task_id"] != parsed["mission_id"]
+                else None),
             delegation_depth=parsed["delegation_depth"],
             authorized_resources=parsed["authorized_resources"],
             permitted_tool_ids=parsed["permitted_tool_ids"],
@@ -1108,6 +1117,14 @@ def make_v5_task_handler(
                 agent_id, task_ctx,
                 cancel=_JobCancelToken(ctx),
                 to_agent_id=parsed["to_agent_id"])
+            # Keep mission inbox correlation separate from delegated-parent
+            # authority. Root mission tasks have no parent task in their
+            # AgentTaskContext, but their handoffs still belong to the
+            # enclosing mission's inbox.
+            if (parsed["parent_task_id"] == parsed["mission_id"]
+                    and not handoff.parent_task_id):
+                handoff = replace(
+                    handoff, parent_task_id=parsed["mission_id"])
         except AgentCancelled as exc:
             _mark_task_cancelled(supervisor, agent_id, task_id,
                                  reason=str(exc))
