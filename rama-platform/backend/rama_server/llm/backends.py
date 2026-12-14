@@ -471,6 +471,35 @@ class OpenAICompatBackend(ModelBackend):
         await self.client.aclose()
 
 
+async def _post_with_cancellation(client: httpx.AsyncClient, url: str, *,
+                                  cancellation: Any = None, **kwargs: Any):
+    """Await an HTTP request while honoring the request's thread-safe cancel event.
+
+    httpx request tasks are cancelled promptly instead of waiting for the
+    provider's full network timeout. None means cancellation won the race.
+    """
+    if cancellation is None:
+        return await client.post(url, **kwargs)
+    task = asyncio.create_task(client.post(url, **kwargs))
+    try:
+        while not task.done():
+            if cancellation.is_set():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                return None
+            await asyncio.wait({task}, timeout=0.025)
+        if cancellation.is_set():
+            return None
+        return await task
+    except BaseException:
+        if not task.done():
+            task.cancel()
+        raise
+
+
 class NativeProviderBackend(ModelBackend):
     """Native Anthropic Messages and Gemini generateContent transports."""
     supports_embeddings = False
@@ -522,10 +551,13 @@ class NativeProviderBackend(ModelBackend):
                     "temperature": params.temperature, "top_p": params.top_p}
                 if system:
                     payload["system"] = system
-                response = await self.client.post(
-                    f"{self.base_url}/v1/messages", json=payload,
+                response = await _post_with_cancellation(
+                    self.client, f"{self.base_url}/v1/messages",
+                    cancellation=cancel, json=payload,
                     headers={"x-api-key": self.api_key,
                              "anthropic-version": "2023-06-01"})
+                if response is None:
+                    return
                 if response.is_error:
                     raise BackendError(f"Anthropic HTTP {response.status_code}: {response.text[:300]}")
                 text = "".join(str(part.get("text") or "")
@@ -693,9 +725,13 @@ class NativeProviderBackend(ModelBackend):
                 spec = request.response_format
                 payload["generationConfig"]["responseMimeType"] = "application/json"
                 payload["generationConfig"]["responseSchema"] = dict(spec.schema)
-            response = await self.client.post(
+            response = await _post_with_cancellation(
+                self.client,
                 f"{gemini_base}/models/{self.model}:generateContent",
+                cancellation=cancel,
                 headers={"x-goog-api-key": self.api_key}, json=payload)
+            if response is None:
+                return
             if response.is_error:
                 raise BackendError(
                     f"Gemini HTTP {response.status_code}: {response.text[:500]}")
