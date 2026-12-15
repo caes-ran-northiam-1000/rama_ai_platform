@@ -497,6 +497,69 @@ class OpenAICompatBackend(ModelBackend):
             raise BackendError(
                 f"OpenAI-compatible server unreachable at {self.base_url}: {exc}") from exc
 
+    async def _gemini_upload_audio(
+        self, audio: bytes, filename: str, media_type: str,
+    ) -> tuple[str, str]:
+        """Upload audio using Google's resumable Files API; return URI and file name."""
+        import json
+
+        root = self.base_url.removesuffix("/").removesuffix("/v1beta")
+        start = await self.client.post(
+            f"{root}/upload/v1beta/files",
+            headers={
+                "x-goog-api-key": self.api_key,
+                "X-Goog-Upload-Protocol": "resumable",
+                "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length": str(len(audio)),
+                "X-Goog-Upload-Header-Content-Type": media_type,
+                "Content-Type": "application/json",
+            },
+            json={"file": {"display_name": filename}},
+        )
+        if start.status_code >= 400:
+            raise BackendError(
+                f"Gemini audio upload initialization HTTP {start.status_code}: {start.text[:500]}")
+        upload_url = start.headers.get("x-goog-upload-url")
+        if not upload_url:
+            raise BackendError("Gemini Files API did not return a resumable upload URL.")
+        uploaded = await self.client.post(
+            upload_url,
+            headers={
+                "x-goog-api-key": self.api_key,
+                "X-Goog-Upload-Offset": "0",
+                "X-Goog-Upload-Command": "upload, finalize",
+                "Content-Length": str(len(audio)),
+            },
+            content=audio,
+        )
+        if uploaded.status_code >= 400:
+            raise BackendError(
+                f"Gemini audio upload HTTP {uploaded.status_code}: {uploaded.text[:500]}")
+        try:
+            payload = uploaded.json()
+            file_data = payload.get("file") or payload
+            uri = file_data.get("uri")
+            name = file_data.get("name")
+        except (AttributeError, ValueError, TypeError) as exc:
+            raise BackendError("Gemini Files API returned invalid upload metadata.") from exc
+        if not uri or not name:
+            raise BackendError("Gemini Files API response is missing file URI or name.")
+        return str(uri), str(name)
+
+    async def _gemini_delete_file(self, name: str) -> None:
+        """Best-effort cleanup; Gemini also expires uploaded files automatically."""
+        root = self.base_url.removesuffix("/").removesuffix("/v1beta")
+        try:
+            response = await self.client.delete(
+                f"{root}/v1beta/{name}",
+                headers={"x-goog-api-key": self.api_key},
+            )
+            if response.status_code >= 400:
+                log.warning("Gemini uploaded file cleanup failed (HTTP %s)",
+                            response.status_code)
+        except httpx.HTTPError:
+            log.warning("Gemini uploaded file cleanup request failed")
+
     async def transcribe_audio(
         self, audio: bytes, *, filename: str = "audio.wav",
         media_type: str = "audio/wav", model: str = "whisper-1",
@@ -1012,15 +1075,18 @@ class NativeProviderBackend(ModelBackend):
         prompt = "Generate an accurate transcript of the speech. Return only the transcript."
         if language:
             prompt += f" The spoken language is {language}."
-        body = await self._gemini_interaction(model_id, {
-            "model": model_id,
-            "input": [
-                {"type": "text", "text": prompt},
-                {"type": "audio",
-                 "data": base64.b64encode(audio).decode("ascii"),
-                 "mime_type": media_type},
-            ],
-        }, "audio transcription")
+        file_uri, file_name = await self._gemini_upload_audio(
+            audio, filename, media_type)
+        try:
+            body = await self._gemini_interaction(model_id, {
+                "model": model_id,
+                "input": [
+                    {"type": "text", "text": prompt},
+                    {"type": "audio", "uri": file_uri, "mime_type": media_type},
+                ],
+            }, "audio transcription")
+        finally:
+            await self._gemini_delete_file(file_name)
         transcript = str(body.get("output_text") or "").strip()
         if not transcript:
             for step in body.get("steps") or []:
