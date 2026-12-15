@@ -751,10 +751,17 @@ class DelegationEngine:
             authorized_resources=tuple(child_resources),
             request_fingerprint=request_fp,
         )
-        self._store.put(child_node.to_record())
-        self._store.put(
-            replace(parent_node, children=parent_node.children + (new_task_id,)).to_record()
-        )
+        updated_parent = replace(
+            parent_node, children=parent_node.children + (new_task_id,))
+        # The child row and parent->child edge are one graph mutation.
+        # Durable stores expose put_many() so both records commit together;
+        # retain the protocol-compatible fallback for custom/in-memory stores.
+        put_many = getattr(self._store, "put_many", None)
+        if callable(put_many):
+            put_many((child_node.to_record(), updated_parent.to_record()))
+        else:
+            self._store.put(child_node.to_record())
+            self._store.put(updated_parent.to_record())
 
         self._emit(
             EVENT_GRANTED,
