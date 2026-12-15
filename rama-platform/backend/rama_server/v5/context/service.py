@@ -917,7 +917,10 @@ class ContextService:
                         frequencies[term] = frequencies.get(term, 0) + 1
                     matched = query_terms.intersection(frequencies)
                     if not matched:
-                        if self._semantic_ranker is None:
+                        # The effective ranker may be supplied per request
+                        # (for example by the async embedding orchestrator).
+                        # Do not require a service-global ranker here.
+                        if ranker is None:
                             dropped["inactive"] += 1
                             continue
                         score = 0.0
