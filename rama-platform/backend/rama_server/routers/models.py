@@ -75,14 +75,17 @@ async def save_provider_credential(body: ProviderCredentialBody, request: Reques
         base_url = validate_backend_url(body.base_url, request.app.state.settings.allowed_model_hosts)
     except BackendError as exc:
         raise HTTPException(400, str(exc)) from None
-    encrypted = encrypt_provider_key(request.app.state.settings.secret_key, body.api_key)
+    api_key = body.api_key.strip()
+    if not api_key:
+        raise HTTPException(422, "API key cannot be blank.")
+    encrypted = encrypt_provider_key(request.app.state.settings.secret_key, api_key)
     saved_result = request.app.state.platform.save_provider_credential(
-        p.user_id, body.provider, base_url, encrypted, body.api_key.strip()[-4:])
+        p.user_id, body.provider, base_url, encrypted, api_key[-4:])
     for profile in request.app.state.platform.list_profiles():
         if profile.get("owner_id") != p.user_id or profile.get("backend") != body.provider:
             continue
         config = dict(profile.get("config") or {})
-        config.update(api_key=body.api_key.strip(), base_url=base_url)
+        config.update(api_key=api_key, base_url=base_url)
         try:
             await request.app.state.models.warm_profile(
                 str(profile["profile_id"]), body.provider, config)
@@ -94,12 +97,20 @@ async def save_provider_credential(body: ProviderCredentialBody, request: Reques
 
 
 @router.delete("/credentials/{provider}")
-def remove_provider_credential(provider: str, request: Request,
-                               p: Principal = Depends(require_admin)) -> dict:
+async def remove_provider_credential(provider: str, request: Request,
+                                     p: Principal = Depends(require_admin)) -> dict:
     if provider not in {"openai", "anthropic", "gemini"}:
         raise HTTPException(404, "Provider credential not found.")
-    return {"removed": request.app.state.platform.delete_provider_credential(p.user_id, provider),
-            "provider": provider}
+    removed = request.app.state.platform.delete_provider_credential(p.user_id, provider)
+    # A removed secret must stop being usable immediately, not merely disappear
+    # from the vault while warmed HTTP clients retain it in memory.
+    unloaded = 0
+    for profile in request.app.state.platform.list_profiles():
+        if profile.get("owner_id") != p.user_id or profile.get("backend") != provider:
+            continue
+        await request.app.state.models.remove_profile(str(profile["profile_id"]))
+        unloaded += 1
+    return {"removed": removed, "provider": provider, "unloaded_profiles": unloaded}
 
 
 @router.post("/discover")
