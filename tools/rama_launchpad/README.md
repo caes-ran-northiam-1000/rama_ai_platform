@@ -1,7 +1,28 @@
-# Rama Launchpad — Master Edition 3.0
+# Rama Launchpad — Master Edition 3.1
 
-Launch, monitor and control the whole Rama platform from one window.
+Launch, monitor and control the whole Rama platform from one window, or from the command line.
 
+## What's new in 3.1
+- **Headless CLI**: `python main.py list`, `status [KEY…] [--json]`, `start KEY`, `stop KEY --external --yes`.
+  Same registry, probes and preflight checks as the GUI; no window is opened.
+- **Port conflicts are caught before launch**: a spec with `"port"` is refused with the holder's PID when
+  that port is already taken. The core services declare their ports (8798, 5173, 8799).
+- **Startup dependencies**: specs can declare `"depends_on": [...]`. Unknown keys and cycles are reported
+  (overlay warnings), and `start_order()` gives a valid start order. Built-in: platform → loadmodel,
+  frontend → platform.
+- **Identity-checked force kill**: a process is SIGKILLed only if the PID still has the same start time it
+  had when Launchpad sent TERM, so PID reuse cannot hit an unrelated process.
+- **Log rotation**: `<key>.log` rotates to `.1`–`.3` once it passes 5 MB, checked at each launch.
+- **Safer AppleScript**: the Terminal launcher quotes arguments with `shlex` and escapes newlines, so no
+  value can break out of the AppleScript string.
+- **Stricter overlay validation**: `~/.rama_launchpad/apps.json` entries go through the same validator
+  (`core/specs.py`) as the built-in registry.
+- Literal process patterns are escaped (`re.escape`), so `studio.py` no longer matches `studioXpy`.
+  Curated regex patterns are unchanged.
+- Packaging: `pyproject.toml` (`pip install -e .`), GitHub Actions CI (Python 3.10/3.12/3.13, ruff, tests).
+  Lint is clean under the ruff config in `pyproject.toml`.
+
+## What's new in 3.0
 ## What's new in 3.0
 - **Tabs**: Apps · Terminal · Settings (`Ctrl+1`, `Ctrl+L`, `Ctrl+,`). The Operations Terminal is now
   mounted and records every launch, stop, crash and model action.
@@ -44,8 +65,8 @@ Launch, monitor and control the whole Rama platform from one window.
 - `ui/legacy_window.py`: import shim kept for compatibility
 
 ## Run
-Python 3.10+, `python -m pip install -r tools/rama_launchpad/requirements.txt`, then
-`python tools/rama_launchpad/main.py` from the repository root. Use **Start core stack**
+Python 3.10+. From this directory: `python -m pip install -e ".[dev]"` (or `-r requirements.txt` for the GUI
+alone), then `python main.py` to open the window, or `python main.py --help` for the CLI. Use **Start core stack**
 to start the daemon, load the model from the same config used by the backend, and start
 the configured local vision model, V5 backend and frontend, in dependency order. The daemon
 and model must report ready first; when local vision is enabled, its health endpoint must be
@@ -55,11 +76,31 @@ that may point at another checkout.
 Set `RAMA_ROOT=/path/to/rama` if root discovery fails; `RAMA_CONFIG` and `RAMA_GENERATION_CONCURRENCY`
 choose the backend profile. Tests: `QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -t .`
 
+### Stopping external processes
+Launchpad only ever signals processes it started, plus launchd services it manages. Stopping a process it
+did not start needs both:
+1. the app to allow it: either the global Settings option *Allow stopping processes Launchpad did not start*,
+   or a per-app `"external_stop": true` flag. The core services (Runtime Daemon, Rama V5 Backend, Rama V5 frontend)
+   carry that flag, so they can be stopped even when the global option is off; every other app needs the
+   global option; and
+2. a confirmation, unless *Always confirm before doing so* is turned off.
+
+The CLI's `stop --external` needs `--yes` for the same reason.
+
 Launchpad-started apps keep running after the window closes (own process group). **Core Runtime**
 contains the active daemon, model, optional local vision service, backend, and V5 frontend. **Old Frontends** contains link-only
 historical UIs; it does not start or restart a server. Optional desktop apps and tools remain in
 their own sections. The active V5 backend and frontend use ports `:8798` and `:5173`.
 The Rama Shell V5 and platform modules are not bundled and must remain available.
+
+## Command line
+```
+python main.py list
+python main.py status --json
+python main.py start platform
+python main.py stop daemon --external --yes
+```
+`start` detaches the process; its output goes to the app's log in the Launchpad log directory.
 
 ## Operations Terminal
 Events persist in `~/.rama_launchpad/logs/operations.sqlite3`. The terminal tails
@@ -69,8 +110,12 @@ input deliberately supports safe UI built-ins only; arbitrary shell execution is
 disabled.
 
 ## Portability notes
-The source archive includes machine-specific absolute paths for some registered
-apps. Review the `APPS` registry in `rama_launchpad_core/ui/legacy_window.py`
-before using those entries on another machine. The original Rama Shell V5 and
+Some registered apps still point into the `archive/` tree or at a macOS framework Python. Those entries are
+resolved at startup and show "setup needed" when the path is missing; they do not stop the app from starting.
+Review the `get_apps` registry in `rama_launchpad_core/ui/registry.py` before using those entries on another
+machine. Launchd support and the Terminal launcher are macOS-only; elsewhere they are skipped. The original Rama Shell V5 and
 platform modules are not bundled in this archive and must remain available.
-Not every item from the earlier 50-feature roadmap is implemented in this build.
+Not every item from the earlier 50-feature roadmap is implemented in this build. Not yet done: moving the
+registry to a data file, a pluggable service backend (systemd, Windows), health-history sparklines, and
+config profiles. The core stack still starts in its fixed order; `depends_on` is validated and available
+to tooling but not yet used to drive the GUI's start sequence.

@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
 
 from rama_launchpad_core.core.procs import tail_file
 from rama_launchpad_core.core.settings import DATA_DIR
-from rama_launchpad_core.ui.constants import LOG_DIR
 
 
 def open_path(path: Path) -> None:
@@ -147,7 +146,7 @@ class DetailsDrawer(QFrame):
         env = spec.get("env") or {}
         self.vals["env"].setText("\n".join(f"{k}={str(v)[:80]}" for k, v in sorted(env.items())) or "—")
         self.vals["log"].setText(str(self.shell.log_dir / f"{self.key}.log"))
-        card = self._card()
+        self._card()
         self.b_go.setText(snap.get("btn", "Launch").replace("&", "&&")); self.b_go.setEnabled(bool(snap.get("can_launch", True)))
         self.b_go.setToolTip(snap.get("problem") or "")
         can_stop = bool(snap.get("can_stop"))

@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 try:
-    from PySide6.QtCore import QPoint, QPointF, QRectF, QTimer, Signal, Qt
+    from PySide6.QtCore import QPoint, QPointF, QTimer, Signal, Qt
     from PySide6.QtGui import (
-        QColor, QLinearGradient, QPainter, QPainterPath, QPen,
-        QRadialGradient, QBrush,
+        QColor, QLinearGradient, QPainter,
+        QRadialGradient,
     )
     from PySide6.QtWidgets import QLabel, QWidget
     from PySide6.QtWidgets import QGraphicsOpacityEffect

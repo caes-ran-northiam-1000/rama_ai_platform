@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 try:
-    from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Signal, Qt, QVariantAnimation
+    from PySide6.QtCore import QEasingCurve, QRectF, Signal, Qt, QVariantAnimation
     from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
     from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -54,9 +54,9 @@ try:
             i = max(0, min(len(rects) - 1, int(self.pos_f)))
             j = min(len(rects) - 1, i + 1)
             t = self.pos_f - i
-            l = rects[i].left() + (rects[j].left() - rects[i].left()) * t
-            r = rects[i].right() + (rects[j].right() - rects[i].right()) * t
-            return QRectF(l, rects[0].top(), r - l, rects[0].height())
+            left = rects[i].left() + (rects[j].left() - rects[i].left()) * t
+            right = rects[i].right() + (rects[j].right() - rects[i].right()) * t
+            return QRectF(left, rects[0].top(), right - left, rects[0].height())
 
         # -- interaction ------------------------------------------------------
         def _index_at(self, pt) -> int:

@@ -6,8 +6,8 @@ for testing and flexibility.
 """
 from __future__ import annotations
 import os
+import re
 import shlex
-import sys
 from pathlib import Path
 from typing import Callable
 
@@ -93,6 +93,8 @@ def get_apps(
             "cwd": "rama-platform/backend",
             "env": {**runtime_env()},
             "probe": f"{backend_url}/api/ready",
+            "port": 8798,
+            "depends_on": ["loadmodel"],
             "process_pattern": r"rama[-_]server.*serve.*--port(?:\s+|=)8798",
             "external_stop": True,
         },
@@ -107,7 +109,9 @@ def get_apps(
             "env": frontend_env(),
             "url": v5_frontend_url,
             "probe": v5_frontend_url,
-            "process_pattern": "frontend/node_modules/.bin/vite",
+            "port": 5173,
+            "depends_on": ["platform"],
+            "process_pattern": re.escape("frontend/node_modules/.bin/vite"),
             "external_stop": True,
         },
         {
@@ -121,6 +125,7 @@ def get_apps(
                     "--port", "8799"],
             "env": {**runtime_env(), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
             "url": "http://127.0.0.1:8799/",
+            "port": 8799,
             "probe": "http://127.0.0.1:8799/api/health",
             "process_pattern": "backend.main:app.*--port 8799",
         },
@@ -176,7 +181,7 @@ def get_apps(
             "cmd": [first_existing("/Library/Frameworks/Python.framework/Versions/3.15/bin/python3"),
                     "studio.py"],
             "cwd": d("TFCC"),
-            "process_pattern": "studio.py",
+            "process_pattern": re.escape("studio.py"),
         },
         # -- desktop apps ---------------------------------------------------------
         {
@@ -195,7 +200,7 @@ def get_apps(
             "kind": "app", "section": "Desktop",
             "cmd": [gui_py, "notes_manas_gui.py"],
             "cwd": d("B2ran"),
-            "process_pattern": "notes_manas_gui.py",
+            "process_pattern": re.escape("notes_manas_gui.py"),
         },
         {
             "key": "note-side-panel", "name": "NoteSidePanel Demo", "glyph": "▤",
@@ -204,7 +209,7 @@ def get_apps(
             "kind": "app", "section": "Desktop",
             "cmd": [first_existing(d("NoteSidePanel/.venv/bin/python")), "demo.py"],
             "cwd": d("NoteSidePanel"),
-            "process_pattern": "NoteSidePanel/demo.py",
+            "process_pattern": re.escape("NoteSidePanel/demo.py"),
         },
         {
             "key": "b2md", "name": "Books to Markdown", "glyph": "▤",
@@ -212,7 +217,7 @@ def get_apps(
             "kind": "app", "section": "Desktop",
             "cmd": [gui_py, "books_to_md_gui.py"],
             "cwd": d("b2md"),
-            "process_pattern": "books_to_md_gui.py",
+            "process_pattern": re.escape("books_to_md_gui.py"),
         },
         {
             "key": "conversation-kb", "name": "Conversation Knowledge", "glyph": "☷",
@@ -220,7 +225,7 @@ def get_apps(
             "kind": "app", "section": "Desktop",
             "cmd": [gui_py, "conversation_knowledge_gui.py"],
             "cwd": d("c2m"),
-            "process_pattern": "conversation_knowledge_gui.py",
+            "process_pattern": re.escape("conversation_knowledge_gui.py"),
         },
         {
             "key": "book-to-markdown", "name": "Book to Markdown", "glyph": "▧",
@@ -229,7 +234,7 @@ def get_apps(
             "cmd": [gui_py, "-m", "book_to_markdown.app.gui"],
             "cwd": d("book-to-markdown"),
             "env": {"PYTHONPATH": d("book-to-markdown/src")},
-            "process_pattern": "book_to_markdown.app.gui",
+            "process_pattern": re.escape("book_to_markdown.app.gui"),
         },
         {
             "key": "icon-studio", "name": "Icon Studio", "glyph": "✦",
@@ -238,7 +243,7 @@ def get_apps(
             "cmd": [gui_py, "-m", "icon_studio"],
             "cwd": d("icon_studio"),
             "env": {"PYTHONPATH": d("icon_studio/src")},
-            "process_pattern": "icon_studio",
+            "process_pattern": re.escape("icon_studio"),
         },
         {
             "key": "sentiment", "name": "Sentiment Classifier", "glyph": "◐",
@@ -258,7 +263,7 @@ def get_apps(
             "cmd": [gui_py, str(root / "archive" / "rama-intelligence" / "rms" / "main.py")],
             "cwd": "archive/rama-intelligence/rms",
             "probe": f"{backend_url}/api/health",
-            "process_pattern": "archive/rama-intelligence/rms/main.py",
+            "process_pattern": re.escape("archive/rama-intelligence/rms/main.py"),
         },
         {
             "key": "vector-gui", "name": "Vector Store Manager", "glyph": "⟁",
@@ -266,7 +271,7 @@ def get_apps(
                     "generate vectors and activate a model for Rama.",
             "kind": "app", "section": "Tools",
             "cmd": [gui_py, str(root / "archive" / "vector-me" / "__main__.py")],
-            "process_pattern": "archive/vector-me/__main__.py",
+            "process_pattern": re.escape("archive/vector-me/__main__.py"),
         },
         {
             "key": "data-room", "name": "Rama Data Room", "glyph": "▦",
@@ -280,7 +285,7 @@ def get_apps(
                 str(root / "one_wireframe" / "rashell" / "src"),
                 os.environ.get("PYTHONPATH", ""),
             ))},
-            "process_pattern": "rag_gui",
+            "process_pattern": re.escape("rag_gui"),
         },
         {
             "key": "maya-data-workbench", "name": "Maya Data Workbench", "glyph": "▤",

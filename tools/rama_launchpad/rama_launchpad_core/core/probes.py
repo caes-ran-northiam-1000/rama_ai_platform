@@ -24,3 +24,25 @@ def probe_many(urls: dict[str, str], timeout: float = 0.4) -> dict[str, int | No
     with ThreadPoolExecutor(max_workers=min(16, len(urls))) as ex:
         futures = {k: ex.submit(probe_http, u, timeout) for k, u in urls.items()}
         return {k: f.result() for k, f in futures.items()}
+
+
+def port_listeners(port: int) -> list[int]:
+    """PIDs listening on a TCP port (macOS/Linux via ``lsof``); [] when unknown."""
+    import shutil
+    import subprocess
+    if not shutil.which("lsof"):
+        return []
+    try:
+        out = subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{int(port)}", "-sTCP:LISTEN"],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return []
+    return sorted({int(x) for x in out.split() if x.isdigit()})
+
+
+def port_busy(port: int, host: str = "127.0.0.1") -> bool:
+    """True when something accepts connections on host:port."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        return s.connect_ex((host, int(port))) == 0

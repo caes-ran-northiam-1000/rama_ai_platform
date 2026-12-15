@@ -2,7 +2,6 @@
 from __future__ import annotations
 import os
 import shutil
-import time
 from pathlib import Path
 
 
@@ -25,7 +24,6 @@ def _fmt_dur(s: float) -> str:
     return f"{s // 3600}h {s % 3600 // 60:02d}m"
 
 
-from rama_launchpad_core.core.probes import probe_http as _probe_http  # noqa: E402
 
 
 # Qt-dependent functions (only import when Qt is available)

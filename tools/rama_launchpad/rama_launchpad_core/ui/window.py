@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -34,11 +33,13 @@ from PySide6.QtWidgets import (
 
 from rama_launchpad_core.core import launchd
 from rama_launchpad_core.core.appstore import apply_overlay, load_overlay
+from rama_launchpad_core.core.osascript import terminal_do_script
+from rama_launchpad_core.core.preflight import spec_problem
 from rama_launchpad_core.core.probes import probe_many
 from rama_launchpad_core.core.procs import ProcessManager
 from rama_launchpad_core.core.settings import DATA_DIR, Settings
 from rama_launchpad_core.ui.constants import (
-    ACCENT, BACKEND_URL, C, LOG_DIR, STRIP, V4_LEGACY_URL, V5_FRONTEND_URL, apply_theme,
+    BACKEND_URL, C, LOG_DIR, STRIP, V4_LEGACY_URL, V5_FRONTEND_URL, apply_theme,
 )
 from rama_launchpad_core.ui.environment import (
     ENGINE_PY, ENGINE_PY_PROBLEM, GUI_PY, NPM, PLATFORM_SERVER, PY, ROOT, _frontend_env, _runtime_env,
@@ -446,20 +447,7 @@ class Launchpad(QWidget):
         return snap
 
     def _problem(self, spec: dict) -> str | None:
-        if spec.get("setup_problem"):
-            return str(spec["setup_problem"])
-        cmd = spec.get("cmd")
-        if not isinstance(cmd, list) or not cmd:
-            return None
-        exe = str(cmd[0])
-        if not (Path(exe).exists() if os.sep in exe else shutil.which(exe)):
-            return f"{Path(exe).name} not found"
-        if spec.get("cwd") and not self.pm.cwd_for(spec).is_dir():
-            return f"folder missing: {spec['cwd']}"
-        config_path = (spec.get("env") or {}).get("RAMA_CONFIG")
-        if config_path and not Path(config_path).is_file():
-            return f"config file missing: {config_path}"
-        return None
+        return spec_problem(spec, self.pm.cwd_for)
 
     def _external_pids(self, spec: dict | None) -> list[int]:
         return self.pm.external_pids(spec) if spec else []
@@ -621,9 +609,7 @@ class Launchpad(QWidget):
         if kind == "terminal":
             if sys.platform != "darwin":
                 self.lp_say("Terminal launch is macOS-only", "warn"); return
-            cmd = spec["cmd"].replace("\\", "\\\\").replace('"', '\\"')
-            subprocess.Popen(["osascript", "-e", 'tell application "Terminal" to activate\n'
-                              f'tell application "Terminal" to do script "{cmd}"'],
+            subprocess.Popen(["osascript", "-e", terminal_do_script(spec["cmd"])],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._log(f"Opened Terminal for {name}", app=key, event="launch")
             return

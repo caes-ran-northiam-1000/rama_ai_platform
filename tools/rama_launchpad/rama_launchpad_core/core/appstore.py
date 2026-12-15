@@ -5,7 +5,8 @@
       "overrides": {"rcs": {"name": "Coffee", "cwd": "/abs/path", "env": {"A": "1"}}},
       "add":       [{"key": "my-tool", "name": "My Tool", "kind": "app",
                      "section": "Tools", "cmd": ["python3", "tool.py"],
-                     "cwd": "~/code/tool", "desc": "My tool", "glyph": "★"}]
+                     "cwd": "~/code/tool", "desc": "My tool", "glyph": "★",
+                     "port": 8900, "depends_on": ["platform"]}]
     }
 
 Strings in cmd/cwd/env/url expand "~" and "${ROOT}". Invalid entries are
@@ -15,8 +16,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-KINDS = {"app", "web", "service", "terminal", "daemonload", "link"}
-REQUIRED_ADD = ("key", "name", "kind")
+from rama_launchpad_core.core.deps import start_order
+from rama_launchpad_core.core.specs import validate_spec
+
 LOCKED_FIELDS = {"key", "kind"}          # overrides may not change identity
 
 
@@ -63,20 +65,21 @@ def apply_overlay(apps: list[dict], overlay: dict, root: Path) -> tuple[list[dic
             spec[field] = _expand(value, root)
 
     for entry in overlay.get("add") or []:
-        if not isinstance(entry, dict) or any(f not in entry for f in REQUIRED_ADD):
-            warnings.append("added app skipped: needs key, name and kind")
-            continue
-        if entry["kind"] not in KINDS:
-            warnings.append(f"added app '{entry['key']}' skipped: bad kind")
+        problems = validate_spec(entry)
+        key = entry.get("key", "?") if isinstance(entry, dict) else "?"
+        if problems:
+            warnings.append(f"added app '{key}' skipped: {'; '.join(problems)}")
             continue
         if entry["key"] in by_key:
             warnings.append(f"added app '{entry['key']}' skipped: duplicate key")
             continue
         spec = {"glyph": "•", "desc": "User-defined entry.", "section": "Tools", **_expand(entry, root)}
-        if spec["kind"] in ("app", "web", "service") and not isinstance(spec.get("cmd"), list):
-            warnings.append(f"added app '{entry['key']}' skipped: cmd must be a list")
-            continue
         merged.append(spec); by_key[spec["key"]] = spec
+
+    try:
+        start_order(merged)
+    except ValueError as exc:
+        warnings.append(f"dependency problem: {exc}")
 
     merged = [a for a in merged if a["key"] not in set(map(str, hidden))]
     return merged, warnings

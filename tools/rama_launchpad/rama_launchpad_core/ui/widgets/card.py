@@ -1,14 +1,18 @@
 """App card widget for Rama Launchpad."""
 from __future__ import annotations
-from pathlib import Path
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover
+    from rama_launchpad_core.ui.window import Launchpad
 from urllib.parse import urlparse
 
 try:
-    from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QPropertyAnimation, QEasingCurve, QVariantAnimation, QUrl
+    from PySide6.QtCore import QPointF, QRectF, Qt, QEasingCurve, QVariantAnimation, QUrl
     from PySide6.QtGui import QColor, QCursor, QDesktopServices, QGuiApplication, QPainter, QPainterPath, QPen, QRadialGradient
     from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
-    from rama_launchpad_core.ui.constants import ACCENT, C, KIND_LABEL, LOG_DIR, STATE_COLORS
+    from rama_launchpad_core.ui.constants import ACCENT, C, KIND_LABEL, STATE_COLORS
     from rama_launchpad_core.ui.styles import _menu_qss
     from rama_launchpad_core.ui.utils import _alpha, _mix, _restyle
     from rama_launchpad_core.ui.widgets.common import _Dot

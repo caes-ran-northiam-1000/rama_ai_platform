@@ -11,6 +11,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rama_launchpad_core.core.logs import rotate_log
+
 
 # ── process table ───────────────────────────────────────────────────────────
 class ProcessTable:
@@ -51,6 +53,16 @@ class ProcessTable:
     def invalidate(self) -> None:
         with self._lock:
             self._at = 0.0
+
+
+def process_start_time(pid: int) -> str | None:
+    """Start time of ``pid`` as reported by ps (stable identity), or None if gone."""
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True,
+                             text=True, timeout=3).stdout.strip()
+    except Exception:
+        return None
+    return out or None
 
 
 def derive_pattern(spec: dict) -> tuple[str, bool]:
@@ -116,6 +128,8 @@ class ProcessManager:
         self.managed: dict[str, Managed] = {}
         self.last_exit: dict[str, int] = {}
         self.restart_counts: dict[str, int] = {}
+        self.max_log_bytes = 5 * 1024 * 1024
+        self.log_keep = 3
 
     # -- queries
     def alive(self, key: str) -> bool:
@@ -150,6 +164,7 @@ class ProcessManager:
         key = spec["key"]
         self.log_dir.mkdir(parents=True, exist_ok=True)
         log = self.log_dir / f"{key}.log"
+        rotate_log(log, self.max_log_bytes, self.log_keep)
         with open(log, "ab") as lf:
             lf.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} launch: {spec['cmd']} ---\n".encode())
             lf.flush()
@@ -190,7 +205,13 @@ class ProcessManager:
         return True
 
     def stop_external(self, spec: dict, grace: float = 3.0) -> list[int]:
+        """TERM external matches, then KILL survivors after ``grace`` seconds.
+
+        Each PID is recorded with its start time, and the KILL is sent only if
+        the PID still belongs to that same process (guards against PID reuse).
+        """
         pids = self.external_pids(spec)
+        identities = {pid: process_start_time(pid) for pid in pids}
         for pid in pids:
             try: os.kill(pid, signal.SIGTERM)
             except Exception: pass
@@ -198,11 +219,12 @@ class ProcessManager:
         def escalate():
             time.sleep(grace)
             for pid in pids:
-                try:
-                    os.kill(pid, 0)          # still alive?
-                    os.kill(pid, signal.SIGKILL)
-                except Exception:
-                    pass
+                if identities.get(pid) is None:
+                    continue
+                if process_start_time(pid) != identities[pid]:
+                    continue                 # gone, or the PID was reused by something else
+                try: os.kill(pid, signal.SIGKILL)
+                except Exception: pass
         if pids:
             threading.Thread(target=escalate, daemon=True, name=f"kill-{spec['key']}").start()
         self.table.invalidate()

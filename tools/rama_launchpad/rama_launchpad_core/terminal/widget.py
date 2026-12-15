@@ -3,8 +3,7 @@ import csv
 import json
 import sys
 from pathlib import Path
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QTextCursor, QTextCharFormat, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox,
     QPushButton, QPlainTextEdit, QFileDialog, QCheckBox, QMessageBox,

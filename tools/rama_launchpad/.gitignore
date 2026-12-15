@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 .DS_Store
 __MACOSX/
+.venv/
+build/
+dist/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
