@@ -945,6 +945,7 @@ def test_model_profile_rotation_isolation_and_removal(monkeypatch, tmp_path):
             assert rotated.closed is True
             assert manager.provider_registry.get("profile-a") is None
             assert not manager.profile_loaded("profile-a")
+            assert manager.profile_health("profile-a") == "not-loaded"
             with pytest.raises(BackendError, match="not warm"):
                 async with manager.route_profile("profile-a"):
                     pass
