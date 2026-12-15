@@ -95,7 +95,7 @@ test('documents: Studio UI create → open → export links', async ({ page }) =
   } catch { /* no onboarding */ }
 
   await page.goto('/studio')
-  await page.getByRole('tab', { name: 'Documents' }).click()
+  await page.getByRole('tab', { name: 'Create' }).click()
   await page.getByLabel('New document title').fill('UI proof doc')
   await page.getByLabel('Initial content').fill('Hello from **Studio**')
   await page.getByRole('button', { name: 'New document' }).click()
@@ -173,7 +173,7 @@ test('documents: chat response → Save as document → Studio reopen', async ({
 
   // Studio UI: the chat-sourced document is listed and opens with blocks
   await page.goto('/studio')
-  await page.getByRole('tab', { name: 'Documents' }).click()
+  await page.getByRole('tab', { name: 'Create' }).click()
   const card = page.locator('.source-card', { hasText: 'Newton — chat export' })
   await card.getByRole('button', { name: 'Open' }).click()
   await expect(page.getByText(/revision 1/)).toBeVisible({ timeout: 15_000 })

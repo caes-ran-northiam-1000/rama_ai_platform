@@ -177,7 +177,20 @@ async def upload(collection_id: str, request: Request, file: UploadFile = File(.
             raise HTTPException(400, "The uploaded file is empty.")
         index = request.app.state.index
         try:
-            doc = index.create_document(collection_id, name, kind, digest.hexdigest(), size, p.user_id)
+            doc = index.create_document(
+                collection_id, name, kind, digest.hexdigest(), size, p.user_id,
+                meta={
+                    "provenance_version": 1,
+                    "source": {
+                        "type": "user_upload",
+                        "system": "rama_knowledge",
+                        "filename": name,
+                        "mime_type": (file.content_type or "")[:120],
+                        "uploaded_by": p.user_id,
+                        "sha256": digest.hexdigest(),
+                    },
+                },
+            )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
     except BaseException:

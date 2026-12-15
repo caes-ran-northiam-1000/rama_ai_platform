@@ -32,7 +32,7 @@ test('registry surfaces resolve via URL: direct nav, refresh, back/forward', asy
   const cases: [string, string][] = [
     ['/chat', 'Chats'], ['/projects', 'Projects'], ['/activity', 'Activity'],
     ['/settings', 'Settings'], ['/studio', 'Studio'], ['/operations', 'Operations'],
-    ['/admin', 'Admin'], ['/search', 'Search'], ['/', 'Home'],
+    ['/admin', 'Users, trust & admin'], ['/search', 'Search'], ['/', 'Home'],
   ]
   for (const [path, crumb] of cases) {
     await page.goto(path)
@@ -76,8 +76,11 @@ test('chat deep link /chat/:threadId opens the conversation; invalid id recovers
   await page.reload()
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 30_000 })
-  // sidebar click on a conversation updates the URL
+  // Expand the intentionally collapsed recent-conversation drawer before
+  // selecting a row; hidden rows are not mounted in the DOM.
+  await page.locator('.sidebar-recent-toggle').click()
   const item = page.locator('.chat-item').first()
+  await expect(item).toBeVisible({ timeout: 15_000 })
   await item.click()
   await expect(page).toHaveURL(/\/chat\//)
   // invalid thread id -> URL recovered to /chat, honest state, no leak

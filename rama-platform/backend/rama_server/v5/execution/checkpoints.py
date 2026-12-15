@@ -198,6 +198,10 @@ class _CheckpointStoreBase:
         self._max_state_bytes = int(max_state_bytes)
         if self._max_state_bytes <= 0:
             raise ValueError("max_state_bytes must be positive")
+        # Sequence allocation and persistence are one logical operation.
+        # Serialize append calls on a store instance so worker threads cannot
+        # allocate the same checkpoint sequence before either write commits.
+        self._append_lock = threading.RLock()
 
     # -- subclass hooks -------------------------------------------------
     def _next_seq(self, scope: str, mission_id: str, run_id: str,
@@ -236,13 +240,14 @@ class _CheckpointStoreBase:
         _assert_no_secret_keys(state_d, "state")
         _assert_no_secret_keys(meta_d, "metadata")
         _assert_within_size(state_d, meta_d, self._max_state_bytes)
-        seq = self._next_seq(scope, mission_id, run_id, task_id)
-        envelope = CheckpointEnvelope.create(
-            mission_id=mission_id, task_id=task_id, run_id=run_id,
-            input_fingerprint=input_fingerprint, checkpoint_seq=seq,
-            state=state_d, metadata=meta_d)
-        self._insert(envelope, scope=scope, owner=owner)
-        return envelope
+        with self._append_lock:
+            seq = self._next_seq(scope, mission_id, run_id, task_id)
+            envelope = CheckpointEnvelope.create(
+                mission_id=mission_id, task_id=task_id, run_id=run_id,
+                input_fingerprint=input_fingerprint, checkpoint_seq=seq,
+                state=state_d, metadata=meta_d)
+            self._insert(envelope, scope=scope, owner=owner)
+            return envelope
 
     def put(self, envelope: CheckpointEnvelope, *, scope: str,
             owner: str | None = None) -> None:

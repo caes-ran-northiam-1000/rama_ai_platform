@@ -206,6 +206,20 @@ def v5_context_create(body: ContextCreate, request: Request,
     return {"item": item, "schema_version": "v5.context/1"}
 
 
+@router.post("/api/v5/context/consolidate")
+def v5_context_consolidate(
+    request: Request,
+    limit: int = Query(200, ge=1, le=1000),
+    project_id: str | None = None,
+    p: Principal = Depends(write_dep),
+) -> dict:
+    """Conservatively supersede exact duplicate active memories for the caller."""
+    _call(require_context, request)
+    svc = context_service(request)
+    actor = _actor(request, p, project_id=project_id)
+    return _call(svc.consolidate_duplicates, actor, limit=limit)
+
+
 @router.get("/api/v5/context/retrieve")
 def v5_context_retrieve(
     request: Request,
@@ -418,5 +432,36 @@ def context_memory_lines(request: Request, user_id: str, *,
             conversation_id=conversation_id, project_id=scoped_pid,
             max_items=max(1, int(limit)), max_tokens=max_tokens)
         return [ln[2:] if ln.startswith("- ") else ln for ln in lines]
+    except Exception:  # noqa: BLE001 - context must never break chat
+        return []
+async def context_memory_lines_async(
+    request: Request, user_id: str, *,
+    conversation_id: str | None = None,
+    project_id: str | None = None,
+    session_id: str | None = None,
+    query: str | None = None,
+    limit: int = 10,
+    max_tokens: int = 1200,
+) -> list[str]:
+    """Consent-gated async semantic memory seam for the chat pipeline."""
+    try:
+        if not user_id or not _flag_on(request) or not _memory_consent(request, user_id):
+            return []
+        scoped_pid = (project_id
+                      if _project_member(request, user_id, project_id)
+                      else None)
+        actor = {"user_id": user_id, "role": "editor", "org_id": None,
+                 "project_id": scoped_pid, "session_id": session_id,
+                 "conversation_id": conversation_id}
+        models = getattr(request.app.state, "models", None)
+        embedder = getattr(models, "embed", None)
+        result = await context_orchestrator(request).orchestrate_async(
+            actor, memory_enabled=True, session_id=session_id,
+            conversation_id=conversation_id, project_id=scoped_pid,
+            query=query, max_items=max(1, int(limit)),
+            max_tokens=max_tokens, embedder=embedder if callable(embedder) else None,
+        )
+        return [line[2:] if line.startswith("- ") else line
+                for line in result.get("lines", [])]
     except Exception:  # noqa: BLE001 - context must never break chat
         return []

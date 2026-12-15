@@ -80,14 +80,15 @@ Node payload conventions (``TaskNode.payload``)
 
 Known gaps (honest, not faked)
 ------------------------------
-- **No durable resume** — the orchestrator is in-memory like
-  ``DispatchRun``; a fresh instance over the same plan re-routes and
-  re-runs. Agent implementations must honor ``TaskNode.idempotent``
-  semantics themselves (the job-runtime retry layer is a later WP).
-- **Synchronous fan-out** — ``max_parallel`` bounds outstanding tasks per
-  wave, but runs execute serially on the calling thread. True concurrent
-  agent execution needs an async/job-runtime adapter behind the same
-  ``AgentJobRuntime`` port shape.
+- **Durable resume is opt-in** — pass a checkpoint store and
+  ``resume_from_checkpoints=True`` to restore checksum- and
+  fingerprint-validated successful tasks. Failed/incomplete tasks are
+  deliberately eligible for re-execution; workers should still honor
+  ``TaskNode.idempotent`` semantics.
+- **Concurrent fan-out is opt-in** — ``concurrent_workers`` bounds worker
+  threads for independent ready tasks. The default remains one worker for
+  deterministic legacy behavior; integrations must ensure their worker
+  adapters and tool gateways are thread-safe.
 - **No coordinator-level retry** — same policy as ``DispatchRun``: a
   terminal ``failed`` blocks dependents; there is no re-dispatch of a
   failed task within one orchestrator run.
@@ -95,6 +96,8 @@ Known gaps (honest, not faked)
 from __future__ import annotations
 
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -328,6 +331,7 @@ class AgentJobRuntime:
         self._outcomes: dict[str, TaskOutcome] = {}
         self._cancel_all = False
         self._n = 0
+        self._lock = threading.RLock()
 
     # ------------------------------------------------------- port surface
 
@@ -407,29 +411,36 @@ class AgentJobRuntime:
 
     # ---------------------------------------------------- orchestrator API
 
-    def execute_pending(self) -> int:
-        """Run every ``queued`` job through the worker adapter.
+    def execute_pending(self, *, max_workers: int = 1) -> int:
+        """Run queued jobs, optionally fanning out across worker threads.
 
-        Returns the number of jobs executed (attempted). Jobs cancelled
-        while queued settle ``cancelled`` without invoking the worker.
+        ``max_workers=1`` preserves deterministic legacy execution. Values
+        above one execute independent ready jobs concurrently; dependency
+        gating still occurs before each execution wave.
         """
-        executed = 0
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+            raise ValueError("max_workers must be a positive integer")
+        ready: list[_AgentJob] = []
         for job_id in list(self._order):
             job = self._jobs[job_id]
             if job.state != "queued":
-                continue  # settled by cancel() or a prior pass
+                continue
             if self._cancel_all or job.token.cancelled():
-                self._settle(
-                    job, "cancelled",
-                    error="cancelled before execution",
-                    failure_class="cancelled",
-                )
+                self._settle(job, "cancelled", error="cancelled before execution", failure_class="cancelled")
                 continue
             job.state = "running"
             job.attempts += 1
-            executed += 1
-            self._execute(job)
-        return executed
+            ready.append(job)
+        if not ready:
+            return 0
+        if max_workers == 1 or len(ready) == 1:
+            for job in ready:
+                self._execute(job)
+            return len(ready)
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(ready)),
+                                thread_name_prefix="rama-agent") as pool:
+            list(pool.map(self._execute, ready))
+        return len(ready)
 
     def request_cancel_all(self) -> None:
         """Mark the runtime cancelled: queued jobs never execute."""
@@ -678,8 +689,11 @@ class AgentJobRuntime:
             failure_class=job.failure_class,
             decision=job.decision,
         )
-        self._outcomes[job.task_id] = outcome
-        job.outcome = outcome
+        with self._lock:
+            if job.outcome is not None:
+                return
+            self._outcomes[job.task_id] = outcome
+            job.outcome = outcome
         if self._on_outcome is not None:
             self._on_outcome(outcome)
 
@@ -757,6 +771,9 @@ class MissionOrchestrator:
         approval_verifier: ApprovalVerifier | None = None,
         on_event: Callable | None = None,
         on_outcome: Callable[[TaskOutcome], None] | None = None,
+        concurrent_workers: int = 1,
+        checkpoint_store: Any | None = None,
+        resume_from_checkpoints: bool = False,
     ) -> None:
         if not isinstance(catalog, CatalogService):
             raise TypeError("catalog must be a CatalogService")
@@ -769,6 +786,32 @@ class MissionOrchestrator:
         self._clock = clock
         self._timed_out = False
 
+        if isinstance(concurrent_workers, bool) or not isinstance(concurrent_workers, int) or concurrent_workers < 1:
+            raise ValueError("concurrent_workers must be a positive integer")
+        self._concurrent_workers = concurrent_workers
+        self._checkpoint_store = checkpoint_store
+
+        def persist_outcome(outcome: TaskOutcome) -> None:
+            if self._checkpoint_store is not None:
+                node = graph.node(outcome.task_id)
+                self._checkpoint_store.append(
+                    scope=context.scope,
+                    mission_id=context.mission_id,
+                    task_id=outcome.task_id,
+                    run_id=context.run_id,
+                    input_fingerprint=context.fingerprint_for(node),
+                    state={
+                        "status": outcome.state,
+                        "agent_id": outcome.agent_id,
+                        "profile_key": outcome.profile_key,
+                        "failure_class": outcome.failure_class,
+                    },
+                    metadata={"kind": "agent_task_outcome", "schema_version": SCHEMA_VERSION},
+                    owner=context.actor if context.actor != "system" else None,
+                )
+            if on_outcome is not None:
+                on_outcome(outcome)
+
         self.runtime = AgentJobRuntime(
             mission=context,
             worker=worker,
@@ -778,7 +821,7 @@ class MissionOrchestrator:
             requirement_for=requirement_for,
             resolver=resolver,
             approval_verifier=approval_verifier,
-            on_outcome=on_outcome,
+            on_outcome=persist_outcome,
         )
         self._dispatch = DispatchRun(
             graph=graph,
@@ -788,6 +831,29 @@ class MissionOrchestrator:
             max_parallel=max_parallel,
             on_event=on_event,
         )
+        if resume_from_checkpoints:
+            if checkpoint_store is None:
+                raise ValueError("resume_from_checkpoints requires checkpoint_store")
+            completed: set[str] = set()
+            for entry in plan.entries:
+                envelope = checkpoint_store.latest(
+                    scope=context.scope, mission_id=context.mission_id,
+                    task_id=entry.task_id, run_id=context.run_id,
+                    owner=context.actor if context.actor != "system" else None,
+                )
+                if envelope is None:
+                    continue
+                envelope.validate_context(
+                    mission_id=context.mission_id, task_id=entry.task_id,
+                    run_id=context.run_id,
+                    input_fingerprint=entry.fingerprint,
+                )
+                if envelope.state.get("status") == "succeeded":
+                    if not set(entry.dependencies).issubset(completed):
+                        continue
+                    completed.add(entry.task_id)
+            if completed:
+                self._dispatch.restore_completed(completed)
 
     # ------------------------------------------------------- constructors
 
@@ -838,7 +904,7 @@ class MissionOrchestrator:
         manually from tests.
         """
         active = self._dispatch.step()
-        self.runtime.execute_pending()
+        self.runtime.execute_pending(max_workers=self._concurrent_workers)
         return active or self.runtime.has_queued()
 
     def run(self, *, timeout: float | None = None) -> OrchestrationReport:

@@ -57,6 +57,7 @@ sees scheduler-authoritative load.
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -118,14 +119,19 @@ class ScheduleRequest:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
             object.__setattr__(self, name, value.strip())
-        if self.deadline is not None and not isinstance(self.deadline, (int, float)):
-            raise ValueError("deadline must be a number or None")
+        if self.deadline is not None and (
+            isinstance(self.deadline, bool)
+            or not isinstance(self.deadline, (int, float))
+            or not math.isfinite(self.deadline)
+        ):
+            raise ValueError("deadline must be a finite number or None")
         if (
             not isinstance(self.estimated_cost, (int, float))
             or isinstance(self.estimated_cost, bool)
+            or not math.isfinite(self.estimated_cost)
             or self.estimated_cost < 0
         ):
-            raise ValueError("estimated_cost must be a non-negative number")
+            raise ValueError("estimated_cost must be a finite non-negative number")
         if self.provider is not None and not str(self.provider).strip():
             raise ValueError("provider must be a non-empty string or None")
         object.__setattr__(self, "payload", dict(self.payload or {}))
@@ -155,9 +161,10 @@ class MissionBudget:
         if self.max_cost is not None and (
             not isinstance(self.max_cost, (int, float))
             or isinstance(self.max_cost, bool)
+            or not math.isfinite(self.max_cost)
             or self.max_cost < 0
         ):
-            raise ValueError("max_cost must be a non-negative number or None")
+            raise ValueError("max_cost must be a finite non-negative number or None")
 
 
 @dataclass(frozen=True)
@@ -221,10 +228,13 @@ class TokenBucket:
         *,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        if rate_per_second < 0:
-            raise ValueError("rate_per_second must be >= 0")
-        if burst <= 0:
-            raise ValueError("burst must be > 0")
+        if (isinstance(rate_per_second, bool)
+                or not isinstance(rate_per_second, (int, float))
+                or not math.isfinite(rate_per_second) or rate_per_second < 0):
+            raise ValueError("rate_per_second must be finite and >= 0")
+        if (isinstance(burst, bool) or not isinstance(burst, (int, float))
+                or not math.isfinite(burst) or burst <= 0):
+            raise ValueError("burst must be finite and > 0")
         self._rate = float(rate_per_second)
         self._burst = float(burst)
         self._tokens = float(burst)

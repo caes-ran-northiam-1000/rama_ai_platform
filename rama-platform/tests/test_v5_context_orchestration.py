@@ -6,6 +6,7 @@ budget caps, and provenance-label preservation through ``prompt_lines``.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -269,3 +270,120 @@ def test_context_memory_lines_consent_gate(tmp_path):
         c.app.state.accounts.update_preferences(
             uid, {"memory_enabled": False})
         assert context_memory_lines(req, uid) == []
+
+
+def test_project_shared_context_candidates_are_not_duplicated(svc):
+    owner = _actor("owner", project_id="project-1")
+    member = _actor("member", project_id="project-1")
+    svc.create(owner, "owner project context", kind="fact",
+               scope="project", project_id="project-1")
+    svc.create(member, "member project context", kind="fact",
+               scope="project", project_id="project-1")
+
+    result = svc.retrieve(member, project_id="project-1", limit=20)
+    contents = [item["content"] for item in result["items"]]
+    assert contents.count("owner project context") == 1
+    assert contents.count("member project context") == 1
+    assert result["count"] == 2
+
+
+@pytest.mark.parametrize("limit", [-1, 1.5, True, "10"])
+def test_context_retrieval_rejects_invalid_limits(svc, limit):
+    with pytest.raises(ValueError, match="limit must be"):
+        svc.retrieve(_actor(), limit=limit)
+
+
+def test_context_retrieval_zero_limit_returns_no_candidates(svc):
+    svc.create(_actor(), "a context item", kind="fact")
+    result = svc.retrieve(_actor(), limit=0)
+    assert result["items"] == []
+    assert result["count"] == 0
+
+def test_context_query_ranks_by_term_coverage(svc):
+    actor = _actor()
+    svc.create(actor, "semantic retrieval uses vector ranking", kind="fact")
+    svc.create(actor, "semantic retrieval improves results", kind="fact")
+    result = svc.retrieve(actor, query="semantic retrieval vector", limit=10)
+    assert result["items"][0]["content"] == "semantic retrieval uses vector ranking"
+    assert result["count"] == 2
+
+def test_semantic_ranker_can_rerank_scoped_memory_candidates(tmp_path):
+    service = ContextService(
+        tmp_path / "semantic.sqlite3",
+        semantic_ranker=lambda query, items: {
+            item["context_id"]: (0.95 if item["content"].startswith("beta") else 0.1)
+            for item in items
+        },
+    )
+    actor = _actor()
+    first = service.create(actor, "alpha shared topic", kind="fact")
+    second = service.create(actor, "beta shared topic", kind="fact")
+    result = service.retrieve(actor, query="shared topic")
+    assert result["items"][0]["context_id"] == second["context_id"]
+    assert result["retrieval"]["semantic"] is True
+
+
+def test_semantic_ranker_failure_falls_back_to_lexical_retrieval(tmp_path):
+    def broken_ranker(query, items):
+        raise RuntimeError("embedding service unavailable")
+
+    service = ContextService(tmp_path / "semantic-fallback.sqlite3",
+                             semantic_ranker=broken_ranker)
+    actor = _actor()
+    service.create(actor, "shared lexical topic", kind="fact")
+    result = service.retrieve(actor, query="shared topic")
+    assert result["count"] == 1
+    assert result["retrieval"]["semantic"] is False
+    assert result["retrieval"]["semantic_error"] == "RuntimeError"
+
+
+def test_consolidate_duplicates_preserves_survivor_and_audit_history(svc):
+    actor = _actor()
+    older = svc.create(actor, "Prefers concise answers", kind="fact")
+    newer = svc.create(actor, "  PREFERS concise answers  ", kind="fact")
+    result = svc.consolidate_duplicates(actor)
+    assert result["consolidated"] == 1
+    assert result["superseded_ids"] == [older["context_id"]]
+    survivor = svc.get(actor, newer["context_id"])
+    duplicate = svc.get(actor, older["context_id"], include_all_status=True)
+    assert survivor["status"] == "active"
+    assert duplicate["status"] == "superseded"
+    assert duplicate["superseded_by"] == newer["context_id"]
+
+def test_semantic_ranker_recovers_synonym_candidates_without_lexical_overlap(tmp_path):
+    service = ContextService(
+        tmp_path / "semantic-synonyms.sqlite3",
+        semantic_ranker=lambda query, items: {
+            item["context_id"]: (0.9 if "automobile" in item["content"] else 0.1)
+            for item in items
+        },
+    )
+    actor = _actor()
+    service.create(actor, "The automobile requires regular maintenance", kind="fact")
+    service.create(actor, "A bicycle has two wheels", kind="fact")
+    result = service.retrieve(actor, query="car")
+    assert result["count"] == 2
+    assert "automobile" in result["items"][0]["content"]
+    assert result["retrieval"]["semantic"] is True
+
+def test_async_context_orchestrator_uses_embeddings_for_semantic_ranking(svc):
+    orch = ContextOrchestrator(svc)
+    actor = _actor()
+    car = svc.create(actor, "The automobile needs regular maintenance", kind="fact")
+    svc.create(actor, "A bicycle has two wheels", kind="fact")
+
+    async def embedder(texts):
+        vectors = []
+        for text in texts:
+            lowered = text.lower()
+            if lowered == "car" or "automobile" in lowered:
+                vectors.append([1.0, 0.0])
+            else:
+                vectors.append([0.0, 1.0])
+        return vectors
+
+    result = asyncio.run(orch.orchestrate_async(
+        actor, memory_enabled=True, query="car", embedder=embedder,
+    ))
+    assert result["count"] == 2
+    assert result["items"][0]["context_id"] == car["context_id"]

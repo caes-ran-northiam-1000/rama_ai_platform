@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 from .model import SCHEMA_VERSION, prompt_lines
 from .service import ContextService
@@ -107,7 +107,8 @@ class ContextOrchestrator:
                     max_line_chars: int = 500,
                     include_proposed: bool = False,
                     include_disputed: bool = False,
-                    candidate_limit: int = CANDIDATE_FETCH_LIMIT
+                    candidate_limit: int = CANDIDATE_FETCH_LIMIT,
+                    semantic_ranker: Callable[[str, list[dict[str, Any]]], Mapping[str, float]] | None = None,
                     ) -> dict[str, Any]:
         """Select relevant context for a task and render labelled lines.
 
@@ -146,7 +147,8 @@ class ContextOrchestrator:
             include_proposed=include_proposed,
             include_disputed=include_disputed, query=q,
             limit=max(1, min(int(candidate_limit or CANDIDATE_FETCH_LIMIT),
-                             200)))
+                             200)),
+            semantic_ranker=semantic_ranker)
         candidates = res.get("items") or []
 
         selected: list[dict[str, Any]] = []
@@ -190,6 +192,73 @@ class ContextOrchestrator:
             "budget": budget,
             "scope": scope,
         }
+
+    async def orchestrate_async(
+        self, actor: Mapping[str, Any], *,
+        embedder: Callable[[list[str]], Awaitable[Sequence[Sequence[float]] | None]] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Run semantic retrieval with the configured async embedding backend.
+
+        Embeddings are computed for the query and the authorized candidate
+        memories, then cosine scores are passed back through the same scoped
+        retrieval, authority, lifecycle and prompt-budget gates as lexical
+        retrieval. Any embedding failure falls back to deterministic lexical
+        retrieval without changing consent or scope behavior.
+        """
+        query = (kwargs.get("query") if kwargs.get("query") is not None
+                 else kwargs.get("task")) or ""
+        if (not kwargs.get("memory_enabled") or not str(query).strip()
+                or embedder is None):
+            return self.orchestrate(actor, **kwargs)
+        sid = self._binding(actor, "session_id", kwargs.get("session_id"))
+        cid = self._binding(actor, "conversation_id", kwargs.get("conversation_id"))
+        pid = self._binding(actor, "project_id", kwargs.get("project_id"))
+        bound = dict(actor or {})
+        bound.update({"session_id": sid, "conversation_id": cid, "project_id": pid})
+        try:
+            candidates = self.service.retrieve(
+                bound, session_id=sid, conversation_id=cid, project_id=pid,
+                include_proposed=bool(kwargs.get("include_proposed", False)),
+                include_disputed=bool(kwargs.get("include_disputed", False)),
+                query=None,
+                limit=max(1, min(int(kwargs.get("candidate_limit") or CANDIDATE_FETCH_LIMIT), 200)),
+            ).get("items") or []
+            if not candidates:
+                return self.orchestrate(actor, **kwargs)
+            texts = [str(query)] + [str(item.get("content") or "") for item in candidates]
+            vectors = await embedder(texts)
+            if vectors is None or len(vectors) != len(texts):
+                return self.orchestrate(actor, **kwargs)
+            query_vector = [float(value) for value in vectors[0]]
+            qnorm = math.sqrt(sum(value * value for value in query_vector))
+            if not query_vector or not math.isfinite(qnorm) or qnorm <= 0:
+                return self.orchestrate(actor, **kwargs)
+            scores: dict[str, float] = {}
+            for item, raw_vector in zip(candidates, vectors[1:]):
+                vector = [float(value) for value in raw_vector]
+                if len(vector) != len(query_vector):
+                    continue
+                norm = math.sqrt(sum(value * value for value in vector))
+                if norm <= 0 or not math.isfinite(norm):
+                    continue
+                score = sum(a * b for a, b in zip(query_vector, vector)) / (qnorm * norm)
+                if math.isfinite(score):
+                    scores[str(item.get("context_id") or item.get("id") or "")] = score
+            if not scores:
+                return self.orchestrate(actor, **kwargs)
+            return self.orchestrate(
+                actor,
+                semantic_ranker=lambda _query, items: {
+                    str(item.get("context_id") or item.get("id") or ""):
+                    scores[str(item.get("context_id") or item.get("id") or "")]
+                    for item in items
+                    if str(item.get("context_id") or item.get("id") or "") in scores
+                },
+                **kwargs,
+            )
+        except Exception:  # embedding is an enhancement, never a hard dependency
+            return self.orchestrate(actor, **kwargs)
 
     def memory_lines(self, actor: Mapping[str, Any], **kwargs
                      ) -> list[str]:

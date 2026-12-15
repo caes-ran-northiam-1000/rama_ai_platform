@@ -31,6 +31,8 @@ Integrity rules enforced here (blueprint §2–§4):
 from __future__ import annotations
 
 import json
+import math
+import re
 import sqlite3
 import threading
 import uuid
@@ -38,7 +40,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 
 from ... import dbutil
 from .. import events as v5_events
@@ -147,8 +149,12 @@ class ContextNotFoundError(LookupError):
 class ContextService:
     """SQLite-backed personal-context store (``v5_context.sqlite3``)."""
 
-    def __init__(self, db_path: str | Path):
+    def __init__(
+        self, db_path: str | Path, *,
+        semantic_ranker: Callable[[str, list[dict[str, Any]]], Mapping[str, float]] | None = None,
+    ):
         self.path = Path(db_path)
+        self._semantic_ranker = semantic_ranker
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         with self.connect() as conn:
@@ -805,7 +811,9 @@ class ContextService:
                  include_proposed: bool = False,
                  include_disputed: bool = False,
                  query: str | None = None,
-                 limit: int = 50) -> dict[str, Any]:
+                 limit: int = 50,
+                 semantic_ranker: Callable[[str, list[dict[str, Any]]], Mapping[str, float]] | None = None,
+                 ) -> dict[str, Any]:
         """Scoped context retrieval for a request (blueprint §5.2).
 
         Scope matching — an item is a candidate only when its scope binding
@@ -826,22 +834,31 @@ class ContextService:
         """
         uid = self._actor_id(actor)
         eff_project = project_id or actor.get("project_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            raise ValueError("limit must be a non-negative integer")
+        limit = min(limit, 200)
         now = _utc_now_iso()
         with self.connect() as conn:
+            # This predicate already includes both the actor's own records
+            # and every project-shared record for the bound project. A second
+            # project query here duplicates every shared row in the candidate
+            # set and wastes retrieval budget on repeated context.
             rows = conn.execute(
                 "SELECT * FROM context_items WHERE owner_id=?"
                 " OR (scope='project' AND project_id=?)",
                 (uid, eff_project),
             ).fetchall()
-            rows += conn.execute(
-                "SELECT * FROM context_items WHERE scope='project'"
-                " AND project_id=? AND owner_id!=?",
-                (eff_project, uid),
-            ).fetchall() if eff_project else []
         candidates: list[dict[str, Any]] = []
         dropped = {"expired": 0, "inactive": 0, "out_of_scope": 0,
                    "disputed": 0}
         q = (query or "").strip().lower()
+        ranker = semantic_ranker if semantic_ranker is not None else self._semantic_ranker
+        query_terms = set(re.findall(r"[a-z0-9_]{2,}", q))
+        stop_words = {"the", "and", "for", "with", "that", "this", "from", "about"}
+        query_terms -= stop_words
+        relevance: dict[str, float] = {}
+        lexical_matches: set[str] = set()
+        semantic_scores: dict[str, float] = {}
         for row in rows:
             it = self._row_to_item(row)
             # scope binding
@@ -881,12 +898,80 @@ class ContextService:
                                   now_iso=now):
                 dropped["inactive"] += 1
                 continue
-            if q and q not in (it.get("content") or "").lower():
-                dropped["inactive"] += 1
-                continue
+            content = (it.get("content") or "").lower()
+            if q:
+                item_id = str(it.get("context_id") or it.get("id") or "")
+                if not query_terms:
+                    if q not in content:
+                        if ranker is None:
+                            dropped["inactive"] += 1
+                            continue
+                        score = 0.0
+                    else:
+                        lexical_matches.add(item_id)
+                        score = 1.0
+                else:
+                    content_terms = re.findall(r"[a-z0-9_]{2,}", content)
+                    frequencies: dict[str, int] = {}
+                    for term in content_terms:
+                        frequencies[term] = frequencies.get(term, 0) + 1
+                    matched = query_terms.intersection(frequencies)
+                    if not matched:
+                        # The effective ranker may be supplied per request
+                        # (for example by the async embedding orchestrator).
+                        # Do not require a service-global ranker here.
+                        if ranker is None:
+                            dropped["inactive"] += 1
+                            continue
+                        score = 0.0
+                    else:
+                        lexical_matches.add(item_id)
+                    # Lightweight BM25-style relevance: reward query-term
+                    # coverage and saturate repeated matches to avoid a long
+                    # memory dominating solely because it repeats one word.
+                    coverage = len(matched) / len(query_terms)
+                    if matched:
+                        term_score = sum(
+                            1.0 + (frequency / (frequency + 2.0))
+                            for term, frequency in frequencies.items()
+                            if term in matched
+                        )
+                        phrase_bonus = 1.0 if q in content else 0.0
+                        score = coverage * 2.0 + term_score / max(1, len(query_terms)) + phrase_bonus
+                relevance[str(it.get("context_id") or it.get("id") or "")] = score
             candidates.append(it)
-        candidates.sort(key=rank_key, reverse=True)
-        selected = candidates[:max(1, min(limit, 200))]
+        semantic_used = False
+        semantic_error = None
+        if q and candidates and ranker is not None:
+            try:
+                raw_scores = ranker(q, candidates)
+                if isinstance(raw_scores, Mapping):
+                    for key, value in raw_scores.items():
+                        if (isinstance(value, (int, float))
+                                and not isinstance(value, bool)
+                                and math.isfinite(value)):
+                            semantic_scores[str(key)] = float(value)
+                    semantic_used = bool(semantic_scores)
+            except Exception as exc:  # lexical retrieval remains available
+                semantic_error = type(exc).__name__
+        if q and not semantic_used and ranker is not None:
+            candidates = [
+                item for item in candidates
+                if str(item.get("context_id") or item.get("id") or "") in lexical_matches
+            ]
+        if q:
+            candidates.sort(
+                key=lambda item: (
+                    rank_key(item)[0], rank_key(item)[1],
+                    semantic_scores.get(str(item.get("context_id") or item.get("id") or ""), -1.0),
+                    relevance.get(str(item.get("context_id") or item.get("id") or ""), 0.0),
+                    *rank_key(item)[2:],
+                ),
+                reverse=True,
+            )
+        else:
+            candidates.sort(key=rank_key, reverse=True)
+        selected = candidates[:limit]
         from .model import prompt_lines
         return {
             "schema_version": SCHEMA_VERSION,
@@ -897,7 +982,76 @@ class ContextService:
             "scope": {"session_id": session_id,
                       "conversation_id": conversation_id,
                       "project_id": eff_project},
+            "retrieval": {"semantic": semantic_used,
+                          "semantic_error": semantic_error,
+                          "lexical": bool(q)},
         }
+
+    def consolidate_duplicates(
+        self, actor: Mapping[str, Any], *, limit: int = 200,
+    ) -> dict[str, Any]:
+        """Supersede exact active duplicates without deleting provenance.
+
+        Consolidation is deliberately conservative: it only groups identical
+        normalized content with the same owner, scope, kind and scope binding.
+        The highest-authority/freshest row survives; duplicates remain in the
+        audit history and point to the surviving context item.
+        """
+        uid = self._actor_id(actor)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        limit = min(limit, 1000)
+        with self._lock, self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM context_items WHERE owner_id=? AND status=? "
+                # Stable tie-breaking matters when multiple writes happen in
+                # the same timestamp resolution (seconds). Preserve insertion
+                # order so equal-ranked duplicates never change survivor
+                # nondeterministically between SQLite query plans.
+                "ORDER BY updated_at DESC, rowid ASC LIMIT ?",
+                (uid, ItemStatus.ACTIVE.value, limit),
+            ).fetchall()
+            groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+            for row in rows:
+                item = self._row_to_item(row)
+                normalized = " ".join(str(item.get("content") or "").casefold().split())
+                if not normalized:
+                    continue
+                key = (
+                    normalized, str(item.get("scope") or ""),
+                    str(item.get("kind") or ""), str(item.get("project_id") or ""),
+                    str(item.get("session_id") or ""),
+                    str(item.get("conversation_id") or ""),
+                )
+                groups.setdefault(key, []).append(item)
+            consolidated = []
+            now = _utc_now_iso()
+            for items in groups.values():
+                if len(items) < 2:
+                    continue
+                items.sort(key=rank_key, reverse=True)
+                survivor = items[0]
+                survivor_id = str(survivor["context_id"])
+                for duplicate in items[1:]:
+                    duplicate_id = str(duplicate["context_id"])
+                    if not self._can_write(duplicate, actor):
+                        continue
+                    conn.execute(
+                        "UPDATE context_items SET status=?, superseded_by=?, "
+                        "updated_at=? WHERE context_id=? AND status=?",
+                        (ItemStatus.SUPERSEDED.value, survivor_id, now,
+                         duplicate_id, ItemStatus.ACTIVE.value),
+                    )
+                    self._audit(conn, duplicate_id, actor, "consolidate_duplicate",
+                                {"survivor": survivor_id})
+                    consolidated.append(duplicate_id)
+            if consolidated:
+                self._audit(conn, None, actor, "consolidate",
+                            {"count": len(consolidated)})
+        return {"consolidated": len(consolidated),
+                "survivors": len({item["context_id"] for items in groups.values()
+                                  if len(items) > 1 for item in items[:1]}),
+                "superseded_ids": consolidated}
 
     # -------------------------------------------------------------- lifecycle
     def sweep_expired(self, actor: Mapping[str, Any] | None = None) -> int:

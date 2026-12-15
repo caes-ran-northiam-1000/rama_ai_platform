@@ -84,3 +84,24 @@ def test_to_dict_roundtrips_through_create_fields():
     d = env.to_dict()
     assert d["checksum"] == env.checksum
     assert CheckpointEnvelope(**d) == env
+
+def test_sqlite_checkpoint_append_allocates_unique_sequences_concurrently(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from rama_server.v5.execution.checkpoints import SQLiteCheckpointStore
+
+    store = SQLiteCheckpointStore(tmp_path / "concurrent-checkpoints.sqlite3")
+    try:
+        def append_one(index):
+            return store.append(
+                scope="user:u1", mission_id="m1", task_id="t1", run_id="r1",
+                input_fingerprint=FP, state={"cursor": index},
+            ).checkpoint_seq
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            sequences = list(pool.map(append_one, range(40)))
+        assert sorted(sequences) == list(range(40))
+        latest = store.latest(scope="user:u1", mission_id="m1",
+                              task_id="t1", run_id="r1")
+        assert latest is not None and latest.checkpoint_seq == 39
+    finally:
+        store.close()

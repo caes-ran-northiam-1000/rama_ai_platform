@@ -7,7 +7,7 @@ from typing import Any
 
 MODEL_CAPABILITIES = frozenset({
     "text", "vision", "document-in", "audio-in", "audio-out", "video",
-    "image-gen", "embeddings", "tool-use",
+    "image-gen", "embeddings", "tool-use", "structured-output",
 })
 _CAPABILITY_ALIASES = {
     "chat": "text",
@@ -28,9 +28,9 @@ _ADAPTER_ALIASES = {
 _ADAPTER_CAPABILITIES = {
     "echo": frozenset({"text", "embeddings"}),
     "ollama": frozenset({"text", "vision", "embeddings"}),
-    "openai": frozenset({"text", "vision", "embeddings"}),
+    "openai": frozenset({"text", "vision", "audio-in", "embeddings", "tool-use", "structured-output"}),
     "anthropic": frozenset({"text", "vision", "document-in"}),
-    "gemini": frozenset({"text", "vision", "document-in"}),
+    "gemini": frozenset({"text", "vision", "document-in", "audio-in", "video"}),
     "llamacpp": frozenset({"text", "vision", "embeddings"}),
     "llamacpp_embedding": frozenset({"embeddings"}),
     "sentence_transformers": frozenset({"embeddings"}),

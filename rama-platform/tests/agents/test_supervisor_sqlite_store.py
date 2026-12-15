@@ -95,3 +95,66 @@ def test_sqlite_store_file_is_private(tmp_path):
     mode = stat.S_IMODE(os.stat(db).st_mode)
     assert mode == 0o600
     store.close()
+
+
+def test_delegation_store_put_many_is_atomic_on_invalid_batch(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    store = SqliteDelegationStore(tmp_path / "delegations.sqlite3")
+    with pytest.raises(ValueError, match="task_id"):
+        store.put_many((
+            {"task_id": "child", "parent_task_id": "parent"},
+            {"parent_task_id": "missing-task-id"},
+        ))
+    assert store.get("child") is None
+    store.close()
+
+
+def test_delegation_store_put_many_persists_graph_records_together(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    db = tmp_path / "delegations.sqlite3"
+    store = SqliteDelegationStore(db)
+    store.put_many((
+        {"task_id": "child", "parent_task_id": "parent"},
+        {"task_id": "parent", "children": ["child"]},
+    ))
+    store.close()
+
+    reopened = SqliteDelegationStore(db)
+    assert reopened.get("child")["parent_task_id"] == "parent"
+    assert reopened.get("parent")["children"] == ["child"]
+    reopened.close()
+
+
+def test_delegation_store_appends_edges_without_lost_parent_updates(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    store = SqliteDelegationStore(tmp_path / "delegations.sqlite3")
+    store.put({"task_id": "parent", "children": []})
+    store.put_delegation(
+        {"task_id": "child-a", "parent_task_id": "parent"},
+        {"task_id": "parent", "children": []},
+    )
+    # Deliberately pass the same stale parent snapshot as the first call.
+    store.put_delegation(
+        {"task_id": "child-b", "parent_task_id": "parent"},
+        {"task_id": "parent", "children": []},
+    )
+    assert store.get("parent")["children"] == ["child-a", "child-b"]
+    store.close()
+
+
+def test_delegation_store_rejects_invalid_edge_without_partial_write(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    store = SqliteDelegationStore(tmp_path / "delegations.sqlite3")
+    store.put({"task_id": "parent", "children": []})
+    with pytest.raises(ValueError, match="does not match"):
+        store.put_delegation(
+            {"task_id": "child", "parent_task_id": "wrong"},
+            {"task_id": "parent", "children": []},
+        )
+    assert store.get("child") is None
+    assert store.get("parent")["children"] == []
+    store.close()

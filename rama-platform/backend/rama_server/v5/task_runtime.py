@@ -107,7 +107,7 @@ def retry_task(jobs: Any, job_id: str) -> dict[str, Any]:
         created = enqueue(kind, original.get("payload") or {},
                           idempotency_key=retry_key,
                           max_attempts=max(1, int(original.get("max_attempts") or 3)))
-        task = get_task(jobs, str(created.job_id))
+        task = get_task(jobs, str(created["job_id"]))
     else:
         created = store.enqueue(
             kind, original.get("payload") or {},
