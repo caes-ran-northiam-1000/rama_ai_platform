@@ -353,3 +353,43 @@ def test_router_respects_zero_observed_latency_for_latency_constraint():
     registry.record_success("zero-latency", 0)
     assert ModelRouter(registry).candidates(
         ModelRouteRequest(max_latency_ms=0))[0] is provider
+
+def test_provider_registry_initializes_and_closes_backend_lifecycle():
+    registry = ModelProviderRegistry()
+    provider = candidate("lifecycle")
+    calls = []
+
+    async def initialize():
+        calls.append("initialize")
+
+    async def close():
+        calls.append("close")
+
+    provider.backend.initialize = initialize
+    provider.backend.close = close
+    registry.register(provider)
+
+    async def scenario():
+        ready = await registry.initialize("lifecycle")
+        assert ready["ok"] is True and ready["lifecycle"] == "ready"
+        closed = await registry.close("lifecycle")
+        assert closed["ok"] is True and closed["lifecycle"] == "closed"
+
+    asyncio.run(scenario())
+    assert calls == ["initialize", "close"]
+    assert registry.health("lifecycle")["lifecycle"] == "closed"
+
+
+def test_provider_registry_lifecycle_failure_is_reported_without_crashing():
+    registry = ModelProviderRegistry()
+    provider = candidate("broken-init")
+
+    async def initialize():
+        raise RuntimeError("initialization failed")
+
+    provider.backend.initialize = initialize
+    registry.register(provider)
+    result = asyncio.run(registry.initialize("broken-init"))
+    assert result["ok"] is False
+    assert result["lifecycle"] == "failed"
+    assert registry.health("broken-init")["failures"] == 1
