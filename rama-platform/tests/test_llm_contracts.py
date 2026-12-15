@@ -702,8 +702,8 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         async def post(self, path, headers, json=None, content=None):
             self.calls.append((path, headers, json, content))
             if path.endswith("/upload/v1beta/files"):
-                return Response(headers={"x-goog-upload-url": "https://upload.test/session"})
-            if path == "https://upload.test/session":
+                return Response(headers={"x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/session"})
+            if path == "https://generativelanguage.googleapis.com/upload/session":
                 return Response({"file": {
                     "uri": "https://generativelanguage.googleapis.com/files/audio-1",
                     "name": "files/audio-1",
@@ -747,8 +747,11 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         calls = backend.client.calls
         assert calls[0][0].endswith("/upload/v1beta/files")
         assert calls[0][1]["X-Goog-Upload-Protocol"] == "resumable"
-        assert calls[1][0] == "https://upload.test/session"
+        assert calls[1][0] == "https://generativelanguage.googleapis.com/upload/session"
         assert calls[1][3] == b"wav-data"
+        assert "x-goog-api-key" not in {
+            key.lower() for key in calls[1][1]
+        }
         assert calls[2][2]["input"][1] == {
             "type": "audio",
             "uri": "https://generativelanguage.googleapis.com/files/audio-1",
