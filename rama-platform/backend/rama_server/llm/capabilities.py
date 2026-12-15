@@ -28,7 +28,7 @@ _ADAPTER_ALIASES = {
 _ADAPTER_CAPABILITIES = {
     "echo": frozenset({"text", "embeddings"}),
     "ollama": frozenset({"text", "vision", "embeddings", "tool-use", "structured-output"}),
-    "openai": frozenset({"text", "vision", "audio-in", "embeddings", "tool-use", "structured-output"}),
+    "openai": frozenset({"text", "vision", "audio-in", "audio-out", "image-gen", "embeddings", "tool-use", "structured-output"}),
     "anthropic": frozenset({"text", "vision", "document-in", "tool-use", "structured-output"}),
     "gemini": frozenset({"text", "vision", "document-in", "audio-in", "video", "tool-use", "structured-output"}),
     "llamacpp": frozenset({"text", "vision", "embeddings"}),
