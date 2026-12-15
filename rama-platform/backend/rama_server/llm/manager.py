@@ -330,13 +330,23 @@ class ModelManager:
         return self._request_used_fallback.get()
 
     async def close(self) -> None:
-        backends = [self.backend, self._fallback_backend, *self._profile_backends.values()]
+        registered = self.provider_registry.providers()
+        registered_backend_ids = {id(provider.backend) for provider in registered}
+        try:
+            await self.provider_registry.close_all()
+        except Exception:  # noqa: BLE001
+            log.exception("closing provider registry failed")
+        backends = [
+            self.backend, self._fallback_backend, self.embedder,
+            *self._profile_backends.values(),
+        ]
         self._profile_backends.clear()
         self._profile_signatures.clear()
         self._profile_meta.clear()
-        closed: set[int] = set()
+        closed: set[int] = set(registered_backend_ids)
+        self.embedder = None
         for backend in backends:
-            if id(backend) in closed:
+            if backend is None or id(backend) in closed:
                 continue
             closed.add(id(backend))
             try:
@@ -408,6 +418,10 @@ class ModelManager:
             self._fallback_backend = self.backend
             self._fallback_profile = self.profile
             self._register_provider("default", self._fallback_backend, kind, model_cfg)
+            lifecycle = await self.provider_registry.initialize("default")
+            if not lifecycle.get("ok"):
+                raise BackendError(
+                    f"default provider initialization failed: {lifecycle.get('error') or 'unknown error'}")
             if self._fallback_backend.supports_embeddings and model_cfg.get("embedding_model"):
                 self.embedder = self._fallback_backend
             elif self.embedder is not None and self.embedder is not self._fallback_backend:
