@@ -1285,3 +1285,18 @@ def test_gemini_native_tool_call_event_and_required_mode_payload():
                    and event.arguments == {"id": "G1"} for event in events)
         assert backend.client.payload["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
     asyncio.run(scenario())
+
+
+def test_media_route_exposes_only_native_media_capable_adapters():
+    from types import SimpleNamespace
+    from rama_server.routers.openai import _supports_media_operation
+
+    for operation in ("transcribe_audio", "synthesize_speech", "generate_image"):
+        assert _supports_media_operation(
+            SimpleNamespace(name="openai", **{operation: lambda: None}), operation)
+        assert _supports_media_operation(
+            SimpleNamespace(name="gemini", **{operation: lambda: None}), operation)
+        assert not _supports_media_operation(
+            SimpleNamespace(name="anthropic", **{operation: lambda: None}), operation)
+        assert not _supports_media_operation(
+            SimpleNamespace(name="llamacpp", **{operation: lambda: None}), operation)
