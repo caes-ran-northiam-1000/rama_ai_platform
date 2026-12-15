@@ -397,3 +397,23 @@ def test_memory_item_create(on_client, users):
     assert r.status_code == 201, r.text
     item = r.json()
     assert item.get("content") == "likes green tea"
+
+def test_memory_search_endpoint_returns_ranked_visible_items(on_client, users):
+    _, member = users
+    first = member.req("POST", "/api/v4/memory", json={
+        "content": "Rama AI uses provider adapters and capability-based model routing.",
+        "scope": "personal",
+    })
+    second = member.req("POST", "/api/v4/memory", json={
+        "content": "Rama stores durable user preferences and knowledge.",
+        "scope": "personal",
+    })
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+
+    response = member.req("GET", "/api/v4/memory/search", params={"q": "provider adapters"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["count"] == 1
+    assert body["items"][0]["memory_id"] == first.json()["memory_id"]
+    assert body["items"][0]["search_score"] > 0

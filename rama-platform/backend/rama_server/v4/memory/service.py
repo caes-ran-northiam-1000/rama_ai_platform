@@ -32,6 +32,8 @@ explicitly approved — model output never silently becomes durable memory.
 from __future__ import annotations
 
 import json
+import math
+import re
 import sqlite3
 import threading
 import uuid
@@ -420,6 +422,59 @@ class ScopedMemoryService:
             and (include_expired or it.get("review_status") != "expired")
             and self._can_read(it, actor)
         ]
+
+    def search(self, actor: Mapping[str, Any], query: str, *,
+               scope: str | None = None, include_pending: bool = False,
+               limit: int = 20) -> list[dict[str, Any]]:
+        """Rank visible memories with deterministic BM25 text search.
+
+        Search reuses the service's scope and review-state filters: inferred
+        and imported memories remain excluded until approved, and callers
+        cannot search across scopes they cannot read. Results include a
+        search_score for transparent ranking; no external service is needed.
+        """
+        if not isinstance(query, str):
+            raise ValueError("Memory search query must be text.")
+        if scope is not None and scope not in SCOPES:
+            raise ValueError(f"scope must be one of {sorted(SCOPES)}")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("Memory search limit must be a positive integer.")
+        limit = min(limit, 100)
+        terms = list(dict.fromkeys(re.findall(r"[\w]+", query.casefold(), flags=re.UNICODE)))
+        if not terms:
+            return []
+        documents = self.list(
+            actor, scope=scope, include_pending=include_pending,
+            include_expired=False, limit=1000, offset=0,
+        )
+        if not documents:
+            return []
+        tokenized = [re.findall(r"[\w]+", str(item.get("content") or "").casefold(),
+                                flags=re.UNICODE) for item in documents]
+        lengths = [len(tokens) for tokens in tokenized]
+        average_length = sum(lengths) / max(1, len(lengths))
+        document_frequency = {
+            term: sum(term in set(tokens) for tokens in tokenized)
+            for term in terms
+        }
+        ranked: list[tuple[float, str, str, dict[str, Any]]] = []
+        k1, b = 1.5, 0.75
+        for item, tokens, length in zip(documents, tokenized, lengths):
+            frequencies = {term: tokens.count(term) for term in terms}
+            score = 0.0
+            for term, frequency in frequencies.items():
+                if not frequency:
+                    continue
+                df = document_frequency[term]
+                inverse = math.log(1.0 + (len(documents) - df + 0.5) / (df + 0.5))
+                denominator = frequency + k1 * (1.0 - b + b * length / max(average_length, 1.0))
+                score += inverse * frequency * (k1 + 1.0) / denominator
+            if score > 0:
+                ranked.append((score, str(item.get("updated_at") or ""),
+                               str(item.get("memory_id") or ""), item))
+        ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
+        return [{**item, "search_score": score}
+                for score, _updated, _memory_id, item in ranked[:limit]]
 
     def revisions(self, actor: Mapping[str, Any], memory_id: str) -> list[dict[str, Any]]:
         """Version history for an item (inspect)."""

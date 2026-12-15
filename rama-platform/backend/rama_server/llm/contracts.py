@@ -119,6 +119,7 @@ class ToolResult:
 
 @dataclass(frozen=True)
 class Usage:
+    """Provider token and media usage with explicit billing dimensions."""
     input_tokens: int = 0
     output_tokens: int = 0
     total_tokens: int = 0
@@ -126,13 +127,26 @@ class Usage:
     cache_write_tokens: int = 0
     reasoning_tokens: int = 0
     estimated_cost: float | None = None
+    cost_source: str | None = None
+    cached_input_tokens: int = 0
+    audio_input_units: float = 0.0
+    audio_output_units: float = 0.0
+    image_input_units: float = 0.0
+    image_output_units: float = 0.0
+    video_input_seconds: float = 0.0
+    provider_metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for name in ("input_tokens", "output_tokens", "total_tokens",
-                     "cache_read_tokens", "cache_write_tokens", "reasoning_tokens"):
+        for name in ("input_tokens", "output_tokens", "total_tokens", "cache_read_tokens",
+                     "cache_write_tokens", "reasoning_tokens", "cached_input_tokens"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise ValueError(f"{name} must be a non-negative integer")
+                raise ValueError(f"{name} cannot be negative and must be a non-negative integer")
+        for name in ("audio_input_units", "audio_output_units", "image_input_units",
+                     "image_output_units", "video_input_seconds"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} cannot be negative and must be a finite non-negative number")
         if self.total_tokens == 0 and (self.input_tokens or self.output_tokens):
             object.__setattr__(self, "total_tokens", self.input_tokens + self.output_tokens)
         if self.estimated_cost is not None and (

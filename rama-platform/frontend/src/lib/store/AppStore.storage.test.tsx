@@ -91,6 +91,15 @@ async function mountAs(user: typeof USER_A) {
   stubApis()
   render(<AppProvider><Probe /></AppProvider>)
   await waitFor(() => expect(screen.getByTestId('uid').textContent).toBe(user.user_id))
+  // The authenticated user state and the local namespace hydrate in
+  // consecutive effects; wait for the namespace before asserting isolation.
+  const prefix = `rama.v1.user.${user.user_id}.`
+  const drafts = localStorage.getItem(prefix + 'drafts')
+  const sources = localStorage.getItem(prefix + 'sources')
+  await waitFor(() => {
+    expect(captured!.drafts).toEqual(drafts ? JSON.parse(drafts) : {})
+    expect(captured!.sources).toEqual(sources ? JSON.parse(sources) : [])
+  })
 }
 
 beforeEach(() => {

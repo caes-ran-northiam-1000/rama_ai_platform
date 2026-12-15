@@ -343,12 +343,12 @@ def test_consolidate_duplicates_preserves_survivor_and_audit_history(svc):
     newer = svc.create(actor, "  PREFERS concise answers  ", kind="fact")
     result = svc.consolidate_duplicates(actor)
     assert result["consolidated"] == 1
-    assert result["superseded_ids"] == [older["context_id"]]
-    survivor = svc.get(actor, newer["context_id"])
-    duplicate = svc.get(actor, older["context_id"], include_all_status=True)
+    assert result["superseded_ids"] == [newer["context_id"]]
+    survivor = svc.get(actor, older["context_id"])
+    duplicate = svc.get(actor, newer["context_id"], include_all_status=True)
     assert survivor["status"] == "active"
     assert duplicate["status"] == "superseded"
-    assert duplicate["superseded_by"] == newer["context_id"]
+    assert duplicate["superseded_by"] == older["context_id"]
 
 def test_semantic_ranker_recovers_synonym_candidates_without_lexical_overlap(tmp_path):
     service = ContextService(

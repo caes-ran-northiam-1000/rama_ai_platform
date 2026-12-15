@@ -33,3 +33,27 @@ Unset cost and quality metadata use conservative neutral defaults; the router do
 - API keys are not included in provider status metadata.
 
 The native adapter wire formats remain in backends.py; adding tool calling, JSON-schema response formats, or new modalities requires implementing the feature in that adapter before advertising the capability. Capability metadata alone never upgrades an adapter's actual support.
+
+
+## Native provider event parity
+
+The OpenAI-compatible, Anthropic Messages, Gemini generateContent, and
+Ollama chat adapters expose normalized non-streaming event requests for tool
+calls and JSON-schema outputs. All three preserve provider-native validation failures;
+they do not silently remove unsupported tool or schema parameters. Anthropic
+uses `input_schema` and `tool_use` blocks; Gemini uses
+`functionDeclarations` and `functionCall` parts; Ollama uses its native
+`tools`/`tool_calls` chat contract and JSON-schema `format`. Ordinary text chat retains
+the existing string-stream interface.
+
+Provider health snapshots include bounded rolling latency samples (p50/p95),
+success/failure counters, cumulative input/output token usage, and estimated
+cost when the provider returns usage metadata. Routing decisions are logged
+without prompt contents or credentials. Cost is an estimate derived from the
+configured per-1K token rates, not a billing statement.
+
+A profile must explicitly declare `tool-use` or `structured-output` in its
+capability list before the router will select it for those requests. The
+adapter must also implement the event interface. Do not advertise audio output,
+image generation, or native audio/video generation until a concrete adapter
+implements the corresponding request and response contract.

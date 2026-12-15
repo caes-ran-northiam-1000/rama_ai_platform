@@ -10,6 +10,14 @@ export const modelApi = {
   async modelStatus(): Promise<Record<string, unknown>> {
     return rama('/api/models/status')
   },
+  async modelProviderHealth(): Promise<{ providers: Array<Record<string, unknown>> }> {
+    return rama('/api/models/providers/health')
+  },
+  async probeModelProvider(providerId: string): Promise<Record<string, unknown>> {
+    return rama(`/api/models/providers/${encodeURIComponent(providerId)}/probe`, {
+      method: 'POST', body: {}, timeoutMs: LONG_TIMEOUT_MS,
+    })
+  },
   async activateModel(body: { backend: string; config: Record<string, unknown>;
       save_as?: string; make_default?: boolean }): Promise<Record<string, unknown>> {
     return rama('/api/models/activate', { method: 'POST', body, timeoutMs: LONG_TIMEOUT_MS })

@@ -101,7 +101,7 @@ def test_delegation_store_put_many_is_atomic_on_invalid_batch(tmp_path):
     from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
 
     store = SqliteDelegationStore(tmp_path / "delegations.sqlite3")
-    with pytest.raises(ValueError, match="task_id"):
+    with pytest.raises(KeyError, match="task_id"):
         store.put_many((
             {"task_id": "child", "parent_task_id": "parent"},
             {"parent_task_id": "missing-task-id"},

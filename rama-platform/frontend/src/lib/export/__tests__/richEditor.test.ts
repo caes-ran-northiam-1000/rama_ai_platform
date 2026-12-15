@@ -31,17 +31,20 @@ describe('chart block markdown bridge', () => {
 })
 
 describe('image insertion checks', () => {
-  const file = (type: string, size: number) => ({ type, size }) as File
+  const file = (type: string, size: number) => ({ name: `image.${type.split('/')[1] || 'bin'}`, type, size }) as File
 
-  it('accepts PNG, JPEG and GIF under the size limit', () => {
+  it('accepts mainstream and modern browser image formats under the size limit', () => {
     expect(validateImageFile(file('image/png', 1000))).toBeNull()
     expect(validateImageFile(file('image/jpeg', 1000))).toBeNull()
     expect(validateImageFile(file('image/gif', 1000))).toBeNull()
+    expect(validateImageFile(file('image/webp', 1000))).toBeNull()
+    expect(validateImageFile(file('image/svg+xml', 1000))).toBeNull()
+    expect(validateImageFile(file('image/avif', 1000))).toBeNull()
+    expect(validateImageFile(file('image/heic', 1000))).toBeNull()
   })
 
-  it('refuses SVG, WebP and oversize files with a reason', () => {
-    expect(validateImageFile(file('image/svg+xml', 10))).toMatch(/PNG, JPEG and GIF/)
-    expect(validateImageFile(file('image/webp', 10))).toMatch(/PNG, JPEG and GIF/)
-    expect(validateImageFile(file('image/png', MAX_IMAGE_BYTES + 1))).toMatch(/4 MB/)
+  it('rejects unsupported and oversize files with a reason', () => {
+    expect(validateImageFile(file('application/pdf', 10))).toMatch(/Choose a PNG/)
+    expect(validateImageFile(file('image/png', MAX_IMAGE_BYTES + 1))).toMatch(/10 MB/)
   })
 })

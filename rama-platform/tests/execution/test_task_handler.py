@@ -176,6 +176,53 @@ def test_enqueue_worker_executes_and_persists_handoff(store, runtime,
     assert ev.payload["handoff_id"] == handoff_id
 
 
+def test_mission_parent_correlation_is_not_delegation_authority(store, runtime, handler):
+    """Mission inbox routing must not be mistaken for a delegated-child grant."""
+    adapter = SydneyJobAdapter(store)
+    submission = _submission(payload_extra={
+        "parent_task_id": "m-1",
+        "permitted_tool_ids": ["tool.admin.delete"],
+        "delegation_depth": 4,
+        "to_agent_id": "agent-untrusted",
+    })
+    job_id = adapter.submit(submission)
+    payload = store.detail(job_id)["payload"]
+
+    parsed = parse_job_payload(payload)
+    assert parsed["parent_task_id"] == "m-1"
+    # Ordinary mission tasks are correlated to the mission inbox but have
+    # no delegated-child authority to validate or inherit.
+    from rama_server.v5.execution.task_handler import _validate_delegated_grant
+    assert _validate_delegated_grant(
+        runtime, parsed, payload["task_payload"], task_id="task-1") is None
+
+    captured = {}
+    class CaptureWorker:
+        def run(self, agent_id, task_ctx, cancel=None, to_agent_id=None):
+            captured.update(
+                parent_task_id=task_ctx.parent_task_id,
+                permitted_tool_ids=task_ctx.permitted_tool_ids,
+                delegation_depth=task_ctx.delegation_depth,
+                to_agent_id=to_agent_id,
+            )
+            return AgentHandoff(
+                handoff_id="ho-task-1", from_agent_id=agent_id,
+                to_agent_id="mission-orchestrator", task_id=task_ctx.task_id,
+                status=HandoffStatus.SUCCEEDED, summary="done",
+                parent_task_id=task_ctx.parent_task_id,
+            )
+    runtime.worker = CaptureWorker()
+    result = handler(payload, ctx=None)
+    assert result["status"] == "succeeded"
+    assert captured == {
+        "parent_task_id": None, "permitted_tool_ids": frozenset(),
+        "delegation_depth": 0, "to_agent_id": None,
+    }
+    handoff = runtime.handoffs.get(result["handoff_id"])
+    assert handoff is not None
+    assert handoff.parent_task_id == "m-1"
+
+
 def test_unknown_agent_fails_job(store, runtime, handler):
     """An agent_id absent from the catalog fails the job — no silent skip."""
     adapter = SydneyJobAdapter(store)

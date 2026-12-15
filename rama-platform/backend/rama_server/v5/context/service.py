@@ -1029,7 +1029,11 @@ class ContextService:
             for items in groups.values():
                 if len(items) < 2:
                     continue
-                items.sort(key=rank_key, reverse=True)
+                # The query above orders equal timestamps by insertion order.
+                # Keep that deterministic order when authority, scope,
+                # freshness, and confidence are otherwise tied; random IDs
+                # must not decide which duplicate survives.
+                items.sort(key=lambda item: rank_key(item)[:-1], reverse=True)
                 survivor = items[0]
                 survivor_id = str(survivor["context_id"])
                 for duplicate in items[1:]:

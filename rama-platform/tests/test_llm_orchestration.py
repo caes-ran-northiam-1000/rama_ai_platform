@@ -45,7 +45,7 @@ class FakeBackend(ModelBackend):
 
 def candidate(name: str, *, capabilities=frozenset({"text"}),
               quality=0.5, latency=100.0, cost=0.0, local=False,
-              context=8192, output=4096, priority=100, error=None, chunks=None):
+              context=8192, output=4096, error=None, chunks=None, priority=100):
     return ModelProvider(
         provider_id=name, backend=FakeBackend(name, chunks=chunks, error=error, latency=latency / 1000),
         capabilities=capabilities, context_window=context, max_output_tokens=output,
@@ -58,9 +58,12 @@ def candidate(name: str, *, capabilities=frozenset({"text"}),
 def test_registry_replaces_and_unregisters_provider():
     registry = ModelProviderRegistry()
     registry.register(candidate("local", local=True))
+    assert registry.health("local")["state"] == "unknown"
     replacement = candidate("local", quality=0.9)
     registry.register(replacement)
     assert registry.get("local") is replacement
+    registry.record_success("local", 12.0)
+    assert registry.health("local")["state"] == "healthy"
     registry.unregister("local")
     assert registry.get("local") is None
     assert registry.health("local")["state"] == "unregistered"
@@ -256,6 +259,80 @@ def test_router_applies_provider_context_and_output_limits_to_generation():
     assert provider.backend.last_params.max_new_tokens == 256
 
 
+@pytest.mark.parametrize("event_mode", [False, True])
+def test_router_cancels_a_provider_read_that_is_still_pending(event_mode):
+    class HangingBackend(FakeBackend):
+        def __init__(self):
+            super().__init__("hanging")
+            self.cancelled = False
+
+        async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+            if False:
+                yield ""
+
+    backend = HangingBackend()
+    registry = ModelProviderRegistry()
+    registry.register(ModelProvider(
+        provider_id="hanging", backend=backend,
+        capabilities=frozenset({"text"})))
+    router = ModelRouter(registry)
+    cancel = threading.Event()
+
+    async def scenario():
+        if event_mode:
+            from rama_server.llm.contracts import AdapterRequest
+            request = AdapterRequest(
+                messages=[ChatMessage("user", "hello")], params=GenParams(),
+                cancellation=cancel)
+            async def consume():
+                return [event async for event in router.stream_events(
+                    ModelRouteRequest(), request, cancel, timeout_s=5)]
+        else:
+            async def consume():
+                return [chunk async for chunk in router.stream(
+                    ModelRouteRequest(), [ChatMessage("user", "hello")],
+                    GenParams(), cancel, timeout_s=5)]
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0.02)
+        cancel.set()
+        result = await asyncio.wait_for(task, timeout=0.5)
+        assert result == []
+        assert backend.cancelled
+
+    asyncio.run(scenario())
+
+
+def test_provider_circuit_recovers_after_cooldown_and_successful_probe():
+    backend = FakeBackend("recovering", chunks=["ok"])
+    async def health():
+        return {"ok": True, "provider": "recovering"}
+    backend.health = health
+    registry = ModelProviderRegistry(failure_threshold=1, cooldown_s=0.001)
+    registry.register(ModelProvider(
+        provider_id="recovering", backend=backend,
+        capabilities=frozenset({"text"})))
+    registry.record_failure("recovering", BackendError("HTTP 503 unavailable"))
+    assert registry.health("recovering")["state"] == "open"
+
+    async def scenario():
+        await asyncio.sleep(0.01)
+        assert registry.health("recovering")["state"] == "half_open"
+        assert [p.provider_id for p in ModelRouter(registry).candidates(
+            ModelRouteRequest())] == ["recovering"]
+        probe = await registry.probe("recovering")
+        assert probe["ok"] is True
+        assert registry.health("recovering")["state"] == "healthy"
+        assert registry.health("recovering")["consecutive_failures"] == 0
+
+    asyncio.run(scenario())
+
+
+# Expansion-only lifecycle and usage coverage.
+
 def test_event_router_fails_over_on_retryable_provider_error_before_any_event():
     from rama_server.llm.contracts import AdapterRequest, Completed, ProviderError, TextDelta
 
@@ -320,7 +397,6 @@ def test_event_router_never_fails_over_after_response_event():
     assert registry.health("event-unused")["successes"] == 0
 
 
-
 @pytest.mark.parametrize("kwargs", [
     {"input_tokens": True},
     {"output_tokens": 1.5},
@@ -363,6 +439,7 @@ def test_router_respects_zero_observed_latency_for_latency_constraint():
     assert ModelRouter(registry).candidates(
         ModelRouteRequest(max_latency_ms=0))[0] is provider
 
+
 def test_provider_registry_initializes_and_closes_backend_lifecycle():
     registry = ModelProviderRegistry()
     provider = candidate("lifecycle")
@@ -403,6 +480,7 @@ def test_provider_registry_lifecycle_failure_is_reported_without_crashing():
     assert result["lifecycle"] == "failed"
     assert registry.health("broken-init")["failures"] == 1
 
+
 def test_closed_provider_is_excluded_from_routing():
     registry = ModelProviderRegistry()
     provider = candidate("closed")
@@ -414,6 +492,7 @@ def test_closed_provider_is_excluded_from_routing():
     provider.backend.close = close
     asyncio.run(registry.close("closed"))
     assert ModelRouter(registry).candidates(ModelRouteRequest()) == []
+
 
 def test_provider_registry_accumulates_normalized_usage():
     from rama_server.llm.contracts import Usage
@@ -430,6 +509,7 @@ def test_provider_registry_accumulates_normalized_usage():
         "cache_read_tokens": 40, "cache_write_tokens": 10,
         "reasoning_tokens": 5, "estimated_cost": 0.012, "reports": 1,
     }
+
 
 def test_stream_events_records_usage_once_from_usage_event_or_completion():
     from rama_server.llm.contracts import AdapterRequest, Completed, Usage
@@ -455,6 +535,7 @@ def test_stream_events_records_usage_once_from_usage_event_or_completion():
     assert usage["output_tokens"] == 4
     assert usage["cache_read_tokens"] == 3
     assert usage["reports"] == 1
+
 
 def test_model_manager_shutdown_closes_registered_provider_once():
     manager = ModelManager(Path("."), allowed_hosts=[])

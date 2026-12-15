@@ -46,6 +46,22 @@ def test_models_admin_only(client):
     assert admin.req("GET", "/api/models/profiles").json()[0]["name"] == "dev"
 
 
+def test_provider_routing_health_is_admin_only_and_probeable(client):
+    admin = register(client, "admin")
+    member = register(client, "member")
+    assert member.req("GET", "/api/models/providers/health").status_code == 403
+    snapshot = admin.req("GET", "/api/models/providers/health")
+    assert snapshot.status_code == 200, snapshot.text
+    providers = snapshot.json()["providers"]
+    assert any(row["provider_id"] == "default" for row in providers)
+    default = next(row for row in providers if row["provider_id"] == "default")
+    assert "text" in default["capabilities"]
+    assert "estimated_cost" in default["health"]
+    probe = admin.req("POST", "/api/models/providers/default/probe")
+    assert probe.status_code == 200, probe.text
+    assert probe.json()["ok"] is True
+
+
 def test_configured_default_model_can_be_restored_by_admin(client):
     admin = register(client, "admin")
     bob = register(client, "bob")

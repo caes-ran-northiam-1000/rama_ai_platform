@@ -113,25 +113,44 @@ class ModelManager:
                 except (TypeError, ValueError):
                     continue
             return default
+
+        is_local = (
+            str(config.get("locality") or "").lower() == "local"
+            or (config.get("locality") is None
+                and (config.get("is_local") if isinstance(config.get("is_local"), bool)
+                     else bool(getattr(backend, "is_local", False)))
+                is True)
+        )
+
+        def optional_rate(key: str) -> float | None:
+            raw = config.get(key)
+            if raw is None or str(raw).strip() == "":
+                return 0.0 if is_local else None
+            try:
+                return min(1_000_000.0, max(0.0, float(raw)))
+            except (TypeError, ValueError):
+                return None
+
         self.provider_registry.unregister(provider_id)
         self.provider_registry.register(ModelProvider(
             provider_id=provider_id, backend=backend,
             capabilities=frozenset(capabilities),
             context_window=integer(("context_window", "context_length"), 8192),
             max_output_tokens=integer(("max_output_tokens", "max_new_tokens"), 4096),
-            input_cost_per_1k=number("input_cost_per_1k", 0.0, 0.0, 1_000_000.0),
-            output_cost_per_1k=number("output_cost_per_1k", 0.0, 0.0, 1_000_000.0),
+            input_cost_per_1k=optional_rate("input_cost_per_1k"),
+            output_cost_per_1k=optional_rate("output_cost_per_1k"),
             quality_score=number("quality_score", 0.5, 0.0, 1.0),
             expected_latency_ms=number("expected_latency_ms", 1000.0, 0.0, 3_600_000.0),
-            is_local=(
-                str(config.get("locality") or "").lower() == "local"
-                or (config.get("locality") is None
-                    and (config.get("is_local") if isinstance(config.get("is_local"), bool)
-                         else bool(getattr(backend, "is_local", False)))
-                    is True)
-            ),
+            is_local=is_local,
             priority=integer(("priority",), 100),
-            metadata={"backend": kind, "model": info.get("model")},
+            metadata={
+                "backend": kind,
+                "model": info.get("model"),
+                "pricing_source": str(config.get("pricing_source") or "").strip() or None,
+                "pricing_effective_date": str(config.get("pricing_effective_date") or "").strip() or None,
+                "pricing_currency": "USD",
+                "pricing_basis": "local_compute_excluded" if is_local else "configured_per_1k_tokens",
+            },
         ))
 
     @staticmethod
@@ -301,6 +320,7 @@ class ModelManager:
             backend = self._profile_backends.pop(profile_id, None)
             self._profile_signatures.pop(profile_id, None)
             self._profile_meta.pop(profile_id, None)
+            self._profile_errors.pop(profile_id, None)
             self.provider_registry.unregister(profile_id)
         if (backend is not None and backend is not self.backend
                 and backend is not self._fallback_backend):
@@ -484,6 +504,14 @@ class ModelManager:
                 "is_local": provider.is_local,
                 "quality_score": provider.quality_score,
                 "expected_latency_ms": provider.expected_latency_ms,
+                "input_cost_per_1k": provider.input_cost_per_1k,
+                "output_cost_per_1k": provider.output_cost_per_1k,
+                "pricing": {
+                    "source": provider.metadata.get("pricing_source"),
+                    "effective_date": provider.metadata.get("pricing_effective_date"),
+                    "currency": provider.metadata.get("pricing_currency", "USD"),
+                    "basis": provider.metadata.get("pricing_basis"),
+                },
                 "health": self.provider_registry.health(provider.provider_id),
             })
         return result

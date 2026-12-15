@@ -272,6 +272,8 @@ export const api = {
   models: {
     capabilities: () => ramaApi.modelCapabilities(),
     status: () => ramaApi.modelStatus(),
+    providerHealth: () => ramaApi.modelProviderHealth(),
+    probeProvider: (providerId: string) => ramaApi.probeModelProvider(providerId),
     activate: (body: { backend: string; config: Record<string, unknown>;
         save_as?: string; make_default?: boolean }) => ramaApi.activateModel(body),
     activateDefault: () => ramaApi.activateDefaultModel(),
