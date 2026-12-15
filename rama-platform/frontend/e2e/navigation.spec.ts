@@ -80,7 +80,7 @@ test('chat deep link /chat/:threadId opens the conversation; invalid id recovers
   // Sidebar rows are virtualized and may be absent when the recent-thread
   // drawer is collapsed; exercise the stable Chats navigation instead.
   await page.getByRole('button', { name: 'Chats', exact: true }).first().click()
-  await expect(page).toHaveURL(/\\/chat$/)
+  await expect(page).toHaveURL(/\/chat$/)
   // invalid thread id -> URL recovered to /chat, honest state, no leak
   await page.goto('/chat/does-not-exist-000')
   await expect(page).toHaveURL(/\/chat$/, { timeout: 30_000 })

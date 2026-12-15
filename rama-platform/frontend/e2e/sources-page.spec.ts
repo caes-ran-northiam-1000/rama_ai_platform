@@ -24,7 +24,7 @@ test('Rama Library: create collection, upload a document and open its record', a
   test.setTimeout(180_000)
   await uiLogin(page)
   await page.getByRole('button', { name: 'Rama library', exact: true }).first().click()
-  await expect(page).toHaveURL(/\\/sources$/)
+  await expect(page).toHaveURL(/\/sources$/)
   await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible()
 
   const collectionName = `FE-03 library ${Date.now()}`
