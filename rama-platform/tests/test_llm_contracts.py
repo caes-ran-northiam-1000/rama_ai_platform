@@ -747,8 +747,8 @@ def test_gemini_media_rejects_unsupported_native_controls():
             await backend.synthesize_speech("hello", speed=1.2)
         with pytest.raises(BackendError, match="supports WAV or PCM"):
             await backend.synthesize_speech("hello", response_format="mp3")
-        with pytest.raises(BackendError, match="only by Gemini"):
-            await OpenAICompatBackend.__new__(OpenAICompatBackend).generate_image("a cat")
+        with pytest.raises(BackendError, match="non-empty file"):
+            await backend.transcribe_audio(b"")
 
     asyncio.run(scenario())
 
