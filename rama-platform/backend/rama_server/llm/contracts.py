@@ -122,6 +122,7 @@ class Usage:
     output_tokens: int = 0
     total_tokens: int = 0
     estimated_cost: float | None = None
+    cost_source: str | None = None
 
 
 @dataclass(frozen=True)
