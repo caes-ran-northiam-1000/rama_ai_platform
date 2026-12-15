@@ -26,9 +26,9 @@ test('sources page: nav, register URL, list and detail from real backend', async
   await uiLogin(page)
 
   // sidebar nav entry + canonical route
-  await page.getByRole('button', { name: 'Sources', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Rama library', exact: true }).first().click()
   await expect(page).toHaveURL(/\/sources$/)
-  await expect(page.locator('.page-title')).toHaveText('Sources')
+  await expect(page.locator('.page-title')).toHaveText('Rama library')
 
   // register a public URL through the real backend
   const url = `https://example.com/fe03-spec-${Date.now()}`
