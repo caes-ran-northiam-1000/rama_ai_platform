@@ -345,7 +345,7 @@ def test_consolidate_duplicates_preserves_survivor_and_audit_history(svc):
     assert result["consolidated"] == 1
     assert result["superseded_ids"] == [older["context_id"]]
     survivor = svc.get(actor, newer["context_id"])
-    duplicate = svc.get(actor, older["context_id"])
+    duplicate = svc.get(actor, older["context_id"], include_all_status=True)
     assert survivor["status"] == "active"
     assert duplicate["status"] == "superseded"
     assert duplicate["superseded_by"] == newer["context_id"]
