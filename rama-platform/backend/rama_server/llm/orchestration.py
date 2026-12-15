@@ -142,7 +142,7 @@ class ModelProvider:
 
 @dataclass
 class _ProviderHealth:
-    state: str = "healthy"
+    state: str = "unknown"
     successes: int = 0
     failures: int = 0
     consecutive_failures: int = 0
