@@ -310,8 +310,8 @@ def test_semantic_ranker_can_rerank_scoped_memory_candidates(tmp_path):
     service = ContextService(
         tmp_path / "semantic.sqlite3",
         semantic_ranker=lambda query, items: {
-            items[0]["context_id"]: 0.1,
-            items[1]["context_id"]: 0.95,
+            item["context_id"]: (0.95 if item["content"].startswith("beta") else 0.1)
+            for item in items
         },
     )
     actor = _actor()
