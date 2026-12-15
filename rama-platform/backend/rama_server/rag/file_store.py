@@ -83,6 +83,9 @@ class FileVectorStore:
         self._collection_ids_cache: list[str] = []
         self._catalog_key: tuple | None = None
         self._catalog_cache: list[dict] = []
+        self._documents_key: tuple | None = None
+        self._documents_cache: dict[str, dict] = {}
+        self._document_records_cache: dict[str, list[tuple[int, int]]] = {}
 
     def is_active(self) -> bool:
         return self.active_path.exists()
@@ -133,6 +136,145 @@ class FileVectorStore:
             result = self._build_collection_catalog(paths[0])
             self._catalog_key, self._catalog_cache = key, result
             return [dict(row) for row in result]
+
+    def list_documents(self, collection_ids: list[str]) -> list[dict]:
+        """List file-backed source documents represented by canonical records.
+
+        The JSONL knowledge store is authoritative for the shared collections,
+        while ``documents`` in KnowledgeIndex is the lifecycle table for
+        uploaded personal documents. Keep the two views separate and combine
+        them at the API boundary instead of fabricating SQLite rows.
+        """
+        allowed = {str(value) for value in collection_ids if value}
+        if not allowed:
+            return []
+        docs, _ = self._load_document_index()
+        return [dict(row) for row in docs.values()
+                if row["collection_id"] in allowed]
+
+    def get_document(self, document_id: str, collection_ids: list[str]) -> dict | None:
+        docs, _ = self._load_document_index()
+        row = docs.get(str(document_id))
+        if not row or row["collection_id"] not in {str(value) for value in collection_ids}:
+            return None
+        return dict(row)
+
+    def document_preview(self, document_id: str, collection_ids: list[str],
+                         max_chars: int, offset_chars: int = 0) -> dict | None:
+        """Read a bounded excerpt from the canonical records for one document."""
+        docs, record_offsets = self._load_document_index()
+        doc = docs.get(str(document_id))
+        if not doc or doc["collection_id"] not in {str(value) for value in collection_ids}:
+            return None
+
+        record_rows = sorted(record_offsets.get(document_id, ()))
+        start, end = max(0, offset_chars), max(0, offset_chars) + max(1, max_chars)
+        position = 0
+        parts: list[str] = []
+        path = self.knowledge_root / "records.jsonl"
+        with path.open("rb") as stream:
+            for byte_offset, _ in record_rows:
+                stream.seek(byte_offset)
+                row = json.loads(stream.readline())
+                value = str(row.get("text") or "")
+                if not value:
+                    continue
+                segment = ("\n\n" if position else "") + value
+                segment_end = position + len(segment)
+                if segment_end > start and position < end:
+                    part_start = max(start - position, 0)
+                    part_end = min(end - position, len(segment))
+                    if part_start < part_end:
+                        parts.append(segment[part_start:part_end])
+                position = segment_end
+                if position >= end:
+                    break
+        text = "".join(parts)
+        next_offset = start + len(text)
+        total_chars = int(doc.get("chars") or 0)
+        return {
+            "document_id": document_id, "name": doc["name"], "kind": doc["kind"],
+            "status": "ready", "source": "canonical_records", "text": text,
+            "chars": total_chars, "total_output_chars": total_chars,
+            "offset_chars": start, "next_offset_chars": next_offset,
+            "truncated": next_offset < total_chars, "pages": None,
+            "chunks": doc["chunks"], "elements": [],
+        }
+
+    def _load_document_index(self) -> tuple[dict[str, dict], dict[str, list[tuple[int, int]]]]:
+        paths = [self.knowledge_root / name
+                 for name in ("records.jsonl", "lineage.jsonl", "chunks.jsonl")]
+        key = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None
+                    for p in paths)
+        if key == self._documents_key:
+            return self._documents_cache, self._document_records_cache
+
+        if not all(path.is_file() for path in paths):
+            return {}, {}
+
+        lineage_by_record: dict[str, dict] = {}
+        with paths[1].open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                record_id = str(row.get("record_id") or "")
+                document_id = str(row.get("document_id") or "")
+                if record_id and document_id and row.get("status") == "ready":
+                    lineage_by_record[record_id] = row
+
+        docs: dict[str, dict] = {}
+        record_offsets: dict[str, list[tuple[int, int]]] = {}
+        record_documents: dict[str, str] = {}
+        with paths[0].open("rb") as stream:
+            while True:
+                offset = stream.tell()
+                line = stream.readline()
+                if not line:
+                    break
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                record_id = str(row.get("record_id") or "")
+                lineage = lineage_by_record.get(record_id)
+                collection_id = str(row.get("collection") or "")
+                if not lineage or not collection_id:
+                    continue
+                document_id = str(lineage["document_id"])
+                name = str(lineage.get("source_uri") or row.get("title") or "Document")
+                doc = docs.get(document_id)
+                if doc is None:
+                    doc = {
+                        "document_id": document_id, "collection_id": collection_id,
+                        "name": name[:255], "kind": str(row.get("kind") or "document"),
+                        "status": "ready", "created_at": row.get("created_at"),
+                        "bytes": 0, "chars": 0, "chunks": 0,
+                        "source": "canonical",
+                    }
+                    docs[document_id] = doc
+                # A canonical document ID belongs to one collection. Ignore
+                # malformed cross-collection lineage rather than expose it.
+                if doc["collection_id"] != collection_id:
+                    continue
+                text = str(row.get("text") or "")
+                doc["bytes"] += len(text.encode("utf-8"))
+                doc["chars"] += len(text) + (2 if doc["chars"] else 0)
+                record_offsets.setdefault(document_id, []).append((offset, len(line)))
+                record_documents[record_id] = document_id
+
+        with paths[2].open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                document_id = record_documents.get(str(row.get("record_id") or ""))
+                if document_id:
+                    docs[document_id]["chunks"] += 1
+
+        self._documents_key = key
+        self._documents_cache = docs
+        self._document_records_cache = record_offsets
+        return docs, record_offsets
 
     def _build_collection_catalog(self, path: Path) -> list[dict]:
         path = self.knowledge_root / "records.jsonl"

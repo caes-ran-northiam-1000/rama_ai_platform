@@ -17,8 +17,8 @@ import SourceDocumentWorkspace from './SourceDocumentWorkspace'
 
 type RawCol = { collection_id: string; name?: string; description?: string; owner_id?: string | null; scope?: string }
 type RawDoc = { document_id: string; name?: string; filename?: string; kind?: string;
-  status?: string; collection_id?: string; created_at?: number; size?: number; bytes?: number;
-  chunks?: number; sha256?: string; meta?: unknown; ingestion?: string }
+  status?: string; collection_id?: string; created_at?: number | string; size?: number; bytes?: number;
+  chunks?: number; sha256?: string; meta?: unknown; ingestion?: string; source?: string }
 type Hit = { document_id?: string; document_name?: string; name?: string; text?: string;
   snippet?: string; relevance?: number; collection_id?: string }
 
@@ -36,6 +36,7 @@ interface DDoc {
   id: string; name: string; kind: string; size: number; col: string
   stage: number; state: 'ok' | 'busy' | 'fail'; err?: string
   passages: number; added: string; url?: string; sourceId?: string; snapshotId?: string
+  readOnly?: boolean
 }
 const KIND_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word document', xlsx: 'Spreadsheet',
   csv: 'Spreadsheet', txt: 'Text', md: 'Text', py: 'Code', ts: 'Code', js: 'Code' }
@@ -44,7 +45,8 @@ const kindOf = (n: string) => { const ext = n.split('.').pop()?.toLowerCase() ??
 const isMarkdownRecord = (d: DDoc) => d.state !== 'busy' && /\.md$/i.test(d.name)
 const isEditableTextDocument = (d: DDoc) => d.state === 'ok' && Boolean(d.sourceId)
   && /\.(txt|md|markdown|rst|py|pyi|js|jsx|mjs|cjs|ts|tsx|java|c|h|cc|cpp|hpp|go|rs|sh|bash|zsh|sql|ya?ml|toml|xml|css|scss|ini|conf|log)$/i.test(d.name)
-const isEditableRecord = (d: DDoc) => isMarkdownRecord(d) || isEditableTextDocument(d)
+const isEditableRecord = (d: DDoc) => !d.readOnly
+  && (isMarkdownRecord(d) || isEditableTextDocument(d))
 
 function recordOf(value: unknown): Record<string, unknown> | null {
   if (typeof value === 'string') {
@@ -73,6 +75,7 @@ function toDoc(d: RawDoc): DDoc {
     passages: num(d.chunks), added: fmtDate(d.created_at),
     sourceId: typeof meta?.v5_source_id === 'string' ? meta.v5_source_id : undefined,
     snapshotId: typeof meta?.v5_snapshot_id === 'string' ? meta.v5_snapshot_id : undefined,
+    readOnly: d.source === 'canonical',
   }
 }
 
@@ -130,9 +133,10 @@ function useLibrary() {
     const [cr, dr] = await Promise.all([
       intakeSources.collections(), library.allDocuments()])
     if (!cr.ok) { setErr(cr.message ?? 'Failed to load collections.'); return }
+    if (!dr.ok) { setErr(dr.message ?? 'Failed to load library documents.'); return }
     const list = cr.value as unknown as RawCol[]
     setCols(list)
-    const flat = dr.ok ? (dr.value as unknown as RawDoc[]) : []
+    const flat = dr.value as unknown as RawDoc[]
     const out: Record<string, DDoc[]> = {}
     for (const c of list) out[c.collection_id] = []
     for (const d of flat) {
@@ -338,7 +342,7 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
     setEditedText('')
     setPreviewElements([])
     setPrevText('Loading…')
-    const markdown = isMarkdownRecord(d)
+    const markdown = !d.readOnly && isMarkdownRecord(d)
     if (markdown) {
       setLoadingEditor(true)
       setPrevText('Loading the complete Markdown record…')
@@ -684,7 +688,8 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
       </div>
 
       {sel.length > 0 && <div className="lv2-bulk"><b>{sel.length} selected</b><div className="grow" />
-        {sel.length === 1 && <button className="lv2-btn sm" onClick={() => setUpd(L.allDocs.find(d => d.id === sel[0]) ?? null)}>Replace file…</button>}</div>}
+        {sel.length === 1 && !L.allDocs.find(d => d.id === sel[0])?.readOnly &&
+          <button className="lv2-btn sm" onClick={() => setUpd(L.allDocs.find(d => d.id === sel[0]) ?? null)}>Replace file…</button>}</div>}
 
       <div className="lv2-card lv2-tblwrap" role="region" aria-label="Documents">
         <table className="lv2-tbl">
@@ -723,9 +728,9 @@ function FilesTab({ L, q, focusCol, standaloneDocumentId }: {
       <div className="lv2-row lv2-detail-actions">
         <SourceDocumentAction className="lv2-btn" documentId={o.id}
           documentName={o.name} editable={isEditableRecord(o)} />
-        <button className="lv2-btn" disabled={o.state === 'busy'} onClick={() => setUpd(o)}>Replace file…</button>
-        <button type="button" className="lv2-btn danger" disabled={o.state === 'busy'}
-          onClick={() => setDeleteDoc(o)}>Delete</button></div>
+        {!o.readOnly && <button className="lv2-btn" disabled={o.state === 'busy'} onClick={() => setUpd(o)}>Replace file…</button>}
+        {!o.readOnly && <button type="button" className="lv2-btn danger" disabled={o.state === 'busy'}
+          onClick={() => setDeleteDoc(o)}>Delete</button>}</div>
       <h4>Collection</h4><p className="lv2-sub">{cn(o.col)}</p>
       <div className="grow" />
     </aside>}

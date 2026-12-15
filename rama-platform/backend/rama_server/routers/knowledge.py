@@ -122,8 +122,15 @@ def documents(collection_id: str, request: Request,
                limit: int | None = Query(default=None, ge=1, le=1000),
                offset: int = Query(default=0, ge=0),
                p: Principal = Depends(read_dep)) -> list[dict]:
-    _collection_for(request, p, collection_id, write=False)
-    return request.app.state.index.list_documents(collection_id, limit=limit, offset=offset)
+    index = request.app.state.index
+    visible = index.visible_collections(p.user_id)
+    if not any(row["collection_id"] == collection_id for row in visible):
+        raise HTTPException(404, "Collection not found.")
+    output = index.list_documents(collection_id)
+    output.extend(index.file_vector_store.list_documents([collection_id]))
+    output.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    start = max(0, offset)
+    return output[start:start + limit] if limit is not None else output[start:]
 
 
 @router.get("/documents")
@@ -136,8 +143,11 @@ def all_documents(request: Request, p: Principal = Depends(read_dep)) -> list[di
     """
     index = request.app.state.index
     cols = index.visible_collections(p.user_id)
-    return index.list_documents_for_collections(
-        [c["collection_id"] for c in cols])
+    collection_ids = [c["collection_id"] for c in cols]
+    output = index.list_documents_for_collections(collection_ids)
+    output.extend(index.file_vector_store.list_documents(collection_ids))
+    output.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    return output
 
 
 @router.post("/collections/{collection_id}/documents", status_code=202)
@@ -206,10 +216,15 @@ async def upload(collection_id: str, request: Request, file: UploadFile = File(.
 @router.get("/documents/{document_id}")
 def document(document_id: str, request: Request, p: Principal = Depends(read_dep)) -> dict:
     doc = request.app.state.index.get_document(document_id)
-    if not doc:
+    if doc:
+        _collection_for(request, p, doc["collection_id"], write=False)
+        return _document_with_ingestion(request, doc)
+    index = request.app.state.index
+    visible_ids = [col["collection_id"] for col in index.visible_collections(p.user_id)]
+    canonical = index.file_vector_store.get_document(document_id, visible_ids)
+    if not canonical:
         raise HTTPException(404, "Document not found.")
-    _collection_for(request, p, doc["collection_id"], write=False)
-    return _document_with_ingestion(request, doc)
+    return canonical
 
 
 def _document_with_ingestion(request: Request, doc: dict) -> dict:
@@ -346,11 +361,16 @@ def document_preview(document_id: str, request: Request,
     files are deleted after ingest (``delete_after``), so chunks are the
     canonical fallback. Always user-scoped: foreign docs 404.
     """
-    doc = request.app.state.index.get_document(document_id)
-    if not doc:
-        raise HTTPException(404, "Document not found.")
-    _collection_for(request, p, doc["collection_id"], write=False)
     index = request.app.state.index
+    doc = index.get_document(document_id)
+    if not doc:
+        visible_ids = [col["collection_id"] for col in index.visible_collections(p.user_id)]
+        preview = index.file_vector_store.document_preview(
+            document_id, visible_ids, max_chars, offset_chars)
+        if not preview:
+            raise HTTPException(404, "Document not found.")
+        return preview
+    _collection_for(request, p, doc["collection_id"], write=False)
 
     parsed = _preview_from_parsed(request, document_id, p.user_id)
     full_text = str((parsed or {}).get("text") or "")
@@ -434,6 +454,10 @@ def document_preview(document_id: str, request: Request,
 def delete_document(document_id: str, request: Request, p: Principal = Depends(write_dep)) -> dict:
     doc = request.app.state.index.get_document(document_id)
     if not doc:
+        index = request.app.state.index
+        visible_ids = [col["collection_id"] for col in index.visible_collections(p.user_id)]
+        if index.file_vector_store.get_document(document_id, visible_ids):
+            raise HTTPException(409, "Canonical knowledge documents are read-only in the library.")
         raise HTTPException(404, "Document not found.")
     _collection_for(request, p, doc["collection_id"], write=True)
     request.app.state.index.delete_document(document_id)
@@ -447,7 +471,10 @@ async def search(body: SearchBody, request: Request, p: Principal = Depends(read
     if body.page is not None and not body.document_id:
         raise HTTPException(422, "A document_id is required when filtering by page.")
     if body.document_id:
-        doc = request.app.state.index.get_document(body.document_id)
+        index = request.app.state.index
+        doc = index.get_document(body.document_id)
+        if not doc:
+            doc = index.file_vector_store.get_document(body.document_id, ids)
         document_collection_id = str((doc or {}).get("collection_id") or "")
         try:
             accessible = visible_collection_ids(
