@@ -458,3 +458,20 @@ def test_report_to_dict_is_serializable_shape():
     assert data["dispatch"]["succeeded"] == ["t1", "t2", "t3"]
     assert len(data["outcomes"]) == 3
     assert data["outcomes"][0]["handoff"]["status"] == "succeeded"
+
+def test_mission_orchestrator_persists_and_resumes_successful_tasks(tmp_path):
+    from rama_server.v5.execution.checkpoints import InMemoryCheckpointStore
+
+    store = InMemoryCheckpointStore()
+    first, first_shared, _ = _orchestrator(checkpoint_store=store)
+    first_report = first.run()
+    assert first_report.ok()
+    assert len(first_shared["calls"]) == 3
+
+    resumed, resumed_shared, _ = _orchestrator(
+        checkpoint_store=store, resume_from_checkpoints=True,
+    )
+    resumed_report = resumed.run()
+    assert resumed_report.ok()
+    assert resumed_report.dispatch.succeeded == ("t1", "t2", "t3")
+    assert resumed_shared["calls"] == []
