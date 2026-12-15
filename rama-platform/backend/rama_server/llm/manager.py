@@ -320,6 +320,7 @@ class ModelManager:
             backend = self._profile_backends.pop(profile_id, None)
             self._profile_signatures.pop(profile_id, None)
             self._profile_meta.pop(profile_id, None)
+            self._profile_errors.pop(profile_id, None)
             self.provider_registry.unregister(profile_id)
         if (backend is not None and backend is not self.backend
                 and backend is not self._fallback_backend):
