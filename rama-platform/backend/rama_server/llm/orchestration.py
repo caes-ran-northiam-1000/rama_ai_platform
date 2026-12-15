@@ -543,6 +543,8 @@ class ModelRouter:
                         return
                     emitted = True
                     yield event
+                if last_error is not None:
+                    continue
                 return
             except Exception as exc:
                 last_error = exc
