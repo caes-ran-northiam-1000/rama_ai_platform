@@ -665,3 +665,130 @@ def test_native_tool_or_schema_http_requests_are_cancelled(backend_name):
         assert backend.client.cancelled
 
     asyncio.run(scenario())
+
+
+def test_gemini_native_media_operations_use_supported_audio_and_image_payloads():
+    import base64
+    import wave
+    import io
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.capabilities import adapter_supports
+
+    pcm = b"\\x00\\x00" * 240
+    class Response:
+        status_code = 200
+        text = ""
+        def __init__(self, payload):
+            self.payload = payload
+        def json(self):
+            return self.payload
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+        async def post(self, path, headers, json):
+            self.calls.append((path, json))
+            if len(self.calls) == 1:
+                payload = {"candidates": [{"content": {"parts": [
+                    {"text": "hello from audio"}
+                ]}}], "usageMetadata": {"promptTokenCount": 10}}
+            elif len(self.calls) == 2:
+                payload = {"candidates": [{"content": {"parts": [
+                    {"inlineData": {"mimeType": "audio/pcm;rate=24000",
+                                    "data": base64.b64encode(pcm).decode()}}
+                ]}}]}
+            else:
+                payload = {"candidates": [{"content": {"parts": [
+                    {"inlineData": {"mimeType": "image/png",
+                                    "data": base64.b64encode(b"png-data").decode()}}
+                ]}}]}
+            return Response(payload)
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "gemini", "gemini-test"
+    backend.base_url, backend.api_key = "https://generativelanguage.googleapis.com", "test-key"
+    backend.client = Client()
+
+    async def scenario():
+        transcript = await backend.transcribe_audio(
+            b"wav-data", filename="clip.wav", media_type="audio/wav",
+            language="en")
+        audio, audio_type = await backend.synthesize_speech(
+            "Hello Rama", voice="alloy", response_format="auto")
+        image = await backend.generate_image("A mountain landscape", n=1)
+        assert transcript["text"] == "hello from audio"
+        assert audio_type == "audio/wav"
+        with wave.open(io.BytesIO(audio), "rb") as wav:
+            assert wav.getframerate() == 24000
+            assert wav.getnchannels() == 1
+            assert wav.readframes(240) == pcm
+        assert image["data"][0]["mime_type"] == "image/png"
+        assert base64.b64decode(image["data"][0]["b64_json"]) == b"png-data"
+        calls = backend.client.calls
+        assert all(":generateContent" in path for path, _ in calls)
+        assert calls[1][1]["generationConfig"]["responseModalities"] == ["AUDIO"]
+        assert calls[1][1]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Kore"
+        assert calls[2][1]["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
+
+    asyncio.run(scenario())
+    assert adapter_supports({"backend": "gemini"}, "audio-out")
+    assert adapter_supports({"backend": "gemini"}, "image-gen")
+
+
+def test_gemini_media_rejects_unsupported_native_controls():
+    from rama_server.llm.backends import NativeProviderBackend
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "gemini", "gemini-test"
+    backend.base_url, backend.api_key = "https://generativelanguage.googleapis.com", "test-key"
+
+    async def scenario():
+        with pytest.raises(BackendError, match="does not expose a speed control"):
+            await backend.synthesize_speech("hello", speed=1.2)
+        with pytest.raises(BackendError, match="supports WAV or PCM"):
+            await backend.synthesize_speech("hello", response_format="mp3")
+        with pytest.raises(BackendError, match="only by Gemini"):
+            await OpenAICompatBackend.__new__(OpenAICompatBackend).generate_image("a cat")
+
+    asyncio.run(scenario())
+
+
+def test_echo_local_backend_regression_streams_and_embeds():
+    from rama_server.llm.backends import EchoBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import backend_events, TextDelta, Completed
+
+    backend = EchoBackend()
+    messages = [ChatMessage("user", "local engine regression")]
+    async def scenario():
+        chunks = [chunk async for chunk in backend.stream(
+            messages, GenParams(max_new_tokens=64), threading.Event())]
+        events = [event async for event in backend_events(
+            backend, messages, GenParams(max_new_tokens=64), threading.Event())]
+        vectors = await backend.embed(["local engine regression"])
+        assert "".join(chunks).find("local engine regression") >= 0
+        assert any(isinstance(event, TextDelta) for event in events)
+        assert isinstance(events[-1], Completed)
+        assert len(vectors) == 1 and len(vectors[0]) == 64
+    asyncio.run(scenario())
+
+
+def test_llamacpp_local_engine_streaming_regression():
+    from rama_server.llm.backends import LlamaCppBackend
+    from rama_server.llm.base import GenParams
+
+    class FakeLlama:
+        def create_chat_completion(self, **kwargs):
+            assert kwargs["stream"] is True
+            yield {"choices": [{"delta": {"content": "local "}}]}
+            yield {"choices": [{"delta": {"content": "gguf"}}]}
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.model_path = "/models/test.gguf"
+    backend._lock = threading.Lock()
+    backend.llm = FakeLlama()
+    async def scenario():
+        chunks = [chunk async for chunk in backend.stream(
+            [ChatMessage("user", "hello")], GenParams(), threading.Event())]
+        assert chunks == ["local ", "gguf"]
+    asyncio.run(scenario())
