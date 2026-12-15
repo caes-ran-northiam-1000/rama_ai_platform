@@ -393,3 +393,15 @@ def test_provider_registry_lifecycle_failure_is_reported_without_crashing():
     assert result["ok"] is False
     assert result["lifecycle"] == "failed"
     assert registry.health("broken-init")["failures"] == 1
+
+def test_closed_provider_is_excluded_from_routing():
+    registry = ModelProviderRegistry()
+    provider = candidate("closed")
+    registry.register(provider)
+
+    async def close():
+        return None
+
+    provider.backend.close = close
+    asyncio.run(registry.close("closed"))
+    assert ModelRouter(registry).candidates(ModelRouteRequest()) == []
