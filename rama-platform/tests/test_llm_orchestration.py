@@ -303,3 +303,28 @@ def test_router_cancels_a_provider_read_that_is_still_pending(event_mode):
         assert backend.cancelled
 
     asyncio.run(scenario())
+
+
+def test_provider_circuit_recovers_after_cooldown_and_successful_probe():
+    backend = FakeBackend("recovering", chunks=["ok"])
+    async def health():
+        return {"ok": True, "provider": "recovering"}
+    backend.health = health
+    registry = ModelProviderRegistry(failure_threshold=1, cooldown_s=0.001)
+    registry.register(ModelProvider(
+        provider_id="recovering", backend=backend,
+        capabilities=frozenset({"text"})))
+    registry.record_failure("recovering", BackendError("HTTP 503 unavailable"))
+    assert registry.health("recovering")["state"] == "open"
+
+    async def scenario():
+        await asyncio.sleep(0.01)
+        assert registry.health("recovering")["state"] == "half_open"
+        assert [p.provider_id for p in ModelRouter(registry).candidates(
+            ModelRouteRequest())] == ["recovering"]
+        probe = await registry.probe("recovering")
+        assert probe["ok"] is True
+        assert registry.health("recovering")["state"] == "healthy"
+        assert registry.health("recovering")["consecutive_failures"] == 0
+
+    asyncio.run(scenario())
