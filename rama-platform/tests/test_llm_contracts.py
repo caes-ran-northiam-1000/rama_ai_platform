@@ -544,3 +544,57 @@ def test_native_provider_stream_uses_provider_sse_transport(provider):
     else:
         assert ":streamGenerateContent?alt=sse" in backend.client.url
         assert backend.client.payload["systemInstruction"]["parts"][0]["text"] == "be helpful"
+
+
+def test_openai_compatible_media_operations_validate_and_normalize_responses():
+    class Response:
+        status_code = 200
+        headers = {"content-type": "audio/mpeg"}
+        content = b"mp3-data"
+        text = ""
+
+        def json(self):
+            return {"text": "recognized speech"}
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, path, **kwargs):
+            self.calls.append((path, kwargs))
+            return Response()
+
+    backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+    backend.client = Client()
+
+    async def scenario():
+        transcript = await backend.transcribe_audio(
+            b"wav-data", filename="clip.wav", media_type="audio/wav",
+            language="en")
+        audio, media_type = await backend.synthesize_speech(
+            "Hello Rama", voice="alloy", response_format="mp3")
+        image = await backend.generate_image("A mountain landscape", n=2)
+        assert transcript["text"] == "recognized speech"
+        assert audio == b"mp3-data" and media_type == "audio/mpeg"
+        assert image["data"] == [{"text": "recognized speech"}]
+        assert backend.client.calls[0][0] == "/audio/transcriptions"
+        assert backend.client.calls[0][1]["files"]["file"][0] == "clip.wav"
+        assert backend.client.calls[1][0] == "/audio/speech"
+        assert backend.client.calls[2][0] == "/images/generations"
+        assert backend.client.calls[2][1]["json"]["n"] == 2
+
+    asyncio.run(scenario())
+
+
+def test_openai_compatible_media_operations_reject_invalid_inputs():
+    backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+
+    async def scenario():
+        with pytest.raises(BackendError, match="non-empty file"):
+            await backend.transcribe_audio(b"")
+        with pytest.raises(BackendError, match="non-empty text"):
+            await backend.synthesize_speech(" ")
+        with pytest.raises(BackendError, match="between 1 and 4"):
+            await backend.generate_image("a cat", n=5)
+
+    asyncio.run(scenario())
