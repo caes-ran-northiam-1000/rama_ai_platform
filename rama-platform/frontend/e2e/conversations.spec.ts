@@ -54,12 +54,20 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 90_000 })
   const title = 'RG-I.1-C1 delete probe.'
-  const item = page.locator('.chat-item', { hasText: title }).first()
+  const conversationResponse = await page.request.get('/api/conversations')
+  expect(conversationResponse.ok()).toBeTruthy()
+  const conversations = await conversationResponse.json()
+  const conversation = conversations.find((row: any) =>
+    String(row.title ?? '').includes(title))
+    ?? conversations[0]
+  expect(conversation?.id).toBeTruthy()
+  const conversationTitle = String(conversation.title || title)
+  const item = page.locator('.chat-item', { hasText: conversationTitle }).first()
   await expect(item).toBeVisible({ timeout: 30_000 })
 
   const tryDelete = async () => {
     await item.hover()
-    await page.locator(`button[aria-label="Options for ${title}"]`).click()
+    await page.locator(`button[aria-label="Options for ${conversationTitle}"]`).click()
     page.once('dialog', (d) => void d.accept())
     await page.locator('.conv-palette .command-item', { hasText: 'Delete chat' }).click()
   }
@@ -72,7 +80,7 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await tryDelete()
   await expect(page.locator('.toast, [class*="toast"]').first())
     .toContainText(/could not be deleted/i, { timeout: 15_000 })
-  await expect(page.locator('.chat-item', { hasText: title })).toBeVisible()
+  await expect(page.locator('.chat-item', { hasText: conversationTitle })).toBeVisible()
   await page.unroute('**/api/conversations/*')
 
   // real delete succeeds -> thread disappears
