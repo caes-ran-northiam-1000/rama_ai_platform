@@ -305,3 +305,46 @@ def test_context_query_ranks_by_term_coverage(svc):
     result = svc.retrieve(actor, query="semantic retrieval vector", limit=10)
     assert result["items"][0]["content"] == "semantic retrieval uses vector ranking"
     assert result["count"] == 2
+
+def test_semantic_ranker_can_rerank_scoped_memory_candidates(tmp_path):
+    service = ContextService(
+        tmp_path / "semantic.sqlite3",
+        semantic_ranker=lambda query, items: {
+            items[0]["context_id"]: 0.1,
+            items[1]["context_id"]: 0.95,
+        },
+    )
+    actor = _actor()
+    first = service.create(actor, "alpha shared topic", kind="fact")
+    second = service.create(actor, "beta shared topic", kind="fact")
+    result = service.retrieve(actor, query="shared topic")
+    assert result["items"][0]["context_id"] == second["context_id"]
+    assert result["retrieval"]["semantic"] is True
+
+
+def test_semantic_ranker_failure_falls_back_to_lexical_retrieval(tmp_path):
+    def broken_ranker(query, items):
+        raise RuntimeError("embedding service unavailable")
+
+    service = ContextService(tmp_path / "semantic-fallback.sqlite3",
+                             semantic_ranker=broken_ranker)
+    actor = _actor()
+    service.create(actor, "shared lexical topic", kind="fact")
+    result = service.retrieve(actor, query="shared topic")
+    assert result["count"] == 1
+    assert result["retrieval"]["semantic"] is False
+    assert result["retrieval"]["semantic_error"] == "RuntimeError"
+
+
+def test_consolidate_duplicates_preserves_survivor_and_audit_history(svc):
+    actor = _actor()
+    older = svc.create(actor, "Prefers concise answers", kind="fact")
+    newer = svc.create(actor, "  PREFERS concise answers  ", kind="fact")
+    result = svc.consolidate_duplicates(actor)
+    assert result["consolidated"] == 1
+    assert result["superseded_ids"] == [older["context_id"]]
+    survivor = svc.get(actor, newer["context_id"])
+    duplicate = svc.get(actor, older["context_id"])
+    assert survivor["status"] == "active"
+    assert duplicate["status"] == "superseded"
+    assert duplicate["superseded_by"] == newer["context_id"]
