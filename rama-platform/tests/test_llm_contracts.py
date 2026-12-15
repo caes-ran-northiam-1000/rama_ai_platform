@@ -1083,3 +1083,79 @@ def test_provider_streaming_transport_cancels_pending_sse_reads(provider):
         assert backend.client.context.exited
 
     asyncio.run(scenario())
+
+
+def test_llamacpp_local_stream_stops_after_cancellation():
+    from rama_server.llm.backends import LlamaCppBackend
+    from rama_server.llm.base import GenParams
+
+    started = threading.Event()
+    release = threading.Event()
+    class FakeLlama:
+        def create_chat_completion(self, **_kwargs):
+            yield {"choices": [{"delta": {"content": "first"}}]}
+            started.set()
+            release.wait(timeout=1)
+            yield {"choices": [{"delta": {"content": "late"}}]}
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.model_path = "/models/test.gguf"
+    backend._lock = threading.Lock()
+    backend.llm = FakeLlama()
+    cancellation = threading.Event()
+    async def scenario():
+        async def consume():
+            return [chunk async for chunk in backend.stream(
+                [ChatMessage("user", "hello")], GenParams(), cancellation)]
+        task = asyncio.create_task(consume())
+        assert await asyncio.to_thread(started.wait, 0.5)
+        cancellation.set()
+        release.set()
+        chunks = await asyncio.wait_for(task, timeout=0.5)
+        assert chunks == ["first"]
+    asyncio.run(scenario())
+
+
+def test_rama_engine_local_adapter_normalizes_tokens_and_cancels():
+    from types import SimpleNamespace
+    from rama_server.llm.backends import RamaEngineBackend
+    from rama_server.llm.base import GenParams
+
+    started = threading.Event()
+    release = threading.Event()
+    class GenerationConfig:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+    class Engine:
+        def generate_stream(self, _prompt, _config):
+            yield SimpleNamespace(kind="token", text="rama ")
+            started.set()
+            release.wait(timeout=1)
+            yield SimpleNamespace(kind="token", text="late")
+        def cancel_generation(self):
+            self.cancelled = True
+
+    backend = RamaEngineBackend.__new__(RamaEngineBackend)
+    backend._GenerationConfig = GenerationConfig
+    backend.engine = Engine()
+    backend._lock = threading.Lock()
+    cancellation = threading.Event()
+    async def scenario():
+        async def consume():
+            return [chunk async for chunk in backend.stream(
+                [ChatMessage("user", "hello")], GenParams(), cancellation)]
+        task = asyncio.create_task(consume())
+        assert await asyncio.to_thread(started.wait, 0.5)
+        cancellation.set()
+        release.set()
+        chunks = await asyncio.wait_for(task, timeout=0.5)
+        assert chunks == ["rama "]
+        assert backend.engine.cancelled is True
+    asyncio.run(scenario())
+
+
+def test_local_adapters_do_not_claim_remote_native_tool_or_schema_support():
+    from rama_server.llm.capabilities import adapter_supports
+    for backend in ("echo", "llamacpp", "transformers", "rama"):
+        assert not adapter_supports({"backend": backend}, "tool-use")
+        assert not adapter_supports({"backend": backend}, "structured-output")
