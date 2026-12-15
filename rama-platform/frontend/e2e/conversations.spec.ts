@@ -62,6 +62,8 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
     ?? conversations[0]
   expect(conversation?.id).toBeTruthy()
   const conversationTitle = String(conversation.title || title)
+  // Recent conversations are deliberately collapsed by default.
+  await page.locator('.sidebar-recent-toggle').click()
   const item = page.locator('.chat-item', { hasText: conversationTitle }).first()
   await expect(item).toBeVisible({ timeout: 30_000 })
 

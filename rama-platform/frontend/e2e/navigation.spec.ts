@@ -76,11 +76,13 @@ test('chat deep link /chat/:threadId opens the conversation; invalid id recovers
   await page.reload()
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 30_000 })
-  // The direct route and reload above prove the thread is addressable.
-  // Sidebar rows are virtualized and may be absent when the recent-thread
-  // drawer is collapsed; exercise the stable Chats navigation instead.
-  await page.getByRole('button', { name: 'Chats', exact: true }).first().click()
-  await expect(page).toHaveURL(/\/chat$/)
+  // Expand the intentionally collapsed recent-conversation drawer before
+  // selecting a row; hidden rows are not mounted in the DOM.
+  await page.locator('.sidebar-recent-toggle').click()
+  const item = page.locator('.chat-item').first()
+  await expect(item).toBeVisible({ timeout: 15_000 })
+  await item.click()
+  await expect(page).toHaveURL(/\/chat\//)
   // invalid thread id -> URL recovered to /chat, honest state, no leak
   await page.goto('/chat/does-not-exist-000')
   await expect(page).toHaveURL(/\/chat$/, { timeout: 30_000 })
