@@ -75,6 +75,14 @@ class ImageGenerationBody(BaseModel):
     profile_id: str | None = Field(default=None, max_length=80)
 
 
+def _supports_media_operation(backend: Any, operation: str) -> bool:
+    """Only expose media routes for adapters with a real native implementation."""
+    return (
+        getattr(backend, "name", "") in {"openai", "gemini"}
+        and callable(getattr(backend, operation, None))
+    )
+
+
 def _check_media_rate_limit(request: Request, user_id: str) -> None:
     settings = request.app.state.settings
     if not request.app.state.limiter.check(
@@ -257,7 +265,7 @@ async def audio_transcriptions(
     async with _media_profile(request, p.user_id, profile_id):
         backend = request.app.state.models.current_backend
         transcribe = getattr(backend, "transcribe_audio", None)
-        if not callable(transcribe):
+        if not _supports_media_operation(backend, "transcribe_audio"):
             raise HTTPException(501, "The selected model provider does not support audio transcription.")
         try:
             return await transcribe(
@@ -278,7 +286,7 @@ async def audio_speech(
     async with _media_profile(request, p.user_id, body.profile_id):
         backend = request.app.state.models.current_backend
         synthesize = getattr(backend, "synthesize_speech", None)
-        if not callable(synthesize):
+        if not _supports_media_operation(backend, "synthesize_speech"):
             raise HTTPException(501, "The selected model provider does not support speech synthesis.")
         try:
             audio, media_type = await synthesize(
@@ -300,7 +308,7 @@ async def image_generations(
     async with _media_profile(request, p.user_id, body.profile_id):
         backend = request.app.state.models.current_backend
         generate = getattr(backend, "generate_image", None)
-        if not callable(generate):
+        if not _supports_media_operation(backend, "generate_image"):
             raise HTTPException(501, "The selected model provider does not support image generation.")
         try:
             return await generate(
