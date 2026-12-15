@@ -253,3 +253,50 @@ def test_router_applies_provider_context_and_output_limits_to_generation():
     assert result == "ok"
     assert provider.backend.last_params.context_length == 4096
     assert provider.backend.last_params.max_new_tokens == 256
+
+
+@pytest.mark.parametrize("event_mode", [False, True])
+def test_router_cancels_a_provider_read_that_is_still_pending(event_mode):
+    class HangingBackend(FakeBackend):
+        def __init__(self):
+            super().__init__("hanging")
+            self.cancelled = False
+
+        async def stream(self, messages, params, cancel) -> AsyncIterator[str]:
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+            if False:
+                yield ""
+
+    backend = HangingBackend()
+    registry = ModelProviderRegistry()
+    registry.register(ModelProvider(
+        provider_id="hanging", backend=backend,
+        capabilities=frozenset({"text"})))
+    router = ModelRouter(registry)
+    cancel = threading.Event()
+
+    async def scenario():
+        if event_mode:
+            from rama_server.llm.contracts import AdapterRequest
+            request = AdapterRequest(
+                messages=[ChatMessage("user", "hello")], params=GenParams(),
+                cancellation=cancel)
+            async def consume():
+                return [event async for event in router.stream_events(
+                    ModelRouteRequest(), request, cancel, timeout_s=5)]
+        else:
+            async def consume():
+                return [chunk async for chunk in router.stream(
+                    ModelRouteRequest(), [ChatMessage("user", "hello")],
+                    GenParams(), cancel, timeout_s=5)]
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0.02)
+        cancel.set()
+        result = await asyncio.wait_for(task, timeout=0.5)
+        assert result == []
+        assert backend.cancelled
+
+    asyncio.run(scenario())
