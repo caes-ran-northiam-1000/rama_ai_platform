@@ -233,3 +233,37 @@ def test_tool_schema_rejects_unsupported_optional_nested_constraint():
     with pytest.raises(BackendError, match="Unsupported JSON Schema"):
         validate_tool_call(ToolCall("call-schema", "lookup", {}), [tool])
 
+
+
+def test_usage_normalizes_total_and_tracks_cache_and_reasoning_tokens():
+    from rama_server.llm.contracts import Usage
+
+    usage = Usage(input_tokens=120, output_tokens=30,
+                  cache_read_tokens=80, cache_write_tokens=10,
+                  reasoning_tokens=12)
+    assert usage.total_tokens == 150
+    assert usage.cache_read_tokens == 80
+    assert usage.cache_write_tokens == 10
+    assert usage.reasoning_tokens == 12
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"input_tokens": True},
+    {"cache_read_tokens": -1},
+    {"reasoning_tokens": 1.5},
+    {"estimated_cost": float("nan")},
+])
+def test_usage_rejects_invalid_accounting_values(kwargs):
+    from rama_server.llm.contracts import Usage
+
+    with pytest.raises(ValueError):
+        Usage(**kwargs)
+
+
+def test_schema_rejects_unhashable_type_and_inapplicable_constraints():
+    from rama_server.llm.contracts import StructuredOutputSpec, parse_structured_output
+
+    with pytest.raises(BackendError, match="Unsupported or missing"):
+        parse_structured_output("{}", StructuredOutputSpec(schema={"type": ["object"]}))
+    with pytest.raises(BackendError, match="String-only"):
+        parse_structured_output("{}", StructuredOutputSpec(schema={"type": "object", "minLength": 1}))
