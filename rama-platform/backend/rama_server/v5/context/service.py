@@ -854,6 +854,7 @@ class ContextService:
         stop_words = {"the", "and", "for", "with", "that", "this", "from", "about"}
         query_terms -= stop_words
         relevance: dict[str, float] = {}
+        lexical_matches: set[str] = set()
         semantic_scores: dict[str, float] = {}
         for row in rows:
             it = self._row_to_item(row)
@@ -896,11 +897,16 @@ class ContextService:
                 continue
             content = (it.get("content") or "").lower()
             if q:
+                item_id = str(it.get("context_id") or it.get("id") or "")
                 if not query_terms:
                     if q not in content:
-                        dropped["inactive"] += 1
-                        continue
-                    score = 1.0
+                        if self._semantic_ranker is None:
+                            dropped["inactive"] += 1
+                            continue
+                        score = 0.0
+                    else:
+                        lexical_matches.add(item_id)
+                        score = 1.0
                 else:
                     content_terms = re.findall(r"[a-z0-9_]{2,}", content)
                     frequencies: dict[str, int] = {}
@@ -908,19 +914,24 @@ class ContextService:
                         frequencies[term] = frequencies.get(term, 0) + 1
                     matched = query_terms.intersection(frequencies)
                     if not matched:
-                        dropped["inactive"] += 1
-                        continue
+                        if self._semantic_ranker is None:
+                            dropped["inactive"] += 1
+                            continue
+                        score = 0.0
+                    else:
+                        lexical_matches.add(item_id)
                     # Lightweight BM25-style relevance: reward query-term
                     # coverage and saturate repeated matches to avoid a long
                     # memory dominating solely because it repeats one word.
                     coverage = len(matched) / len(query_terms)
-                    term_score = sum(
-                        1.0 + (frequency / (frequency + 2.0))
-                        for term, frequency in frequencies.items()
-                        if term in matched
-                    )
-                    phrase_bonus = 1.0 if q in content else 0.0
-                    score = coverage * 2.0 + term_score / max(1, len(query_terms)) + phrase_bonus
+                    if matched:
+                        term_score = sum(
+                            1.0 + (frequency / (frequency + 2.0))
+                            for term, frequency in frequencies.items()
+                            if term in matched
+                        )
+                        phrase_bonus = 1.0 if q in content else 0.0
+                        score = coverage * 2.0 + term_score / max(1, len(query_terms)) + phrase_bonus
                 relevance[str(it.get("context_id") or it.get("id") or "")] = score
             candidates.append(it)
         semantic_used = False
@@ -937,6 +948,11 @@ class ContextService:
                     semantic_used = bool(semantic_scores)
             except Exception as exc:  # lexical retrieval remains available
                 semantic_error = type(exc).__name__
+        if q and not semantic_used and self._semantic_ranker is not None:
+            candidates = [
+                item for item in candidates
+                if str(item.get("context_id") or item.get("id") or "") in lexical_matches
+            ]
         if q:
             candidates.sort(
                 key=lambda item: (
