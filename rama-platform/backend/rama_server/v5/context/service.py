@@ -826,18 +826,20 @@ class ContextService:
         """
         uid = self._actor_id(actor)
         eff_project = project_id or actor.get("project_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            raise ValueError("limit must be a non-negative integer")
+        limit = min(limit, 200)
         now = _utc_now_iso()
         with self.connect() as conn:
+            # This predicate already includes both the actor's own records
+            # and every project-shared record for the bound project. A second
+            # project query here duplicates every shared row in the candidate
+            # set and wastes retrieval budget on repeated context.
             rows = conn.execute(
                 "SELECT * FROM context_items WHERE owner_id=?"
                 " OR (scope='project' AND project_id=?)",
                 (uid, eff_project),
             ).fetchall()
-            rows += conn.execute(
-                "SELECT * FROM context_items WHERE scope='project'"
-                " AND project_id=? AND owner_id!=?",
-                (eff_project, uid),
-            ).fetchall() if eff_project else []
         candidates: list[dict[str, Any]] = []
         dropped = {"expired": 0, "inactive": 0, "out_of_scope": 0,
                    "disputed": 0}
@@ -886,7 +888,7 @@ class ContextService:
                 continue
             candidates.append(it)
         candidates.sort(key=rank_key, reverse=True)
-        selected = candidates[:max(1, min(limit, 200))]
+        selected = candidates[:limit]
         from .model import prompt_lines
         return {
             "schema_version": SCHEMA_VERSION,
