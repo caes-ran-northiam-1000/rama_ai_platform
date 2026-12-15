@@ -116,8 +116,10 @@ test('Journey A — personal mission lifecycle through the real UI', async ({ pa
   // cancel through the UI if still active
   const cancelBtn = page.getByRole('button', { name: 'Cancel mission' })
   if (await cancelBtn.isVisible().catch(() => false)) {
-    page.once('dialog', d => void d.accept())
     await cancelBtn.click()
+    const confirm = page.getByRole('button', { name: 'Cancel mission', exact: true }).last()
+    await expect(confirm).toBeVisible({ timeout: 10_000 })
+    await confirm.click()
     await expect(page.getByText(/Cancellation requested/i)).toBeVisible({ timeout: 10_000 })
   }
   const final = await owner.context.get(`/api/v5/missions/${mid}`)
