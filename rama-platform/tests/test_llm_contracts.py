@@ -262,7 +262,7 @@ def test_gemini_native_structured_output_and_usage_events():
                 }],
                 "usageMetadata": {
                     "promptTokenCount": 7, "candidatesTokenCount": 4,
-                    "totalTokenCount": 11,
+                    "thoughtsTokenCount": 2, "totalTokenCount": 13,
                 },
             }
 
@@ -288,7 +288,10 @@ def test_gemini_native_structured_output_and_usage_events():
     events = asyncio.run(collect())
     assert any(isinstance(event, StructuredOutput)
                and event.value == {"answer": "42"} for event in events)
-    assert any(isinstance(event, Usage) and event.total_tokens == 11
+    assert any(isinstance(event, Usage)
+               and event.input_tokens == 7
+               and event.output_tokens == 6
+               and event.total_tokens == 13
                for event in events)
     assert backend.client.payload["generationConfig"]["responseMimeType"] == "application/json"
     assert backend.client.payload["generationConfig"]["responseSchema"]["type"] == "object"
