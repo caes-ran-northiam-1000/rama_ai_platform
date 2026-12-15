@@ -31,6 +31,7 @@ Integrity rules enforced here (blueprint §2–§4):
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import threading
@@ -39,7 +40,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 
 from ... import dbutil
 from .. import events as v5_events
@@ -148,8 +149,12 @@ class ContextNotFoundError(LookupError):
 class ContextService:
     """SQLite-backed personal-context store (``v5_context.sqlite3``)."""
 
-    def __init__(self, db_path: str | Path):
+    def __init__(
+        self, db_path: str | Path, *,
+        semantic_ranker: Callable[[str, list[dict[str, Any]]], Mapping[str, float]] | None = None,
+    ):
         self.path = Path(db_path)
+        self._semantic_ranker = semantic_ranker
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         with self.connect() as conn:
@@ -849,6 +854,7 @@ class ContextService:
         stop_words = {"the", "and", "for", "with", "that", "this", "from", "about"}
         query_terms -= stop_words
         relevance: dict[str, float] = {}
+        semantic_scores: dict[str, float] = {}
         for row in rows:
             it = self._row_to_item(row)
             # scope binding
@@ -917,10 +923,25 @@ class ContextService:
                     score = coverage * 2.0 + term_score / max(1, len(query_terms)) + phrase_bonus
                 relevance[str(it.get("context_id") or it.get("id") or "")] = score
             candidates.append(it)
+        semantic_used = False
+        semantic_error = None
+        if q and candidates and self._semantic_ranker is not None:
+            try:
+                raw_scores = self._semantic_ranker(q, candidates)
+                if isinstance(raw_scores, Mapping):
+                    for key, value in raw_scores.items():
+                        if (isinstance(value, (int, float))
+                                and not isinstance(value, bool)
+                                and math.isfinite(value)):
+                            semantic_scores[str(key)] = float(value)
+                    semantic_used = bool(semantic_scores)
+            except Exception as exc:  # lexical retrieval remains available
+                semantic_error = type(exc).__name__
         if q:
             candidates.sort(
                 key=lambda item: (
                     rank_key(item)[0], rank_key(item)[1],
+                    semantic_scores.get(str(item.get("context_id") or item.get("id") or ""), -1.0),
                     relevance.get(str(item.get("context_id") or item.get("id") or ""), 0.0),
                     *rank_key(item)[2:],
                 ),
@@ -939,7 +960,72 @@ class ContextService:
             "scope": {"session_id": session_id,
                       "conversation_id": conversation_id,
                       "project_id": eff_project},
+            "retrieval": {"semantic": semantic_used,
+                          "semantic_error": semantic_error,
+                          "lexical": bool(q)},
         }
+
+    def consolidate_duplicates(
+        self, actor: Mapping[str, Any], *, limit: int = 200,
+    ) -> dict[str, Any]:
+        """Supersede exact active duplicates without deleting provenance.
+
+        Consolidation is deliberately conservative: it only groups identical
+        normalized content with the same owner, scope, kind and scope binding.
+        The highest-authority/freshest row survives; duplicates remain in the
+        audit history and point to the surviving context item.
+        """
+        uid = self._actor_id(actor)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        limit = min(limit, 1000)
+        with self._lock, self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM context_items WHERE owner_id=? AND status=? "
+                "ORDER BY updated_at DESC LIMIT ?",
+                (uid, ItemStatus.ACTIVE.value, limit),
+            ).fetchall()
+            groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+            for row in rows:
+                item = self._row_to_item(row)
+                normalized = " ".join(str(item.get("content") or "").casefold().split())
+                if not normalized:
+                    continue
+                key = (
+                    normalized, str(item.get("scope") or ""),
+                    str(item.get("kind") or ""), str(item.get("project_id") or ""),
+                    str(item.get("session_id") or ""),
+                    str(item.get("conversation_id") or ""),
+                )
+                groups.setdefault(key, []).append(item)
+            consolidated = []
+            now = _utc_now_iso()
+            for items in groups.values():
+                if len(items) < 2:
+                    continue
+                items.sort(key=rank_key, reverse=True)
+                survivor = items[0]
+                survivor_id = str(survivor["context_id"])
+                for duplicate in items[1:]:
+                    duplicate_id = str(duplicate["context_id"])
+                    if not self._can_write(duplicate, actor):
+                        continue
+                    conn.execute(
+                        "UPDATE context_items SET status=?, superseded_by=?, "
+                        "updated_at=? WHERE context_id=? AND status=?",
+                        (ItemStatus.SUPERSEDED.value, survivor_id, now,
+                         duplicate_id, ItemStatus.ACTIVE.value),
+                    )
+                    self._audit(conn, duplicate_id, actor, "consolidate_duplicate",
+                                {"survivor": survivor_id})
+                    consolidated.append(duplicate_id)
+            if consolidated:
+                self._audit(conn, None, actor, "consolidate",
+                            {"count": len(consolidated)})
+        return {"consolidated": len(consolidated),
+                "survivors": len({item["context_id"] for items in groups.values()
+                                  if len(items) > 1 for item in items[:1]}),
+                "superseded_ids": consolidated}
 
     # -------------------------------------------------------------- lifecycle
     def sweep_expired(self, actor: Mapping[str, Any] | None = None) -> int:
