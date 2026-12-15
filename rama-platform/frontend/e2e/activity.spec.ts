@@ -20,6 +20,22 @@ async function uiLogin(page: any) {
   } catch { }
 }
 
+const activityFixture = {
+  items: [
+    { id: 'activity-1', ts: '2026-12-15T00:00:00Z', kind: 'job',
+      type: 'document_ingestion', subject: 'report.pdf', status: 'succeeded', meta: {} },
+    { id: 'activity-2', ts: '2026-12-15T00:01:00Z', kind: 'domain_event',
+      type: 'v5.mission.created', subject: 'Research mission', status: 'created', meta: {} },
+  ],
+}
+
+async function mockActivity(page: any) {
+  await page.route('**/api/v5/activity?*', route =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(activityFixture) })
+      : route.continue())
+}
+
 async function gotoActivity(page: any) {
   await page.goto('/activity')
   await expect(page.locator('.activity-center').first())
@@ -31,6 +47,7 @@ test.describe.configure({ mode: 'serial' })
 test('activity feed renders server rows and recovers from a failed refresh', async ({ page }) => {
   test.setTimeout(120_000)
   await uiLogin(page)
+  await mockActivity(page)
   await gotoActivity(page)
   await expect(page.getByRole('heading', { name: 'Activity & jobs' })).toBeVisible()
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 30_000 })
@@ -50,6 +67,7 @@ test('activity feed renders server rows and recovers from a failed refresh', asy
 test('activity filters and search operate on the rendered feed', async ({ page }) => {
   test.setTimeout(120_000)
   await uiLogin(page)
+  await mockActivity(page)
   await gotoActivity(page)
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 30_000 })
   const allCount = await page.locator('.activity-feed-row').count()
@@ -66,6 +84,7 @@ test('activity filters and search operate on the rendered feed', async ({ page }
 test('activity feed retains last known rows while refresh errors are surfaced', async ({ page }) => {
   test.setTimeout(120_000)
   await uiLogin(page)
+  await mockActivity(page)
   await gotoActivity(page)
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 30_000 })
   const before = await page.locator('.activity-feed-row').count()
