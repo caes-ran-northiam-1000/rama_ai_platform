@@ -358,7 +358,7 @@ class OpenAICompatBackend(ModelBackend):
             async with self.client.stream("POST", "/chat/completions", json=payload) as r:
                 if r.status_code >= 400:
                     raise BackendError(f"Upstream HTTP {r.status_code}: {(await r.aread())[:300].decode('utf-8', 'ignore')}")
-                async for line in r.aiter_lines():
+                async for line in _iter_lines_with_cancellation(r.aiter_lines(), cancel):
                     if cancel.is_set():
                         break
                     if not line.startswith("data:"):
