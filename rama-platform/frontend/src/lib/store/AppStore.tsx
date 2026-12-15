@@ -1147,7 +1147,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...createArtifactActions({ artifacts, threads, activeThreadId, setArtifacts, showToast }),
     ...createProjectActions({ projects, tasks, decisions, risks, milestones, setProjects, setTasks, setDecisions, setRisks, setMilestones, showToast, projectUpdateEpochRef }),
   }), [view, prefs, activeThreadId, threads, messages, sources, projects, projectLoadState, tasks, artifacts, decisions, risks, milestones,
-      streaming, streamingThreadId, activeSourceId, previewAttachment, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline, failedSends, retryingFailed,
+      streaming, streamingThreadId, activeSourceId, previewAttachment, readerQuote, feedbackFor, feedbackRatings, commandOpen, onboardingOpen, toast, offline, failedSends, retryingFailed, pendingConfirm,
       attachments, drafts, templates, branches, activeBranch, highlights, savedInsights, a9, user, authReady])
 
   

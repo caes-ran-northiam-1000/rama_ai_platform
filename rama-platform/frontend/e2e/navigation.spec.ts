@@ -77,6 +77,7 @@ test('chat deep link /chat/:threadId opens the conversation; invalid id recovers
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 30_000 })
   // sidebar click on a conversation updates the URL
+  await page.getByRole('button', { name: /Conversations/ }).click()
   const item = page.locator('.chat-item').first()
   await item.click()
   await expect(page).toHaveURL(/\/chat\//)

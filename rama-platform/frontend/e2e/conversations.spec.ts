@@ -53,19 +53,25 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await page.keyboard.press('Enter')
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 90_000 })
-  // Rehydrate the server-persisted conversation list after the stream commit.
+  const title = 'RG-I.1-C1 delete probe.'
+  await expect.poll(async () => {
+    const response = await page.request.get(`${BASE}/api/conversations`)
+    if (!response.ok()) return false
+    const conversations = await response.json()
+    return conversations.some((conversation: { title?: string }) => conversation.title === title)
+  }, { timeout: 30_000 }).toBe(true)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Chats', exact: true }).first())
     .toBeVisible({ timeout: 30_000 })
-  const title = 'RG-I.1-C1 delete probe.'
+  await page.getByRole('button', { name: /Conversations/ }).click()
   const item = page.locator('.chat-item', { hasText: title }).first()
   await expect(item).toBeVisible({ timeout: 30_000 })
 
   const tryDelete = async () => {
     await item.hover()
     await page.locator(`button[aria-label="Options for ${title}"]`).click()
-    page.once('dialog', (d) => void d.accept())
     await page.locator('.conv-palette .command-item', { hasText: 'Delete chat' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete chat' }).click()
   }
 
   // server delete fails -> thread must remain

@@ -41,7 +41,10 @@ TYPES = {
 def _db(request: Request) -> sqlite3.Connection:
     root = Path(request.app.state.settings.data_root)
     root.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(store_path(root, "v5", "v5_studio.sqlite3"))
+    conn = sqlite3.connect(
+        store_path(root, "v5", "v5_studio.sqlite3"),
+        check_same_thread=False,
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("""CREATE TABLE IF NOT EXISTS studio_resources(
         id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, type TEXT NOT NULL,
