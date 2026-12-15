@@ -31,6 +31,7 @@ Integrity rules enforced here (blueprint §2–§4):
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import uuid
@@ -844,6 +845,10 @@ class ContextService:
         dropped = {"expired": 0, "inactive": 0, "out_of_scope": 0,
                    "disputed": 0}
         q = (query or "").strip().lower()
+        query_terms = set(re.findall(r"[a-z0-9_]{2,}", q))
+        stop_words = {"the", "and", "for", "with", "that", "this", "from", "about"}
+        query_terms -= stop_words
+        relevance: dict[str, float] = {}
         for row in rows:
             it = self._row_to_item(row)
             # scope binding
@@ -883,11 +888,46 @@ class ContextService:
                                   now_iso=now):
                 dropped["inactive"] += 1
                 continue
-            if q and q not in (it.get("content") or "").lower():
-                dropped["inactive"] += 1
-                continue
+            content = (it.get("content") or "").lower()
+            if q:
+                if not query_terms:
+                    if q not in content:
+                        dropped["inactive"] += 1
+                        continue
+                    score = 1.0
+                else:
+                    content_terms = re.findall(r"[a-z0-9_]{2,}", content)
+                    frequencies: dict[str, int] = {}
+                    for term in content_terms:
+                        frequencies[term] = frequencies.get(term, 0) + 1
+                    matched = query_terms.intersection(frequencies)
+                    if not matched:
+                        dropped["inactive"] += 1
+                        continue
+                    # Lightweight BM25-style relevance: reward query-term
+                    # coverage and saturate repeated matches to avoid a long
+                    # memory dominating solely because it repeats one word.
+                    coverage = len(matched) / len(query_terms)
+                    term_score = sum(
+                        1.0 + (frequency / (frequency + 2.0))
+                        for term, frequency in frequencies.items()
+                        if term in matched
+                    )
+                    phrase_bonus = 1.0 if q in content else 0.0
+                    score = coverage * 2.0 + term_score / max(1, len(query_terms)) + phrase_bonus
+                relevance[str(it.get("context_id") or it.get("id") or "")] = score
             candidates.append(it)
-        candidates.sort(key=rank_key, reverse=True)
+        if q:
+            candidates.sort(
+                key=lambda item: (
+                    rank_key(item)[0], rank_key(item)[1],
+                    relevance.get(str(item.get("context_id") or item.get("id") or ""), 0.0),
+                    *rank_key(item)[2:],
+                ),
+                reverse=True,
+            )
+        else:
+            candidates.sort(key=rank_key, reverse=True)
         selected = candidates[:limit]
         from .model import prompt_lines
         return {
