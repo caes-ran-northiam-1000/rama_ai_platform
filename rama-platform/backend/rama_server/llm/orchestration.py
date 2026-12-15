@@ -172,7 +172,7 @@ class ModelProvider:
                  (output_tokens, self.output_cost_per_1k, 1000.0),
                  (cached, self.cached_input_cost_per_1k, 1000.0),
                  (cache_write, self.cache_write_cost_per_1k, 1000.0),
-                 (reasoning, self.reasoning_cost_per_1k or self.output_cost_per_1k, 1000.0),
+                 (reasoning, (self.reasoning_cost_per_1k if self.reasoning_cost_per_1k is not None else self.output_cost_per_1k), 1000.0),
                  (media.get("audio_input_units", 0), self.audio_input_cost_per_1k_units, 1000.0),
                  (media.get("audio_output_units", 0), self.audio_output_cost_per_1k_units, 1000.0),
                  (media.get("image_input_units", 0), self.image_input_cost_per_unit, 1.0),
