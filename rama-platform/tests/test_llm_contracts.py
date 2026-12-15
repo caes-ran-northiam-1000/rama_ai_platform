@@ -675,6 +675,13 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
     from rama_server.llm.capabilities import adapter_supports
 
     pcm = b"\\x00\\x00" * 240
+    wav_buffer = io.BytesIO()
+    with wave.open(wav_buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm)
+    wav_bytes = wav_buffer.getvalue()
     class Response:
         status_code = 200
         text = ""
@@ -687,21 +694,20 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         def __init__(self):
             self.calls = []
         async def post(self, path, headers, json):
-            self.calls.append((path, json))
+            self.calls.append((path, headers, json))
             if len(self.calls) == 1:
-                payload = {"candidates": [{"content": {"parts": [
-                    {"text": "hello from audio"}
-                ]}}], "usageMetadata": {"promptTokenCount": 10}}
+                payload = {"output_text": "hello from audio",
+                           "usage": {"input_tokens": 10}}
             elif len(self.calls) == 2:
-                payload = {"candidates": [{"content": {"parts": [
-                    {"inlineData": {"mimeType": "audio/pcm;rate=24000",
-                                    "data": base64.b64encode(pcm).decode()}}
-                ]}}]}
+                payload = {"output_audio": {
+                    "data": base64.b64encode(wav_bytes).decode(),
+                    "mime_type": "audio/wav",
+                }}
             else:
-                payload = {"candidates": [{"content": {"parts": [
-                    {"inlineData": {"mimeType": "image/png",
-                                    "data": base64.b64encode(b"png-data").decode()}}
-                ]}}]}
+                payload = {"output_image": {
+                    "data": base64.b64encode(b"png-data").decode(),
+                    "mime_type": "image/png",
+                }}
             return Response(payload)
 
     backend = NativeProviderBackend.__new__(NativeProviderBackend)
@@ -726,9 +732,11 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         assert base64.b64decode(image["data"][0]["b64_json"]) == b"png-data"
         calls = backend.client.calls
         assert all(":generateContent" in path for path, _ in calls)
-        assert calls[1][1]["generationConfig"]["responseModalities"] == ["AUDIO"]
-        assert calls[1][1]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Kore"
-        assert calls[2][1]["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
+        assert all(path.endswith("/interactions") for path, _, _ in calls)
+        assert calls[1][2]["response_format"] == {"type": "audio"}
+        assert calls[1][2]["generation_config"]["speech_config"] == [{"voice": "Kore"}]
+        assert calls[2][2]["response_format"]["type"] == "image"
+        assert calls[0][1]["Api-Revision"] == "2026-05-20"
 
     asyncio.run(scenario())
     assert adapter_supports({"backend": "gemini"}, "audio-out")
