@@ -130,6 +130,7 @@ class _ProviderHealth:
     last_success_at: float | None = None
     last_failure_at: float | None = None
     open_until: float = 0.0
+    lifecycle: str = "registered"
 
 
 class ModelProviderRegistry:
@@ -170,7 +171,8 @@ class ModelProviderRegistry:
             now = time.monotonic()
             status = "half_open" if state.state == "open" and now >= state.open_until else state.state
             return {
-                "state": status, "successes": state.successes,
+                "state": status, "lifecycle": state.lifecycle,
+                "successes": state.successes,
                 "failures": state.failures,
                 "consecutive_failures": state.consecutive_failures,
                 "latency_ema_ms": state.latency_ema_ms,
@@ -209,6 +211,59 @@ class ModelProviderRegistry:
                 state.open_until = time.monotonic() + self.cooldown_s
             else:
                 state.state = "degraded"
+
+    async def initialize(self, provider_id: str) -> dict[str, Any]:
+        """Initialize one registered backend and expose its lifecycle state."""
+        provider = self.get(provider_id)
+        if provider is None:
+            return {"ok": False, "state": "unregistered"}
+        with self._lock:
+            state = self._health[provider_id]
+            state.lifecycle = "initializing"
+        try:
+            initialize = getattr(provider.backend, "initialize", None)
+            if callable(initialize):
+                await initialize()
+            with self._lock:
+                self._health[provider_id].lifecycle = "ready"
+            return {"ok": True, "provider_id": provider_id,
+                    "lifecycle": "ready", "health": self.health(provider_id)}
+        except Exception as exc:
+            with self._lock:
+                self._health[provider_id].lifecycle = "failed"
+            self.record_failure(provider_id, exc)
+            return {"ok": False, "provider_id": provider_id,
+                    "lifecycle": "failed", "error": str(exc),
+                    "health": self.health(provider_id)}
+
+    async def close(self, provider_id: str) -> dict[str, Any]:
+        """Gracefully close a backend without discarding its health history."""
+        provider = self.get(provider_id)
+        if provider is None:
+            return {"ok": False, "state": "unregistered"}
+        with self._lock:
+            self._health[provider_id].lifecycle = "closing"
+        try:
+            close = getattr(provider.backend, "close", None)
+            if callable(close):
+                await close()
+            with self._lock:
+                self._health[provider_id].lifecycle = "closed"
+            return {"ok": True, "provider_id": provider_id,
+                    "lifecycle": "closed"}
+        except Exception as exc:
+            with self._lock:
+                self._health[provider_id].lifecycle = "failed"
+            self.record_failure(provider_id, exc)
+            return {"ok": False, "provider_id": provider_id,
+                    "lifecycle": "failed", "error": str(exc)}
+
+    async def close_all(self) -> dict[str, dict[str, Any]]:
+        """Close all registered backends, continuing after individual errors."""
+        results: dict[str, dict[str, Any]] = {}
+        for provider in self.providers():
+            results[provider.provider_id] = await self.close(provider.provider_id)
+        return results
 
     async def probe(self, provider_id: str) -> dict[str, Any]:
         provider = self.get(provider_id)
