@@ -118,11 +118,38 @@ class ToolResult:
 
 @dataclass(frozen=True)
 class Usage:
+    """Provider usage with explicit cache, reasoning, and media dimensions.
+
+    input_tokens and output_tokens remain backwards-compatible aggregate
+    buckets. Dimension fields are additive metadata; adapters should avoid
+    counting a dimension twice in those aggregates.
+    """
     input_tokens: int = 0
     output_tokens: int = 0
     total_tokens: int = 0
     estimated_cost: float | None = None
     cost_source: str | None = None
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
+    audio_input_units: float = 0.0
+    audio_output_units: float = 0.0
+    image_input_units: float = 0.0
+    image_output_units: float = 0.0
+    video_input_seconds: float = 0.0
+    provider_metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        integer_dimensions = (self.input_tokens, self.output_tokens, self.total_tokens,
+                              self.cached_input_tokens, self.cache_write_tokens,
+                              self.reasoning_tokens)
+        media_dimensions = (self.audio_input_units, self.audio_output_units,
+                            self.image_input_units, self.image_output_units,
+                            self.video_input_seconds)
+        if any(int(value) < 0 for value in integer_dimensions):
+            raise ValueError("usage token dimensions cannot be negative")
+        if any(float(value) < 0 for value in media_dimensions):
+            raise ValueError("usage media dimensions cannot be negative")
 
 
 @dataclass(frozen=True)
