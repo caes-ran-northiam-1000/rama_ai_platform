@@ -45,12 +45,13 @@ class FakeBackend(ModelBackend):
 
 def candidate(name: str, *, capabilities=frozenset({"text"}),
               quality=0.5, latency=100.0, cost=0.0, local=False,
-              context=8192, output=4096, error=None, chunks=None):
+              context=8192, output=4096, priority=100, error=None, chunks=None):
     return ModelProvider(
         provider_id=name, backend=FakeBackend(name, chunks=chunks, error=error, latency=latency / 1000),
         capabilities=capabilities, context_window=context, max_output_tokens=output,
         input_cost_per_1k=cost, output_cost_per_1k=cost,
         quality_score=quality, expected_latency_ms=latency, is_local=local,
+        priority=priority,
     )
 
 
