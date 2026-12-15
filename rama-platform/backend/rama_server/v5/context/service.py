@@ -811,7 +811,9 @@ class ContextService:
                  include_proposed: bool = False,
                  include_disputed: bool = False,
                  query: str | None = None,
-                 limit: int = 50) -> dict[str, Any]:
+                 limit: int = 50,
+                 semantic_ranker: Callable[[str, list[dict[str, Any]]], Mapping[str, float]] | None = None,
+                 ) -> dict[str, Any]:
         """Scoped context retrieval for a request (blueprint §5.2).
 
         Scope matching — an item is a candidate only when its scope binding
@@ -850,6 +852,7 @@ class ContextService:
         dropped = {"expired": 0, "inactive": 0, "out_of_scope": 0,
                    "disputed": 0}
         q = (query or "").strip().lower()
+        ranker = semantic_ranker if semantic_ranker is not None else self._semantic_ranker
         query_terms = set(re.findall(r"[a-z0-9_]{2,}", q))
         stop_words = {"the", "and", "for", "with", "that", "this", "from", "about"}
         query_terms -= stop_words
@@ -900,7 +903,7 @@ class ContextService:
                 item_id = str(it.get("context_id") or it.get("id") or "")
                 if not query_terms:
                     if q not in content:
-                        if self._semantic_ranker is None:
+                        if ranker is None:
                             dropped["inactive"] += 1
                             continue
                         score = 0.0
@@ -936,9 +939,9 @@ class ContextService:
             candidates.append(it)
         semantic_used = False
         semantic_error = None
-        if q and candidates and self._semantic_ranker is not None:
+        if q and candidates and ranker is not None:
             try:
-                raw_scores = self._semantic_ranker(q, candidates)
+                raw_scores = ranker(q, candidates)
                 if isinstance(raw_scores, Mapping):
                     for key, value in raw_scores.items():
                         if (isinstance(value, (int, float))
@@ -948,7 +951,7 @@ class ContextService:
                     semantic_used = bool(semantic_scores)
             except Exception as exc:  # lexical retrieval remains available
                 semantic_error = type(exc).__name__
-        if q and not semantic_used and self._semantic_ranker is not None:
+        if q and not semantic_used and ranker is not None:
             candidates = [
                 item for item in candidates
                 if str(item.get("context_id") or item.get("id") or "") in lexical_matches
