@@ -35,13 +35,15 @@ const LABELS: Record<string, string> = {
 }
 // config fields per backend: [key, label, placeholder, type?]
 const ROUTING_FIELDS: [string, string, string, string?][] = [
-  ['input_cost_per_1k', 'Input cost / 1K tokens (USD)', '0', 'number'],
-  ['output_cost_per_1k', 'Output cost / 1K tokens (USD)', '0', 'number'],
+  ['input_cost_per_1k', 'Input cost / 1K tokens (USD)', '', 'number'],
+  ['output_cost_per_1k', 'Output cost / 1K tokens (USD)', '', 'number'],
   ['quality_score', 'Routing quality score (0–1)', '0.5', 'number'],
   ['expected_latency_ms', 'Expected latency (ms)', '1000', 'number'],
   ['context_window', 'Context window (tokens)', '8192', 'number'],
   ['max_output_tokens', 'Maximum output tokens', '4096', 'number'],
   ['priority', 'Routing priority (lower wins ties)', '100', 'number'],
+  ['pricing_source', 'Pricing source URL / billing plan', ''],
+  ['pricing_effective_date', 'Pricing effective date (YYYY-MM-DD)', ''],
 ]
 const FIELDS: Record<string, [string, string, string, string?][]> = {
   ollama: [['base_url', 'Server URL', 'http://127.0.0.1:11434'], ['model', 'Model name', 'llama3.1:8b'], ['embedding_model', 'Embedding model', 'nomic-embed-text'], ['context_length', 'Context length', '', 'number'], ...ROUTING_FIELDS],
