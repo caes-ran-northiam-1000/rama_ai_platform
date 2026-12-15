@@ -1051,7 +1051,7 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Gemini native speech synthesis does not expose a numeric speed control.")
         if response_format not in {"auto", "wav", "pcm"}:
             raise BackendError("Gemini speech synthesis supports WAV or PCM output.")
-        model_id = self.model if model == "tts-1" else model
+        model_id = "gemini-3.8-flash-tts" if model == "tts-1" else model
         model_id = model_id.removeprefix("models/")
         voices = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"}
         selected_voice = "Kore" if voice == "alloy" else voice
@@ -1106,7 +1106,7 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Unsupported image size.")
         if not 1 <= n <= 4:
             raise BackendError("Image generation count must be between 1 and 4.")
-        model_id = self.model if model == "gpt-image-1" else model
+        model_id = "gemini-nano-banana-3" if model == "gpt-image-1" else model
         model_id = model_id.removeprefix("models/")
         aspect_ratio = {
             "256x256": "1:1", "512x512": "1:1", "1024x1024": "1:1",
