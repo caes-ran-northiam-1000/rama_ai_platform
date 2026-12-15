@@ -66,6 +66,86 @@ and its environment examples. Keep local secrets, credentials, databases, and
 user uploads out of Git. Configure the data root and feature flags explicitly
 for the environment rather than assuming a developer's local state.
 
+## Rama knowledge ingestion and storage
+
+Rama has a source-intake pipeline for newly registered URLs and uploaded files,
+plus a file-backed canonical store for shared knowledge records. These paths
+meet at collection-aware retrieval, but they do not persist records in exactly
+the same way.
+
+### From source to indexed content
+
+The Library intake flow separates source capture from indexing:
+
+1. **Register:** Rama creates an owner-scoped source entry for a URL or file.
+2. **Capture:** Rama fetches the URL or copies the upload into an immutable,
+   versioned snapshot. Capture records the content hash, byte count, origin,
+   and fetch time. Re-indexing later uses the captured bytes rather than
+   fetching a URL again.
+3. **Import:** Rama associates the captured snapshot with a knowledge
+   collection and creates a document row. Import does not parse or embed the
+   document.
+4. **Index:** The parser extracts text and structure, divides the result into
+   retrieval chunks, and writes the indexed content and provenance. An
+   ingestion failure is recorded against the document instead of leaving it
+   indefinitely in a processing state.
+
+The implementation lives in
+[`v5/intake/service.py`](backend/rama_server/v5/intake/service.py),
+[`routers/knowledge.py`](backend/rama_server/routers/knowledge.py), and
+[`rag/ingest.py`](backend/rama_server/rag/ingest.py). Parsers and supported
+file extensions are defined under `backend/rama_server/rag/`.
+
+### Where content and metadata live
+
+All paths below are relative to Rama's configured `data_root` (normally the
+platform's local `data/` directory).
+
+| Data | Location | Purpose |
+|---|---|---|
+| Intake registry and snapshot metadata | `v5_intake.sqlite3` | Tracks source ownership, lifecycle status, captured versions, hashes, and the relative path to each snapshot. |
+| Captured source bytes | `platform/intake/snapshots/` | Retains immutable file or URL snapshots used for parsing and later re-indexing. |
+| Uploaded document index | `knowledge.sqlite3` | Stores collections, document lifecycle state, parsed chunks, and FTS5 text-search data. |
+| RAG+ projections | Tables in `knowledge.sqlite3` such as `ragplus_records`, `ragplus_lineage`, `ragplus_chunks`, and `ragplus_vectors` | Holds normalized records, source lineage, chunk projections, and optional SQLite vector values. |
+| Canonical shared knowledge corpus | `knowledge_store/records.jsonl`, `lineage.jsonl`, and `chunks.jsonl` | Stores shared records, their source/document lineage, and the chunks used by the file-backed retrieval index. When that store is active, its files are authoritative for the shared collection catalog. |
+| External vector index | `vector_store/<model>/vectors.npy`, `ids.json`, and `manifest.json` | Stores the vector matrix, the matching chunk IDs, and model/dimension/count/checksum metadata. |
+| Active vector selection | `vector_store/active.json` | Selects the model directory used for vector retrieval. |
+| Legacy embedding shards | `embeddings/<collection_id>.sqlite3` | Compatibility storage used by older per-collection embedding operations. |
+
+The intake lifecycle and the canonical shared corpus are separate storage
+paths. A captured upload is not automatically a canonical JSONL record; it is
+first represented as an imported document in the knowledge index. The Library
+API combines document rows from the SQLite index and canonical file store for
+display, while applying the caller's visible-collection scope.
+
+### Text search and vector operations
+
+Normal indexing parses and chunks content and makes it available to lexical
+search. The standard ingestion path defers embedding generation; the
+`embed_texts` helper can embed chunks in batches when a caller explicitly
+enables it. SQLite also has optional model-tagged vectors and legacy embedding
+shards.
+
+The canonical file-vector index is generated separately by an administrator
+through `POST /api/knowledge/vector-store/generate`. Generation reads
+`knowledge_store/chunks.jsonl`, embeds chunks in batches of 32 by default, and
+writes float32 vectors whose rows correspond to the IDs in `ids.json`. The
+manifest records the model, dimensionality, row count, and checksums. The
+`POST /api/knowledge/vector-store/activate` endpoint validates a completed
+index and updates `active.json`. Changed-only generation can reuse vectors for
+chunks whose content hash has not changed.
+
+At retrieval time, an active file-vector index ranks chunks using query
+embeddings from the selected model. The model and vector dimensions must be
+compatible. If no file-vector index is active, the knowledge index uses its
+FTS5 lexical path. When a vector index is active but query embeddings are
+unavailable or incompatible, Rama reports an embedding mismatch; lexical
+fallback is not automatic in that case. See
+[`rag/file_store.py`](backend/rama_server/rag/file_store.py),
+[`rag/index.py`](backend/rama_server/rag/index.py), and the
+`/api/knowledge/vector-store/status` endpoint for implementation and runtime
+state.
+
 ## Feature boundaries
 
 - The backend is authoritative for identities, authorization, project/tenant
