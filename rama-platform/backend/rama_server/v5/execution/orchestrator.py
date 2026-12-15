@@ -757,6 +757,8 @@ class MissionOrchestrator:
         approval_verifier: ApprovalVerifier | None = None,
         on_event: Callable | None = None,
         on_outcome: Callable[[TaskOutcome], None] | None = None,
+        checkpoint_store: Any | None = None,
+        resume_from_checkpoints: bool = False,
     ) -> None:
         if not isinstance(catalog, CatalogService):
             raise TypeError("catalog must be a CatalogService")
@@ -769,6 +771,29 @@ class MissionOrchestrator:
         self._clock = clock
         self._timed_out = False
 
+        self._checkpoint_store = checkpoint_store
+
+        def persist_outcome(outcome: TaskOutcome) -> None:
+            if self._checkpoint_store is not None:
+                node = graph.node(outcome.task_id)
+                self._checkpoint_store.append(
+                    scope=context.scope,
+                    mission_id=context.mission_id,
+                    task_id=outcome.task_id,
+                    run_id=context.run_id,
+                    input_fingerprint=context.fingerprint_for(node),
+                    state={
+                        "status": outcome.state,
+                        "agent_id": outcome.agent_id,
+                        "profile_key": outcome.profile_key,
+                        "failure_class": outcome.failure_class,
+                    },
+                    metadata={"kind": "agent_task_outcome", "schema_version": SCHEMA_VERSION},
+                    owner=context.actor if context.actor != "system" else None,
+                )
+            if on_outcome is not None:
+                on_outcome(outcome)
+
         self.runtime = AgentJobRuntime(
             mission=context,
             worker=worker,
@@ -778,7 +803,7 @@ class MissionOrchestrator:
             requirement_for=requirement_for,
             resolver=resolver,
             approval_verifier=approval_verifier,
-            on_outcome=on_outcome,
+            on_outcome=persist_outcome,
         )
         self._dispatch = DispatchRun(
             graph=graph,
@@ -788,6 +813,29 @@ class MissionOrchestrator:
             max_parallel=max_parallel,
             on_event=on_event,
         )
+        if resume_from_checkpoints:
+            if checkpoint_store is None:
+                raise ValueError("resume_from_checkpoints requires checkpoint_store")
+            completed: set[str] = set()
+            for entry in plan.entries:
+                envelope = checkpoint_store.latest(
+                    scope=context.scope, mission_id=context.mission_id,
+                    task_id=entry.task_id, run_id=context.run_id,
+                    owner=context.actor if context.actor != "system" else None,
+                )
+                if envelope is None:
+                    continue
+                envelope.validate_context(
+                    mission_id=context.mission_id, task_id=entry.task_id,
+                    run_id=context.run_id,
+                    input_fingerprint=entry.fingerprint,
+                )
+                if envelope.state.get("status") == "succeeded":
+                    if not set(entry.dependencies).issubset(completed):
+                        continue
+                    completed.add(entry.task_id)
+            if completed:
+                self._dispatch.restore_completed(completed)
 
     # ------------------------------------------------------- constructors
 
