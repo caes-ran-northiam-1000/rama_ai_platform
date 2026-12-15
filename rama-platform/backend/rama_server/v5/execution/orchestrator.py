@@ -80,14 +80,15 @@ Node payload conventions (``TaskNode.payload``)
 
 Known gaps (honest, not faked)
 ------------------------------
-- **No durable resume** — the orchestrator is in-memory like
-  ``DispatchRun``; a fresh instance over the same plan re-routes and
-  re-runs. Agent implementations must honor ``TaskNode.idempotent``
-  semantics themselves (the job-runtime retry layer is a later WP).
-- **Synchronous fan-out** — ``max_parallel`` bounds outstanding tasks per
-  wave, but runs execute serially on the calling thread. True concurrent
-  agent execution needs an async/job-runtime adapter behind the same
-  ``AgentJobRuntime`` port shape.
+- **Durable resume is opt-in** — pass a checkpoint store and
+  ``resume_from_checkpoints=True`` to restore checksum- and
+  fingerprint-validated successful tasks. Failed/incomplete tasks are
+  deliberately eligible for re-execution; workers should still honor
+  ``TaskNode.idempotent`` semantics.
+- **Concurrent fan-out is opt-in** — ``concurrent_workers`` bounds worker
+  threads for independent ready tasks. The default remains one worker for
+  deterministic legacy behavior; integrations must ensure their worker
+  adapters and tool gateways are thread-safe.
 - **No coordinator-level retry** — same policy as ``DispatchRun``: a
   terminal ``failed`` blocks dependents; there is no re-dispatch of a
   failed task within one orchestrator run.
@@ -330,6 +331,7 @@ class AgentJobRuntime:
         self._outcomes: dict[str, TaskOutcome] = {}
         self._cancel_all = False
         self._n = 0
+        self._lock = threading.RLock()
 
     # ------------------------------------------------------- port surface
 
@@ -687,8 +689,11 @@ class AgentJobRuntime:
             failure_class=job.failure_class,
             decision=job.decision,
         )
-        self._outcomes[job.task_id] = outcome
-        job.outcome = outcome
+        with self._lock:
+            if job.outcome is not None:
+                return
+            self._outcomes[job.task_id] = outcome
+            job.outcome = outcome
         if self._on_outcome is not None:
             self._on_outcome(outcome)
 
