@@ -39,6 +39,37 @@ def _retryable(exc: BaseException) -> bool:
     return bool(_RETRYABLE.search(str(exc)))
 
 
+_CANCELLED = object()
+
+
+async def _next_with_cancellation(iterator, cancellation: threading.Event,
+                                  timeout_s: float):
+    """Race one async iterator read against cancellation and its deadline."""
+    task = asyncio.create_task(iterator.__anext__())
+    deadline = time.monotonic() + timeout_s
+    try:
+        while not task.done():
+            if cancellation.is_set():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                return _CANCELLED
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                raise TimeoutError("provider stream read timed out")
+            await asyncio.wait({task}, timeout=min(0.025, remaining))
+        if cancellation.is_set():
+            await asyncio.gather(task, return_exceptions=True)
+            return _CANCELLED
+        return task.result()
+    except BaseException:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        raise
+
+
 @dataclass(frozen=True)
 class ModelRouteRequest:
     """Constraints and preferences for selecting a model provider."""
@@ -357,7 +388,9 @@ class ModelRouter:
                     if remaining <= 0:
                         raise TimeoutError(f"provider {provider.provider_id} exceeded {timeout_s:g}s")
                     try:
-                        chunk = await asyncio.wait_for(iterator.__anext__(), timeout=remaining)
+                        chunk = await _next_with_cancellation(iterator, cancel, remaining)
+                        if chunk is _CANCELLED:
+                            return
                     except StopAsyncIteration:
                         self.registry.record_success(provider.provider_id,
                                                       (time.perf_counter() - started) * 1000)
@@ -429,8 +462,10 @@ class ModelRouter:
                         raise TimeoutError(
                             f"provider {provider.provider_id} exceeded {timeout_s:g}s")
                     try:
-                        event = await asyncio.wait_for(
-                            iterator.__anext__(), timeout=remaining)
+                        event = await _next_with_cancellation(
+                            iterator, cancel, remaining)
+                        if event is _CANCELLED:
+                            return
                     except StopAsyncIteration:
                         self.registry.record_success(
                             provider.provider_id, (time.perf_counter() - started) * 1000)
