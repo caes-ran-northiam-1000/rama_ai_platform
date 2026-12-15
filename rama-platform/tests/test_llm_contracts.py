@@ -733,8 +733,10 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         calls = backend.client.calls
         assert all(":generateContent" in path for path, _ in calls)
         assert all(path.endswith("/interactions") for path, _, _ in calls)
+        assert calls[1][2]["model"] == "gemini-3.8-flash-tts"
         assert calls[1][2]["response_format"] == {"type": "audio"}
         assert calls[1][2]["generation_config"]["speech_config"] == [{"voice": "Kore"}]
+        assert calls[2][2]["model"] == "gemini-nano-banana-3"
         assert calls[2][2]["response_format"]["type"] == "image"
         assert calls[0][1]["Api-Revision"] == "2026-05-20"
 
