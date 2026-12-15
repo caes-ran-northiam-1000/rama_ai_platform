@@ -290,8 +290,10 @@ def test_gemini_native_structured_output_and_usage_events():
                and event.value == {"answer": "42"} for event in events)
     assert any(isinstance(event, Usage)
                and event.input_tokens == 7
-               and event.output_tokens == 6
+               and event.output_tokens == 4
+               and event.reasoning_tokens == 2
                and event.total_tokens == 13
+               and event.provider_metadata["thoughtsTokenCount"] == 2
                for event in events)
     assert backend.client.payload["generationConfig"]["responseMimeType"] == "application/json"
     assert backend.client.payload["generationConfig"]["responseSchema"]["type"] == "object"
@@ -917,6 +919,123 @@ def test_provider_reported_cost_takes_precedence_over_configured_rates():
         assert usage.estimated_cost == 0.006
         assert usage.cost_source == "provider_reported"
         assert registry.health("reported")["estimated_cost"] == 0.006
+    asyncio.run(scenario())
+
+
+
+def test_provider_usage_dimensions_are_priced_without_double_counting():
+    from rama_server.llm.backends import EchoBackend
+    from rama_server.llm.orchestration import ModelProvider, ModelRouteRequest
+    from rama_server.llm.contracts import Usage
+
+    provider = ModelProvider(
+        "dimension-pricing", EchoBackend(),
+        input_cost_per_1k=0.002, output_cost_per_1k=0.010,
+        cached_input_cost_per_1k=0.0002,
+        cache_write_cost_per_1k=0.003,
+        reasoning_cost_per_1k=0.010,
+        audio_input_cost_per_1k_units=0.0005,
+        image_output_cost_per_unit=0.04,
+        video_input_cost_per_second=0.01,
+    )
+    usage = Usage(
+        input_tokens=1000, cached_input_tokens=200, cache_write_tokens=100,
+        output_tokens=500, reasoning_tokens=50, total_tokens=1850,
+        audio_input_units=1000, image_output_units=2, video_input_seconds=30,
+        provider_metadata={"provider": "fixture"},
+    )
+    cost = provider.estimated_cost(ModelRouteRequest(), usage=usage)
+    assert cost == pytest.approx(0.38834)
+    assert provider.estimated_cost(ModelRouteRequest(), usage=Usage(
+        image_input_units=1)) is None
+    with pytest.raises(ValueError, match="cannot be negative"):
+        Usage(cached_input_tokens=-1)
+
+
+def test_transformers_cancellation_reaches_generation_and_allows_next_request(monkeypatch):
+    import queue
+    import sys
+    import time
+    import types
+    from rama_server.llm.backends import TransformersBackend
+    from rama_server.llm.base import GenParams
+
+    finished = threading.Event()
+
+    class StoppingCriteria:
+        pass
+
+    class StoppingCriteriaList(list):
+        def __call__(self, *args, **kwargs):
+            return any(item(*args, **kwargs) for item in self)
+
+    class Streamer:
+        def __init__(self, *_args, **_kwargs):
+            self.items = queue.Queue()
+        def __iter__(self):
+            while True:
+                item = self.items.get()
+                if item is None:
+                    return
+                yield item
+        def end(self):
+            self.items.put(None)
+        def put_text(self, value):
+            self.items.put(value)
+
+    fake_transformers = types.SimpleNamespace(
+        StoppingCriteria=StoppingCriteria,
+        StoppingCriteriaList=StoppingCriteriaList,
+        TextIteratorStreamer=Streamer,
+    )
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+
+    class Batch(dict):
+        def to(self, _device):
+            return self
+
+    class Tokenizer:
+        chat_template = None
+        def __call__(self, *_args, **_kwargs):
+            return Batch(input_ids=[1])
+    class Model:
+        def __init__(self):
+            self.calls = 0
+        def generate(self, streamer, stopping_criteria, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                try:
+                    while not stopping_criteria(None):
+                        time.sleep(0.005)
+                finally:
+                    finished.set()
+                    streamer.end()
+            else:
+                streamer.put_text("ready")
+                streamer.end()
+
+    backend = TransformersBackend.__new__(TransformersBackend)
+    backend.model_ref, backend.device = "fake", "cpu"
+    backend.tokenizer, backend.model = Tokenizer(), Model()
+    backend._lock = threading.Lock()
+
+    async def scenario():
+        cancel = threading.Event()
+        async def consume():
+            return [part async for part in backend.stream(
+                [ChatMessage("user", "cancel me")], GenParams(), cancel)]
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0.03)
+        cancel.set()
+        first = await asyncio.wait_for(task, timeout=0.75)
+        assert first == []
+        assert finished.wait(0.25)
+        next_cancel = threading.Event()
+        second = [part async for part in backend.stream(
+            [ChatMessage("user", "next request")], GenParams(), next_cancel)]
+        assert second == ["ready"]
+        assert backend.model.calls == 2
+
     asyncio.run(scenario())
 
 
