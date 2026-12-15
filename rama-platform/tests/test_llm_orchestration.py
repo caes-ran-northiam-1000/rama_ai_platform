@@ -455,3 +455,16 @@ def test_stream_events_records_usage_once_from_usage_event_or_completion():
     assert usage["output_tokens"] == 4
     assert usage["cache_read_tokens"] == 3
     assert usage["reports"] == 1
+
+def test_model_manager_shutdown_closes_registered_provider_once():
+    manager = ModelManager(Path("."), allowed_hosts=[])
+    backend = manager.backend
+    calls = []
+
+    async def close():
+        calls.append("closed")
+
+    backend.close = close
+    asyncio.run(manager.close())
+    assert calls == ["closed"]
+    assert manager.provider_registry.health("default")["lifecycle"] == "closed"
