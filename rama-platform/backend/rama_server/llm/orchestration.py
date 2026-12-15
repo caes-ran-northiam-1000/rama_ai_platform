@@ -7,6 +7,7 @@ protocol encoding.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import math
 import re
 import threading
@@ -262,7 +263,9 @@ class ModelProviderRegistry:
         try:
             initialize = getattr(provider.backend, "initialize", None)
             if callable(initialize):
-                await initialize()
+                result = initialize()
+                if inspect.isawaitable(result):
+                    await result
             with self._lock:
                 self._health[provider_id].lifecycle = "ready"
             return {"ok": True, "provider_id": provider_id,
@@ -285,7 +288,9 @@ class ModelProviderRegistry:
         try:
             close = getattr(provider.backend, "close", None)
             if callable(close):
-                await close()
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
             with self._lock:
                 self._health[provider_id].lifecycle = "closed"
             return {"ok": True, "provider_id": provider_id,
@@ -298,9 +303,22 @@ class ModelProviderRegistry:
                     "lifecycle": "failed", "error": str(exc)}
 
     async def close_all(self) -> dict[str, dict[str, Any]]:
-        """Close all registered backends, continuing after individual errors."""
+        """Close each unique registered backend once, continuing after errors."""
         results: dict[str, dict[str, Any]] = {}
+        closed_backends: set[int] = set()
         for provider in self.providers():
+            backend_id = id(provider.backend)
+            if backend_id in closed_backends:
+                with self._lock:
+                    state = self._health.get(provider.provider_id)
+                    if state is not None:
+                        state.lifecycle = "closed"
+                results[provider.provider_id] = {
+                    "ok": True, "provider_id": provider.provider_id,
+                    "lifecycle": "closed", "shared_backend": True,
+                }
+                continue
+            closed_backends.add(backend_id)
             results[provider.provider_id] = await self.close(provider.provider_id)
         return results
 
