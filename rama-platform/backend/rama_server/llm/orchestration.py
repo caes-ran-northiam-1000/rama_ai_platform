@@ -377,7 +377,7 @@ class ModelRouter:
             attempted.add(provider.provider_id)
             if on_provider_selected is not None:
                 on_provider_selected(provider.provider_id)
-            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d",
+            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%s local=%s attempt=%d",
                      provider.provider_id, request.strategy,
                      ",".join(sorted(request.capabilities)),
                      (f"{provider.estimated_cost(request):.8f}"
@@ -446,7 +446,7 @@ class ModelRouter:
                 raise BackendError("No provider satisfies the requested event capabilities.")
             provider = ranked[0]
             attempted.add(provider.provider_id)
-            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d mode=events",
+            log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%s local=%s attempt=%d mode=events",
                      provider.provider_id, route.strategy,
                      ",".join(sorted(route.capabilities)),
                      (f"{provider.estimated_cost(route):.8f}"
