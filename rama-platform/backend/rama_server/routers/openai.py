@@ -62,7 +62,7 @@ class SpeechBody(BaseModel):
     model: str = Field(default="tts-1", max_length=200)
     input: str = Field(min_length=1, max_length=20000)
     voice: str = Field(default="alloy", max_length=80)
-    response_format: str = Field(default="mp3", pattern=r"^(mp3|opus|aac|flac|wav|pcm)$")
+    response_format: str = Field(default="auto", pattern=r"^(auto|mp3|opus|aac|flac|wav|pcm)$")
     speed: float = Field(default=1.0, ge=0.25, le=4.0)
     profile_id: str | None = Field(default=None, max_length=80)
 
