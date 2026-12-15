@@ -173,7 +173,7 @@ test('documents: chat response → Save as document → Studio reopen', async ({
 
   // Studio UI: the chat-sourced document is listed and opens with blocks
   await page.goto('/studio')
-  await page.getByRole('tab', { name: 'Documents' }).click()
+  await page.getByRole('tab', { name: 'Create' }).click()
   const card = page.locator('.source-card', { hasText: 'Newton — chat export' })
   await card.getByRole('button', { name: 'Open' }).click()
   await expect(page.getByText(/revision 1/)).toBeVisible({ timeout: 15_000 })
