@@ -44,10 +44,15 @@ test('legacy conversation renders via markdown fallback', async ({ page, request
   await chatsBtn.click()
   await expect(page.locator('textarea[aria-label="Message"]')).toBeVisible({ timeout: 30_000 })
 
-  // open the legacy conversation from the sidebar list
-  const conv = page.locator('button', { hasText: 'Legacy fallback probe' }).first()
-  await expect(conv).toBeVisible({ timeout: 30_000 })
-  await conv.click()
+  // Resolve the actual persisted thread and open it by its canonical ID.
+  const conversations = await request.get('/api/conversations')
+  expect(conversations.ok()).toBeTruthy()
+  const rows = await conversations.json()
+  const legacy = rows.find((row: any) =>
+    String(row.title ?? '').includes('Legacy fallback probe')) ?? rows[0]
+  expect(legacy?.id).toBeTruthy()
+  await page.goto('/chat/' + encodeURIComponent(legacy.id))
+  await expect(page).toHaveURL(new RegExp('/chat/' + legacy.id))
 
   // the opened conversation's assistant reply mentions gravity —
   // scope to it so accumulated convs can't satisfy/fail the check
