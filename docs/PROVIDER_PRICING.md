@@ -12,7 +12,15 @@ Official price references (check them again before changing a production profile
 - Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
 - Gemini: https://ai.google.dev/gemini-api/docs/pricing
 
-For example, the published standard token rates for OpenAI GPT-6.1 Terra ($1 input / $5 output per million tokens) convert to $0.001 / $0.005 per 1,000 tokens. Anthropic Claude Sonnet 5.5 ($2 input / $10 output per million tokens) converts to $0.002 / $0.010 per 1,000 tokens. These are examples of the conversion, not defaults: rates can change and model/region/tier selection matters.
+Reference examples checked on 2026-12-15 (USD, standard paid tier, before account/region-specific adjustments):
+
+| Provider / exact model ID | Input / 1K tokens | Output / 1K tokens | Published basis |
+|---|---:|---:|---|
+| OpenAI `gpt-6.1-terra` | $0.001 | $0.005 | $1 / $5 per 1M tokens, standard short-context tier |
+| Anthropic `claude-sonnet-5-5` | $0.002 | $0.010 | $2 / $10 per 1M tokens |
+| Gemini `gemini-4-hydrogen` | $0.0015 | $0.0075 | $1.50 / $7.50 per 1M tokens, standard paid tier |
+
+These are reference calculations, not automatic defaults or universal rates. OpenAI context length and processing tier change rates; Anthropic prompt-cache reads/writes have separate rates; Gemini free/paid, batch/flex/priority tiers and thinking tokens affect billing. The common Rama rate model currently collapses cache and reasoning dimensions into input/output buckets, so those estimates are not invoice-grade. Verify the exact model ID, context length, tier, region and account agreement before configuring a profile.
 
 ## What Rama records
 
