@@ -269,3 +269,32 @@ def test_context_memory_lines_consent_gate(tmp_path):
         c.app.state.accounts.update_preferences(
             uid, {"memory_enabled": False})
         assert context_memory_lines(req, uid) == []
+
+
+def test_project_shared_context_candidates_are_not_duplicated(svc):
+    owner = _actor("owner", project_id="project-1")
+    member = _actor("member", project_id="project-1")
+    svc.create(owner, "owner project context", kind="fact",
+               scope="project", project_id="project-1")
+    svc.create(member, "member project context", kind="fact",
+               scope="project", project_id="project-1")
+
+    result = svc.retrieve(member, project_id="project-1", limit=20)
+    contents = [item["content"] for item in result["items"]]
+    assert contents.count("owner project context") == 1
+    assert contents.count("member project context") == 1
+    assert result["count"] == 2
+
+
+@pytest.mark.parametrize("limit", [-1, 1.5, True, "10"])
+def test_context_retrieval_rejects_invalid_limits(svc, limit):
+    with pytest.raises(ValueError, match="limit must be"):
+        svc.retrieve(_actor(), limit=limit)
+
+
+def test_context_retrieval_zero_limit_returns_no_candidates(svc):
+    svc.create(_actor(), "a context item", kind="fact")
+    result = svc.retrieve(_actor(), limit=0)
+    assert result["items"] == []
+    assert result["count"] == 0
+
