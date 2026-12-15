@@ -414,3 +414,19 @@ def test_closed_provider_is_excluded_from_routing():
     provider.backend.close = close
     asyncio.run(registry.close("closed"))
     assert ModelRouter(registry).candidates(ModelRouteRequest()) == []
+
+def test_provider_registry_accumulates_normalized_usage():
+    from rama_server.llm.contracts import Usage
+
+    registry = ModelProviderRegistry()
+    registry.register(candidate("accounting"))
+    registry.record_usage("accounting", Usage(
+        input_tokens=100, output_tokens=25, cache_read_tokens=40,
+        cache_write_tokens=10, reasoning_tokens=5, estimated_cost=0.012,
+    ))
+    usage = registry.health("accounting")["usage"]
+    assert usage == {
+        "input_tokens": 100, "output_tokens": 25,
+        "cache_read_tokens": 40, "cache_write_tokens": 10,
+        "reasoning_tokens": 5, "estimated_cost": 0.012, "reports": 1,
+    }
