@@ -869,8 +869,8 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
             memories = [m["content"] for m in store.list_memory(p.user_id)][:20]
             # V5 WP-20: scoped personal context (flag-gated; labelled lines,
             # inferred items excluded until user-confirmed)
-            from .v5_context import context_memory_lines
-            memories += context_memory_lines(
+            from .v5_context import context_memory_lines_async
+            memories += await context_memory_lines_async(
                 request, p.user_id, conversation_id=conv_id,
                 project_id=body.project_id)[:10]
 
