@@ -85,6 +85,6 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
 
   // real delete succeeds -> thread disappears
   await tryDelete()
-  await expect(page.locator('.chat-item', { hasText: title }))
+  await expect(page.locator('.chat-item', { hasText: conversationTitle }))
     .toHaveCount(0, { timeout: 15_000 })
 })
