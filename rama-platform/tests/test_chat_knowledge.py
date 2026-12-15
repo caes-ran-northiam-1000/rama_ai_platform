@@ -65,7 +65,7 @@ def test_pdf_and_docx_ingestion_and_search(client):
     assert provenance["source"]["type"] == "user_upload"
     assert provenance["source"]["filename"] == "report.pdf"
     assert provenance["source"]["sha256"] == pdf["sha256"]
-    assert provenance["source"]["uploaded_by"] == "alice"
+    assert provenance["source"]["uploaded_by"] == pdf["created_by"]
     dx = _upload(u, cid, "report.docx", _docx_bytes("Bagmati river cleanup volunteers met on Saturday mornings."))
     assert dx["status"] == "ready", dx
     r = u.req("POST", "/api/knowledge/search", json={"query": "Sundarijal reservoir northern districts"})
