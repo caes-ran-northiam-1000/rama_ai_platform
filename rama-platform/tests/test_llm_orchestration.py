@@ -318,3 +318,38 @@ def test_event_router_never_fails_over_after_response_event():
     assert events[0].text == "partial"
     assert registry.health("event-unused")["successes"] == 0
 
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"input_tokens": True},
+    {"output_tokens": 1.5},
+    {"min_quality": float("nan")},
+    {"min_quality": float("inf")},
+    {"max_latency_ms": float("nan")},
+    {"max_estimated_cost": -0.01},
+])
+def test_route_request_rejects_non_finite_or_malformed_constraints(kwargs):
+    with pytest.raises(ValueError):
+        ModelRouteRequest(**kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"context_window": True},
+    {"max_output_tokens": 0},
+    {"priority": -1},
+    {"quality_score": float("nan")},
+    {"expected_latency_ms": float("inf")},
+    {"input_cost_per_1k": float("nan")},
+])
+def test_provider_rejects_invalid_routing_metadata(kwargs):
+    with pytest.raises(ValueError):
+        candidate("invalid", **kwargs)
+
+
+def test_router_respects_zero_observed_latency_for_latency_constraint():
+    registry = ModelProviderRegistry()
+    provider = candidate("zero-latency", latency=500)
+    registry.register(provider)
+    registry.record_success("zero-latency", 0)
+    assert ModelRouter(registry).candidates(
+        ModelRouteRequest(max_latency_ms=0))[0] is provider
