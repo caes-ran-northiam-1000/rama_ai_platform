@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import pytest
 
 from rama_server.llm.base import (AudioPart, BackendError, ChatMessage, ImagePart, VideoPart,
@@ -74,6 +75,8 @@ def test_provider_event_protocol_rejects_events_after_terminal():
 
 def test_openai_compatible_native_tool_and_structured_output_events():
     class Response:
+        def __init__(self, *_args, **_kwargs):
+            pass
         status_code = 200
         is_error = False
         text = ""
@@ -204,6 +207,7 @@ def test_anthropic_native_tool_call_events_and_payload_mapping():
     from rama_server.llm.contracts import AdapterRequest, Usage
 
     class Response:
+        is_error = False
         status_code = 200
         text = ""
         def json(self):
