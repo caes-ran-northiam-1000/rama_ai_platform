@@ -1,4 +1,5 @@
 import io
+import json
 import time
 
 import docx
@@ -59,6 +60,12 @@ def test_pdf_and_docx_ingestion_and_search(client):
     cid = _collection(u)
     pdf = _upload(u, cid, "report.pdf", _pdf_bytes(FACT))
     assert pdf["status"] == "ready", pdf
+    provenance = json.loads(pdf["meta"])
+    assert provenance["provenance_version"] == 1
+    assert provenance["source"]["type"] == "user_upload"
+    assert provenance["source"]["filename"] == "report.pdf"
+    assert provenance["source"]["sha256"] == pdf["sha256"]
+    assert provenance["source"]["uploaded_by"] == "alice"
     dx = _upload(u, cid, "report.docx", _docx_bytes("Bagmati river cleanup volunteers met on Saturday mornings."))
     assert dx["status"] == "ready", dx
     r = u.req("POST", "/api/knowledge/search", json={"query": "Sundarijal reservoir northern districts"})
