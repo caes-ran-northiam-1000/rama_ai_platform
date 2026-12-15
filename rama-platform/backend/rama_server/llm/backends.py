@@ -981,6 +981,7 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Audio transcription requires a non-empty file.")
         if not media_type.startswith("audio/"):
             raise BackendError("Audio transcription requires an audio media type.")
+        model_id = self.model if model == "whisper-1" else model
         prompt = "Transcribe the supplied audio accurately. Return only the transcript."
         if language:
             prompt += f" The spoken language is {language}."
@@ -1001,7 +1002,7 @@ class NativeProviderBackend(ModelBackend):
         }
         try:
             response = await self.client.post(
-                f"{gemini_base}/models/{self.model}:generateContent",
+                f"{gemini_base}/models/{model_id}:generateContent",
                 headers={"x-goog-api-key": self.api_key}, json=payload)
             if response.status_code >= 400:
                 raise BackendError(
@@ -1016,7 +1017,7 @@ class NativeProviderBackend(ModelBackend):
             ).strip()
             if not transcript:
                 raise BackendError("Gemini returned no audio transcript.")
-            return {"text": transcript, "model": self.model,
+            return {"text": transcript, "model": model_id,
                     "usage": body.get("usageMetadata") or {}}
         except httpx.HTTPError as exc:
             raise BackendError(f"Gemini audio transcription request failed: {exc}") from exc
@@ -1039,6 +1040,7 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Gemini native speech synthesis does not expose a speed control.")
         if response_format not in {"auto", "wav", "pcm"}:
             raise BackendError("Gemini speech synthesis supports WAV or PCM output.")
+        model_id = self.model if model == "tts-1" else model
         voices = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"}
         selected_voice = "Kore" if voice == "alloy" else voice
         if selected_voice not in voices:
@@ -1058,7 +1060,7 @@ class NativeProviderBackend(ModelBackend):
         }
         try:
             response = await self.client.post(
-                f"{gemini_base}/models/{self.model}:generateContent",
+                f"{gemini_base}/models/{model_id}:generateContent",
                 headers={"x-goog-api-key": self.api_key}, json=payload)
             if response.status_code >= 400:
                 raise BackendError(
@@ -1105,6 +1107,7 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Unsupported image size.")
         if not 1 <= n <= 4:
             raise BackendError("Image generation count must be between 1 and 4.")
+        model_id = self.model if model == "gpt-image-1" else model
         aspect_ratio = {
             "256x256": "1:1", "512x512": "1:1", "1024x1024": "1:1",
             "1536x1024": "3:2", "1024x1536": "2:3",
@@ -1121,7 +1124,7 @@ class NativeProviderBackend(ModelBackend):
         }
         try:
             response = await self.client.post(
-                f"{gemini_base}/models/{self.model}:generateContent",
+                f"{gemini_base}/models/{model_id}:generateContent",
                 headers={"x-goog-api-key": self.api_key}, json=payload)
             if response.status_code >= 400:
                 raise BackendError(
@@ -1141,7 +1144,7 @@ class NativeProviderBackend(ModelBackend):
             if not images:
                 raise BackendError("Gemini returned no generated images.")
             return {"created": int(__import__("time").time()), "data": images,
-                    "model": self.model}
+                    "model": model_id}
         except (ValueError, TypeError) as exc:
             raise BackendError(f"Gemini returned malformed image data: {exc}") from exc
         except httpx.HTTPError as exc:
