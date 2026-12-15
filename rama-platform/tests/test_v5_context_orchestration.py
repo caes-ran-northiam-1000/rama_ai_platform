@@ -298,3 +298,10 @@ def test_context_retrieval_zero_limit_returns_no_candidates(svc):
     assert result["items"] == []
     assert result["count"] == 0
 
+def test_context_query_ranks_by_term_coverage(svc):
+    actor = _actor()
+    svc.create(actor, "semantic retrieval uses vector ranking", kind="fact")
+    svc.create(actor, "semantic retrieval improves results", kind="fact")
+    result = svc.retrieve(actor, query="semantic retrieval vector", limit=10)
+    assert result["items"][0]["content"] == "semantic retrieval uses vector ranking"
+    assert result["count"] == 2
