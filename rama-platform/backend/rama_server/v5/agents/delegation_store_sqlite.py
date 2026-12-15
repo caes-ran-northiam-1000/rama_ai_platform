@@ -99,6 +99,66 @@ class SqliteDelegationStore:
                 self._conn.rollback()
                 raise
 
+    def put_delegation(
+        self,
+        child_record: Mapping[str, Any],
+        parent_record: Mapping[str, Any],
+    ) -> None:
+        """Atomically insert a child and append its edge to the current parent.
+
+        The parent is re-read while holding SQLite's write reservation so
+        concurrent delegates cannot overwrite each other's child lists with
+        stale snapshots.
+        """
+        child_id = child_record.get("task_id")
+        parent_id = parent_record.get("task_id")
+        if not isinstance(child_id, str) or not child_id.strip():
+            raise ValueError("child task_id must be a non-empty string")
+        if not isinstance(parent_id, str) or not parent_id.strip():
+            raise ValueError("parent task_id must be a non-empty string")
+        if child_record.get("parent_task_id") != parent_id:
+            raise ValueError("child parent_task_id does not match parent task_id")
+        child_json = json.dumps(dict(child_record), sort_keys=True, default=str)
+        now = _utcnow()
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                if self._conn.execute(
+                    "SELECT 1 FROM v5_delegation_nodes WHERE task_id=?",
+                    (child_id.strip(),),
+                ).fetchone():
+                    raise ValueError(f"delegation task already exists: {child_id}")
+                row = self._conn.execute(
+                    "SELECT record_json FROM v5_delegation_nodes WHERE task_id=?",
+                    (parent_id.strip(),),
+                ).fetchone()
+                if row is None:
+                    raise ValueError(f"delegation parent does not exist: {parent_id}")
+                current_parent = json.loads(row["record_json"])
+                if not isinstance(current_parent, dict):
+                    raise ValueError("stored delegation parent is not an object")
+                children = current_parent.get("children") or []
+                if not isinstance(children, list):
+                    raise ValueError("stored delegation parent children must be a list")
+                if child_id in children:
+                    raise ValueError(f"delegation edge already exists: {child_id}")
+                current_parent["children"] = [*children, child_id]
+                self._conn.execute(
+                    "INSERT INTO v5_delegation_nodes"
+                    " (task_id, record_json, updated_at) VALUES (?,?,?)",
+                    (child_id.strip(), child_json, now),
+                )
+                self._conn.execute(
+                    "UPDATE v5_delegation_nodes SET record_json=?, updated_at=?"
+                    " WHERE task_id=?",
+                    (json.dumps(current_parent, sort_keys=True, default=str),
+                     now, parent_id.strip()),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
     def all(self) -> Iterable[Mapping[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
