@@ -1189,9 +1189,7 @@ def test_openai_native_structured_output_event_and_schema_payload():
     spec = StructuredOutputSpec(
         name="answer", schema={"type": "object", "required": ["answer"],
                                "properties": {"answer": {"type": "string"}}})
-    request = __import__(
-        "rama_server.llm.contracts", fromlist=["AdapterRequest"]
-    ).AdapterRequest(
+    request = AdapterRequest(
         messages=[ChatMessage("user", "answer")], params=GenParams(),
         response_format=spec)
     async def scenario():
