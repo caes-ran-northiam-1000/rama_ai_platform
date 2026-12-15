@@ -11,8 +11,8 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..llm.base import BackendError, ChatMessage, GenParams
@@ -56,6 +56,36 @@ class ChatCompletionBody(BaseModel):
 class EmbeddingsBody(BaseModel):
     model: str = Field(default="rama-embed", max_length=200)
     input: str | list[str]
+
+
+class SpeechBody(BaseModel):
+    model: str = Field(default="tts-1", max_length=200)
+    input: str = Field(min_length=1, max_length=20000)
+    voice: str = Field(default="alloy", max_length=80)
+    response_format: str = Field(default="mp3", pattern=r"^(mp3|opus|aac|flac|wav|pcm)$")
+    speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    profile_id: str | None = Field(default=None, max_length=80)
+
+
+class ImageGenerationBody(BaseModel):
+    model: str = Field(default="gpt-image-1", max_length=200)
+    prompt: str = Field(min_length=1, max_length=20000)
+    n: int = Field(default=1, ge=1, le=4)
+    size: str = Field(default="1024x1024", pattern=r"^(256x256|512x512|1024x1024|1536x1024|1024x1536)$")
+    profile_id: str | None = Field(default=None, max_length=80)
+
+
+def _media_profile(request: Request, user_id: str, profile_id: str | None):
+    """Return a request-scoped model profile after enforcing ownership."""
+    if profile_id is not None:
+        owned = any(
+            str(profile.get("profile_id")) == profile_id
+            and str(profile.get("owner_id")) == user_id
+            for profile in request.app.state.platform.list_profiles()
+        )
+        if not owned:
+            raise HTTPException(404, "Model profile not found.")
+    return request.app.state.models.route_profile(profile_id)
 
 
 def _params(body: ChatCompletionBody) -> dict:
@@ -189,6 +219,75 @@ async def chat_completions(body: ChatCompletionBody, request: Request, p: Princi
     if grounded:
         out["rama"] = {"sources": sources, "citations": final.get("citations"), "follow_ups": final.get("follow_ups")}
     return out
+
+
+@router.post("/audio/transcriptions")
+async def audio_transcriptions(
+    request: Request,
+    file: UploadFile = File(...),
+    model: str = Form(default="whisper-1"),
+    language: str | None = Form(default=None),
+    profile_id: str | None = Form(default=None),
+    p: Principal = Depends(chat_dep),
+) -> dict:
+    """Transcribe an uploaded audio file using the selected provider profile."""
+    payload = await file.read()
+    if not payload:
+        raise HTTPException(400, "Audio file is empty.")
+    if len(payload) > request.app.state.settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(413, "Audio file exceeds the configured upload limit.")
+    async with _media_profile(request, p.user_id, profile_id):
+        backend = request.app.state.models.current_backend
+        transcribe = getattr(backend, "transcribe_audio", None)
+        if not callable(transcribe):
+            raise HTTPException(501, "The selected model provider does not support audio transcription.")
+        try:
+            return await transcribe(
+                payload, filename=file.filename or "audio.wav",
+                media_type=file.content_type or "application/octet-stream",
+                model=model, language=language)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from None
+
+
+@router.post("/audio/speech")
+async def audio_speech(
+    body: SpeechBody, request: Request,
+    p: Principal = Depends(chat_dep),
+) -> Response:
+    """Synthesize speech with an audio-capable selected provider profile."""
+    async with _media_profile(request, p.user_id, body.profile_id):
+        backend = request.app.state.models.current_backend
+        synthesize = getattr(backend, "synthesize_speech", None)
+        if not callable(synthesize):
+            raise HTTPException(501, "The selected model provider does not support speech synthesis.")
+        try:
+            audio, media_type = await synthesize(
+                body.input, model=body.model, voice=body.voice,
+                response_format=body.response_format, speed=body.speed)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from None
+    return Response(content=audio, media_type=media_type,
+                    headers={"Cache-Control": "no-store"})
+
+
+@router.post("/images/generations")
+async def image_generations(
+    body: ImageGenerationBody, request: Request,
+    p: Principal = Depends(chat_dep),
+) -> dict:
+    """Generate images with an image-capable selected provider profile."""
+    async with _media_profile(request, p.user_id, body.profile_id):
+        backend = request.app.state.models.current_backend
+        generate = getattr(backend, "generate_image", None)
+        if not callable(generate):
+            raise HTTPException(501, "The selected model provider does not support image generation.")
+        try:
+            return await generate(
+                body.prompt, model=body.model, size=body.size, n=body.n)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from None
+
 
 
 @router.post("/embeddings")
