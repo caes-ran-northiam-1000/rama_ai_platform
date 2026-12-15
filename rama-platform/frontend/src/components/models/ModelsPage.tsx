@@ -34,11 +34,20 @@ const LABELS: Record<string, string> = {
   transformers: 'Transformers', rama: 'Rama SLM', daemon: 'Rama Daemon', echo: 'Echo (test)',
 }
 // config fields per backend: [key, label, placeholder, type?]
+const ROUTING_FIELDS: [string, string, string, string?][] = [
+  ['input_cost_per_1k', 'Input cost / 1K tokens (USD)', '0', 'number'],
+  ['output_cost_per_1k', 'Output cost / 1K tokens (USD)', '0', 'number'],
+  ['quality_score', 'Routing quality score (0–1)', '0.5', 'number'],
+  ['expected_latency_ms', 'Expected latency (ms)', '1000', 'number'],
+  ['context_window', 'Context window (tokens)', '8192', 'number'],
+  ['max_output_tokens', 'Maximum output tokens', '4096', 'number'],
+  ['priority', 'Routing priority (lower wins ties)', '100', 'number'],
+]
 const FIELDS: Record<string, [string, string, string, string?][]> = {
-  ollama: [['base_url', 'Server URL', 'http://127.0.0.1:11434'], ['model', 'Model name', 'llama3.1:8b'], ['embedding_model', 'Embedding model', 'nomic-embed-text'], ['context_length', 'Context length', '', 'number']],
-  openai: [['base_url', 'Server URL', 'https://api.openai.com/v1'], ['model', 'Model name', 'gpt-4o-mini'], ['api_key', 'API key', 'sk-…', 'password'], ['embedding_model', 'Embedding model', 'text-embedding-3-small']],
-  anthropic: [['base_url', 'API base URL', 'https://api.anthropic.com'], ['model', 'Model name', 'Select a fetched model'], ['api_key', 'API key', '', 'password']],
-  gemini: [['base_url', 'API base URL', 'https://generativelanguage.googleapis.com/v1beta'], ['model', 'Model name', 'Select a fetched model'], ['api_key', 'API key', '', 'password']],
+  ollama: [['base_url', 'Server URL', 'http://127.0.0.1:11434'], ['model', 'Model name', 'llama3.1:8b'], ['embedding_model', 'Embedding model', 'nomic-embed-text'], ['context_length', 'Context length', '', 'number'], ...ROUTING_FIELDS],
+  openai: [['base_url', 'Server URL', 'https://api.openai.com/v1'], ['model', 'Model name', 'gpt-4o-mini'], ['api_key', 'API key', 'sk-…', 'password'], ['embedding_model', 'Embedding model', 'text-embedding-3-small'], ...ROUTING_FIELDS],
+  anthropic: [['base_url', 'API base URL', 'https://api.anthropic.com'], ['model', 'Model name', 'Select a fetched model'], ['api_key', 'API key', '', 'password'], ...ROUTING_FIELDS],
+  gemini: [['base_url', 'API base URL', 'https://generativelanguage.googleapis.com/v1beta'], ['model', 'Model name', 'Select a fetched model'], ['api_key', 'API key', '', 'password'], ...ROUTING_FIELDS],
   llamacpp: [['path', 'Model file path', '/path/to/model.gguf'], ['context_length', 'Context length', '8192', 'number'], ['n_gpu_layers', 'GPU layers (-1 = all)', '-1', 'number'], ['embedding_model', 'Embedding model', '', ]],
   llamacpp_embedding: [['model', 'GGUF embedding model', '/path/to/model.gguf'], ['n_gpu_layers', 'GPU layers (-1 = all)', '-1', 'number'], ['n_ctx', 'Context window', '2048', 'number']],
   transformers: [['path', 'Model name or path', 'Qwen/Qwen2.5-1.5B-Instruct'], ['device', 'Device', 'auto'], ['revision', 'Revision', ''], ['adapter_path', 'Adapter path (LoRA)', '']],
