@@ -472,12 +472,12 @@ class ModelRouter:
                         return
                     if isinstance(event, ProviderError):
                         error = BackendError(event.message)
-                        self.registry.record_failure(provider.provider_id, error)
                         if event.retryable:
                             if emitted:
                                 raise BackendError(
                                     f"Provider {provider.provider_id} returned a retryable "
                                     f"error after emitting an event: {event.message}") from error
+                            self.registry.record_failure(provider.provider_id, error)
                             last_error = error
                             if cancel.is_set() or attempt + 1 >= max(1, int(max_attempts)):
                                 raise BackendError(
@@ -485,6 +485,7 @@ class ModelRouter:
                                     f"the event request: {event.message}") from error
                             await asyncio.sleep(0.1 * (2 ** attempt))
                             break
+                        self.registry.record_failure(provider.provider_id, error)
                         yield event
                         return
                     emitted = True
