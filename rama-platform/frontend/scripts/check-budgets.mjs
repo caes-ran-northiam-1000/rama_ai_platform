@@ -52,10 +52,11 @@ for (const name of readdirSync(DIST)) {
 // Initial bundle = entry chunk + the small always-loaded support chunks
 // (vite browser-external, workers are lazy). Keep it simple: entry + anything
 // index.html also preloads.
-const preloadGzip = [...html.matchAll(/href="([^"]*\.js)"/g)]
+const preloadFiles = [...html.matchAll(/href="([^"]*\.js)"/g)]
   .map(m => join(ROOT, 'dist', m[1].replace(/^\//, '')))
   .filter(f => { try { statSync(f); return true } catch { return false } })
-  .reduce((sum, f) => sum + gzipSync(readFileSync(f)).length / 1024, 0)
+  .map(file => ({ file: file.replace(join(ROOT, 'dist') + '/', ''), kb: gzipSync(readFileSync(file)).length / 1024 }))
+const preloadGzip = preloadFiles.reduce((sum, item) => sum + item.kb, 0)
 
 const initialKb = Math.max(entryGzip, preloadGzip)
 
@@ -63,6 +64,7 @@ console.log(`budget check`)
 console.log(`  initial bundle : ${initialKb.toFixed(0)} kB gzip (budget ${INITIAL_KB} kB)`)
 console.log(`  largest lazy   : ${lazyMax.file} ${lazyMax.kb.toFixed(0)} kB gzip (budget ${LAZY_KB} kB)`)
 console.log(`  lazy total     : ${lazyTotal.toFixed(0)} kB gzip across chunks`)
+if (preloadFiles.length) console.log(`  preloaded      : ${preloadFiles.map(item => `${item.file} (${item.kb.toFixed(0)} kB)`).join(', ')}`)
 
 let failed = false
 if (initialKb > INITIAL_KB) {

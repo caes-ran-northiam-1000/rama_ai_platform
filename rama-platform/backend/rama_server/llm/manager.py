@@ -10,12 +10,17 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from collections.abc import AsyncIterator
 
 from .backends import BackendError, DaemonBackend, EchoBackend, build_backend
-from .base import ChatMessage, GenParams, ModelBackend
+from .base import (AudioPart, ChatMessage, DocumentPart, GenParams, ImagePart,
+                  ModelBackend, TextPart, VideoPart)
+from .capabilities import MODEL_CAPABILITIES, model_adapter_supports
+from .orchestration import ModelProvider, ModelProviderRegistry, ModelRouteRequest, ModelRouter
+from .contracts import AdapterRequest, ProviderEvent, StructuredOutputSpec, ToolDefinition
 
 log = logging.getLogger("rama.models")
 _RETRYABLE_HTTP_STATUS = re.compile(r"\bHTTP (?:408|425|429|5\d\d)\b")
@@ -66,10 +71,139 @@ class ModelManager:
             f"rama_model_profile_{id(self)}", default=None)
         self._request_used_fallback: ContextVar[bool] = ContextVar(
             f"rama_model_fallback_{id(self)}", default=False)
+        self._request_selected_provider: ContextVar[str | None] = ContextVar(
+            f"rama_model_selected_provider_{id(self)}", default=None)
+        self.provider_registry = ModelProviderRegistry()
+        self.model_router = ModelRouter(self.provider_registry)
+        self._register_provider("default", self.backend, "echo", {})
+
+    def _register_provider(self, provider_id: str, backend: ModelBackend,
+                           kind: str, config: dict[str, Any]) -> None:
+        """Publish a warmed backend to the shared capability-aware router."""
+        profile = {"backend": kind, "config": config}
+        stream_method = getattr(type(backend), "stream", None)
+        capabilities = ({"text"} if callable(getattr(backend, "stream", None))
+                        and stream_method is not ModelBackend.stream else set())
+        for capability in MODEL_CAPABILITIES - {"text", "embeddings"}:
+            if capability in {"tool-use", "structured-output"}:
+                native_events = getattr(type(backend), "stream_events", None)
+                if not callable(native_events):
+                    continue
+            if model_adapter_supports(profile, capability):
+                capabilities.add(capability)
+        if getattr(backend, "supports_embeddings", False):
+            capabilities.add("embeddings")
+        info_method = getattr(backend, "info", None)
+        info = info_method() if callable(info_method) else {
+            "backend": kind, "model": getattr(backend, "model", None), "loaded": True,
+        }
+
+        def number(key: str, default: float, low: float, high: float) -> float:
+            try:
+                return min(high, max(low, float(config.get(key, default))))
+            except (TypeError, ValueError):
+                return default
+
+        def integer(keys: tuple[str, ...], default: int) -> int:
+            for key in keys:
+                try:
+                    value = int(config.get(key))
+                    if value > 0:
+                        return value
+                except (TypeError, ValueError):
+                    continue
+            return default
+
+        is_local = (
+            str(config.get("locality") or "").lower() == "local"
+            or (config.get("locality") is None
+                and (config.get("is_local") if isinstance(config.get("is_local"), bool)
+                     else bool(getattr(backend, "is_local", False)))
+                is True)
+        )
+
+        def optional_rate(key: str) -> float | None:
+            raw = config.get(key)
+            if raw is None or str(raw).strip() == "":
+                return 0.0 if is_local else None
+            try:
+                return min(1_000_000.0, max(0.0, float(raw)))
+            except (TypeError, ValueError):
+                return None
+
+        self.provider_registry.unregister(provider_id)
+        self.provider_registry.register(ModelProvider(
+            provider_id=provider_id, backend=backend,
+            capabilities=frozenset(capabilities),
+            context_window=integer(("context_window", "context_length"), 8192),
+            max_output_tokens=integer(("max_output_tokens", "max_new_tokens"), 4096),
+            input_cost_per_1k=optional_rate("input_cost_per_1k"),
+            output_cost_per_1k=optional_rate("output_cost_per_1k"),
+            quality_score=number("quality_score", 0.5, 0.0, 1.0),
+            expected_latency_ms=number("expected_latency_ms", 1000.0, 0.0, 3_600_000.0),
+            is_local=is_local,
+            priority=integer(("priority",), 100),
+            metadata={
+                "backend": kind,
+                "model": info.get("model"),
+                "pricing_source": str(config.get("pricing_source") or "").strip() or None,
+                "pricing_effective_date": str(config.get("pricing_effective_date") or "").strip() or None,
+                "pricing_currency": "USD",
+                "pricing_basis": "local_compute_excluded" if is_local else "configured_per_1k_tokens",
+            },
+        ))
+
+    @staticmethod
+    def _infer_route_request(messages: list[ChatMessage], params: GenParams,
+                             preferred_provider: str) -> ModelRouteRequest:
+        """Infer hard modality requirements and a conservative token budget."""
+        capabilities = {"text"}
+        input_tokens = 0
+        for message in messages:
+            if isinstance(message.content, str):
+                input_tokens += (len(message.content.split()) * 4 + 2) // 3
+                continue
+            text_parts: list[str] = []
+            for part in message.content:
+                if isinstance(part, TextPart):
+                    text_parts.append(part.text)
+                elif isinstance(part, DocumentPart):
+                    capabilities.add("document-in")
+                    text_parts.append(part.text)
+                elif isinstance(part, ImagePart):
+                    capabilities.add("vision")
+                    input_tokens += max(1, int(part.token_estimate or 768))
+                elif isinstance(part, AudioPart):
+                    if part.transcript:
+                        text_parts.append(part.transcript)
+                    else:
+                        capabilities.add("audio-in")
+                elif isinstance(part, VideoPart):
+                    if part.transcript:
+                        text_parts.append(part.transcript)
+                    else:
+                        capabilities.add("video")
+                    if part.frames:
+                        capabilities.add("vision")
+            joined = " ".join(text_parts)
+            input_tokens += (len(joined.split()) * 4 + 2) // 3
+        output_tokens = min(max(1, params.max_new_tokens),
+                            max(1, min(4096, max(2, params.context_length) // 2)))
+        return ModelRouteRequest(
+            capabilities=frozenset(capabilities),
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            preferred_provider=preferred_provider,
+        )
 
     @property
     def current_backend(self) -> ModelBackend:
-        """Backend serving this async request, or Rama's configured default."""
+        """Backend selected for this request, or its active profile/default."""
+        selected_id = self._request_selected_provider.get()
+        if selected_id:
+            selected = self.provider_registry.get(selected_id)
+            if selected is not None:
+                return selected.backend
         profile_id = self._request_profile.get()
         if profile_id and self._request_used_fallback.get():
             return self._fallback_backend
@@ -86,8 +220,15 @@ class ModelManager:
         # a fallback update only while the slot still points at that fallback.
         old = getattr(self, "_backend", None)
         self._backend = value
-        if old is None or getattr(self, "_fallback_backend", None) is old:
+        fallback_updated = old is None or getattr(self, "_fallback_backend", None) is old
+        if fallback_updated:
             self._fallback_backend = value
+            registry = getattr(self, "provider_registry", None)
+            if registry is not None:
+                profile = getattr(self, "profile", {})
+                kind = str(getattr(value, "name", None) or profile.get("backend") or "echo")
+                config = dict(profile.get("config") or {})
+                self._register_provider("default", value, kind, config)
 
     async def warm_profile(self, profile_id: str, kind: str,
                            config: dict[str, Any]) -> dict[str, Any]:
@@ -140,6 +281,7 @@ class ModelManager:
                     raise
             previous = self._profile_backends.get(profile_id)
             self._profile_backends[profile_id] = new
+            self._register_provider(profile_id, new, kind, safe_config)
             self._profile_signatures[profile_id] = signature
             self._profile_meta[profile_id] = {
                 "backend": kind,
@@ -178,6 +320,8 @@ class ModelManager:
             backend = self._profile_backends.pop(profile_id, None)
             self._profile_signatures.pop(profile_id, None)
             self._profile_meta.pop(profile_id, None)
+            self._profile_errors.pop(profile_id, None)
+            self.provider_registry.unregister(profile_id)
         if (backend is not None and backend is not self.backend
                 and backend is not self._fallback_backend):
             try:
@@ -187,19 +331,18 @@ class ModelManager:
 
     @asynccontextmanager
     async def route_profile(self, profile_id: str | None):
-        """Route one request to a hot saved profile; the default stays intact."""
-        if profile_id is None:
-            yield
-            return
-        if profile_id not in self._profile_backends:
+        """Scope model selection and fallback telemetry to one chat request."""
+        if profile_id is not None and profile_id not in self._profile_backends:
             raise BackendError("Selected model is not warm yet. Retry after it finishes loading.")
-        token = self._request_profile.set(profile_id)
+        profile_token = self._request_profile.set(profile_id)
         fallback_token = self._request_used_fallback.set(False)
+        selected_token = self._request_selected_provider.set(None)
         try:
             yield
         finally:
-            self._request_profile.reset(token)
+            self._request_selected_provider.reset(selected_token)
             self._request_used_fallback.reset(fallback_token)
+            self._request_profile.reset(profile_token)
 
     @property
     def request_used_fallback(self) -> bool:
@@ -284,6 +427,7 @@ class ModelManager:
             # only operation that changes the stable fallback backend.
             self._fallback_backend = self.backend
             self._fallback_profile = self.profile
+            self._register_provider("default", self._fallback_backend, kind, model_cfg)
             if self._fallback_backend.supports_embeddings and model_cfg.get("embedding_model"):
                 self.embedder = self._fallback_backend
             elif self.embedder is not None and self.embedder is not self._fallback_backend:
@@ -309,7 +453,10 @@ class ModelManager:
 
     def status(self) -> dict[str, Any]:
         profile_id = self._request_profile.get()
-        if self._request_used_fallback.get():
+        selected_id = self._request_selected_provider.get()
+        if selected_id:
+            profile_id = selected_id if selected_id in self._profile_meta else None
+        elif self._request_used_fallback.get():
             profile_id = None
         backend = self.current_backend
         info = backend.info()
@@ -320,6 +467,7 @@ class ModelManager:
             info["readiness"] = self._daemon_readiness_by_backend.get(id(backend), "unknown")
         active_profile = self._profile_meta.get(profile_id) if profile_id else self._fallback_profile
         return {**info, "profile": active_profile, "last_error": self.last_error,
+                "providers": self.provider_status(),
                 "embedding_model": embedder_info.get("model"),
                 "embedding_backend": embedder_info.get("backend"),
                 "embedding_dimensions": embedder_info.get("dimensions"),
@@ -328,9 +476,60 @@ class ModelManager:
                                                         "concurrency": self._concurrency},
                 "embeddings": bool(self.embedder)}
 
+    def provider_status(self) -> list[dict[str, Any]]:
+        """Return safe routing metadata and health for every registered model."""
+        result = []
+        for provider in self.provider_registry.providers():
+            result.append({
+                "provider_id": provider.provider_id,
+                "backend": provider.backend.name,
+                "model": (provider.backend.info().get("model") if callable(getattr(provider.backend, "info", None)) else None),
+                "capabilities": sorted(provider.capabilities),
+                "context_window": provider.context_window,
+                "max_output_tokens": provider.max_output_tokens,
+                "is_local": provider.is_local,
+                "quality_score": provider.quality_score,
+                "expected_latency_ms": provider.expected_latency_ms,
+                "input_cost_per_1k": provider.input_cost_per_1k,
+                "output_cost_per_1k": provider.output_cost_per_1k,
+                "pricing": {
+                    "source": provider.metadata.get("pricing_source"),
+                    "effective_date": provider.metadata.get("pricing_effective_date"),
+                    "currency": provider.metadata.get("pricing_currency", "USD"),
+                    "basis": provider.metadata.get("pricing_basis"),
+                },
+                "health": self.provider_registry.health(provider.provider_id),
+            })
+        return result
+
+    async def probe_provider(self, provider_id: str) -> dict[str, Any]:
+        """Run an explicit health probe for one registered provider."""
+        return await self.provider_registry.probe(provider_id)
+
     # ---- generation ---------------------------------------------------------
     async def stream(self, messages: list[ChatMessage], params: GenParams,
-                     cancel: threading.Event, queue_timeout: float = 120) -> AsyncIterator[str]:
+                     cancel: threading.Event, queue_timeout: float = 120,
+                     route_request: ModelRouteRequest | None = None,
+                     provider_timeout: float = 600) -> AsyncIterator[str]:
+        profile_id = self._request_profile.get()
+        if route_request is None:
+            # Profiles injected by older embedders/tests may not yet have a
+            # registry entry. Preserve their legacy stream/fallback semantics.
+            if profile_id is not None and self.provider_registry.get(profile_id) is None:
+                route_request = None
+            else:
+                if profile_id is None:
+                    default_provider = self.provider_registry.get("default")
+                    if (default_provider is None
+                            or default_provider.backend is not self._fallback_backend):
+                        fallback_profile = self._fallback_profile or {}
+                        fallback_kind = str(fallback_profile.get("backend") or
+                                             getattr(self._fallback_backend, "name", "echo"))
+                        fallback_config = dict(fallback_profile.get("config") or {})
+                        self._register_provider(
+                            "default", self._fallback_backend, fallback_kind, fallback_config)
+                route_request = self._infer_route_request(
+                    messages, params, profile_id or "default")
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
@@ -346,6 +545,24 @@ class ModelManager:
                     else None)
         emitted = False
         try:
+            if route_request is not None:
+                self._request_selected_provider.set(None)
+                self._request_used_fallback.set(False)
+
+                def selected_provider(provider_id: str) -> None:
+                    self._request_selected_provider.set(provider_id)
+                    self._request_used_fallback.set(
+                        bool(route_request.preferred_provider
+                             and provider_id != route_request.preferred_provider))
+
+                async for chunk in self.model_router.stream(
+                        route_request, messages, params, cancel,
+                        timeout_s=provider_timeout,
+                        on_provider_selected=selected_provider):
+                    if cancel.is_set():
+                        break
+                    yield chunk
+                return
             try:
                 async for chunk in backend.stream(messages, params, cancel):
                     if cancel.is_set():
@@ -369,9 +586,63 @@ class ModelManager:
             self._active -= 1
             self._sem.release()
 
-    async def complete(self, messages: list[ChatMessage], params: GenParams) -> str:
+    async def stream_events(
+        self, messages: list[ChatMessage], params: GenParams,
+        cancel: threading.Event, *,
+        tools: tuple[ToolDefinition, ...] | list[ToolDefinition] = (),
+        tool_choice: str = "auto",
+        response_format: StructuredOutputSpec | None = None,
+        route_request: ModelRouteRequest | None = None,
+        queue_timeout: float = 120,
+        provider_timeout: float = 600,
+    ) -> AsyncIterator[ProviderEvent]:
+        """Stream normalized provider events through the shared model router.
+
+        Tool and schema capabilities become hard routing constraints. A model
+        profile must explicitly declare them and its adapter must implement
+        the corresponding native event transport.
+        """
+        if route_request is None:
+            route_request = self._infer_route_request(
+                messages, params, self._request_profile.get() or "default")
+        required = set(route_request.capabilities)
+        if tools:
+            required.add("tool-use")
+        if response_format is not None:
+            required.add("structured-output")
+        route_request = replace(route_request, capabilities=frozenset(required))
+        adapter_request = AdapterRequest(
+            messages=messages, params=params, tools=tuple(tools),
+            tool_choice=tool_choice, response_format=response_format,
+            cancellation=cancel,
+        )
+        self._waiting += 1
+        try:
+            await asyncio.wait_for(self._sem.acquire(), timeout=queue_timeout)
+        except TimeoutError:
+            raise BackendError("Server busy: generation queue timed out.") from None
+        finally:
+            self._waiting -= 1
+        self._active += 1
+        try:
+            async for event in self.model_router.stream_events(
+                route_request, adapter_request, cancel,
+                timeout_s=provider_timeout,
+            ):
+                if cancel.is_set():
+                    break
+                yield event
+        finally:
+            self._active -= 1
+            self._sem.release()
+
+    async def complete(self, messages: list[ChatMessage], params: GenParams,
+                       route_request: ModelRouteRequest | None = None,
+                       provider_timeout: float = 600) -> str:
         cancel = threading.Event()
-        return "".join([c async for c in self.stream(messages, params, cancel)])
+        return "".join([c async for c in self.stream(
+            messages, params, cancel, route_request=route_request,
+            provider_timeout=provider_timeout)])
 
     async def embed(self, texts: list[str]) -> list[list[float]] | None:
         if not self.embedder:

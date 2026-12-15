@@ -441,6 +441,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // AFTER this bump or every response is discarded as "stale" (empty sidebar).
   const storeUserRef = useRef<string | null | undefined>(undefined)
   const sessionGenRef = useRef(0)
+  // Persistence must wait until the current identity's local namespace has
+  // been hydrated; otherwise the first post-login effect can overwrite
+  // stored drafts with the initial empty React state.
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null)
   useEffect(() => {
     if (!authReady) return
     const uid = user?.user_id ?? null
@@ -452,7 +456,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSavedInsights([]); setA9(A9_DEFAULTS); setActiveThreadId(null)
     resetSourceRegistry()
     manualTitleRef.current = new Set()
-    if (!uid) return
+    if (!uid) {
+      setHydratedUserId(null)
+      return
+    }
     const k = (r: string) => `rama.v1.user.${uid}.${r}`
     setSources(loadArr(k('sources'), []))
     setArtifacts(loadArr(k('artifacts'), []))
@@ -471,6 +478,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const t = localStorage.getItem(k('thread'))
       if (t && !t.startsWith('pending:')) setActiveThreadId(normalizeThreadId(t) || null)
     } catch { /* ignore */ }
+    setHydratedUserId(uid)
   }, [authReady, user])
 
   // ---- workspace data load (only once authenticated) ----
@@ -585,33 +593,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const storeUserId = user?.user_id ?? null
   useEffect(() => {
-    const k = userKey(storeUserId, 'drafts'); if (k && storeUserRef.current === storeUserId) save(k, drafts)
-  }, [drafts, storeUserId])
+    const k = userKey(storeUserId, 'drafts'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, drafts)
+  }, [drafts, storeUserId, hydratedUserId])
   // view intentionally NOT persisted — the URL is authoritative (RG-I.0)
   useEffect(() => {
-    const k = userKey(storeUserId, 'thread'); if (k && storeUserRef.current === storeUserId) save(k, activeThreadId ?? '')
-  }, [activeThreadId, storeUserId])
+    const k = userKey(storeUserId, 'thread'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, activeThreadId ?? '')
+  }, [activeThreadId, storeUserId, hydratedUserId])
   useEffect(() => {
-    const k = userKey(storeUserId, 'artifacts'); if (k && storeUserRef.current === storeUserId) save(k, artifacts)
-  }, [artifacts, storeUserId])
+    const k = userKey(storeUserId, 'artifacts'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, artifacts)
+  }, [artifacts, storeUserId, hydratedUserId])
   useEffect(() => {
-    const k = userKey(storeUserId, 'sources'); if (k && storeUserRef.current === storeUserId) save(k, sources)
-  }, [sources, storeUserId])
+    const k = userKey(storeUserId, 'sources'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, sources)
+  }, [sources, storeUserId, hydratedUserId])
   useEffect(() => {
-    const k = userKey(storeUserId, 'highlights'); if (k && storeUserRef.current === storeUserId) save(k, highlights)
-  }, [highlights, storeUserId])
+    const k = userKey(storeUserId, 'highlights'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, highlights)
+  }, [highlights, storeUserId, hydratedUserId])
   useEffect(() => {
-    const k = userKey(storeUserId, 'insights'); if (k && storeUserRef.current === storeUserId) save(k, savedInsights)
-  }, [savedInsights, storeUserId])
+    const k = userKey(storeUserId, 'insights'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, savedInsights)
+  }, [savedInsights, storeUserId, hydratedUserId])
   useEffect(() => {
-    const k = userKey(storeUserId, 'templates'); if (k && storeUserRef.current === storeUserId) save(k, templates)
-  }, [templates, storeUserId])
+    const k = userKey(storeUserId, 'templates'); if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) save(k, templates)
+  }, [templates, storeUserId, hydratedUserId])
   useEffect(() => {
     const k = userKey(storeUserId, 'a9')
-    if (k && storeUserRef.current === storeUserId) {
+    if (k && hydratedUserId === storeUserId && storeUserRef.current === storeUserId) {
       try { localStorage.setItem(k, JSON.stringify(a9)) } catch { /* full */ }
     }
-  }, [a9, storeUserId])
+  }, [a9, storeUserId, hydratedUserId])
 
   // ---- RG-I.0: URL is the authority for navigable surface state ----
   const routeRef = useRef({ view: 'home' as View, threadId: null as string | null })

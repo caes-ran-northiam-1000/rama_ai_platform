@@ -61,15 +61,26 @@ class SqliteDelegationStore:
         return json.loads(row["record_json"])
 
     def put(self, record: Mapping[str, Any]) -> None:
-        task_id = str(record["task_id"])
-        payload = json.dumps(dict(record), sort_keys=True, default=str)
+        self.put_many((record,))
+
+    def put_many(self, records: Iterable[Mapping[str, Any]]) -> None:
+        """Upsert graph records in one SQLite transaction."""
+        prepared = []
+        for record in records:
+            task_id = str(record["task_id"]).strip()
+            if not task_id:
+                raise ValueError("task_id cannot be empty")
+            payload = json.dumps(dict(record), sort_keys=True, default=str)
+            prepared.append((task_id, payload, _utcnow()))
+        if not prepared:
+            return
         with self._lock:
-            self._conn.execute(
-                "INSERT OR REPLACE INTO v5_delegation_nodes"
-                " (task_id, record_json, updated_at) VALUES (?,?,?)",
-                (task_id, payload, _utcnow()),
-            )
-            self._conn.commit()
+            with self._conn:
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO v5_delegation_nodes"
+                    " (task_id, record_json, updated_at) VALUES (?,?,?)",
+                    prepared,
+                )
 
     def all(self) -> Iterable[Mapping[str, Any]]:
         with self._lock:

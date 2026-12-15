@@ -63,7 +63,7 @@ export default tseslint.config(
           { name: '@monaco-editor/react', message: 'Owned by components/chat/renderers/CodeEditor.tsx' },
           { name: 'pyodide', message: 'Owned by components/chat/renderers/pyodideRuntime.ts' },
           { name: '3dmol', message: 'Owned by components/chat/renderers/MolViewer.tsx' },
-          { name: 'pdfjs-dist', message: 'Owned by components/chat/renderers/PdfViewer.tsx' },
+          { name: 'pdfjs-dist', message: 'Owned by lib/pdf/pdfjs.ts' },
           { name: 'docx', message: 'Owned by lib/export' },
           { name: 'pptxgenjs', message: 'Owned by lib/export' },
           { name: 'jspdf', message: 'Owned by lib/export' },
@@ -91,7 +91,8 @@ export default tseslint.config(
     'src/components/chat/renderers/CodeEditor.tsx',
     'src/components/chat/renderers/pyodideRuntime.ts',
     'src/components/chat/renderers/MolViewer.tsx',
-    'src/components/chat/renderers/PdfViewer.tsx'],
+    'src/components/chat/renderers/PdfViewer.tsx',
+    'src/lib/pdf/pdfjs.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         paths: [],

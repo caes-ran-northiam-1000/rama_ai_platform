@@ -28,6 +28,14 @@ export default defineConfig({
   plugins: [react(), localRendererAssets],
   build: {
     manifest: true,
+    modulePreload: {
+      // PDF and Vega are artifact-only renderers. Keep them out of the HTML's
+      // eager preload list; their dynamic imports still fetch them on demand.
+      resolveDependencies(_filename, deps, { hostType }) {
+        if (hostType !== 'html') return deps
+        return deps.filter(dep => !dep.includes('pdfjs-') && !dep.includes('vega-'))
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {

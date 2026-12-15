@@ -1,11 +1,11 @@
 import { AppProvider, useApp } from './lib/store/AppStore'
-import AppShell from './components/layout/AppShell'
-import AuthPage from './components/auth/AuthPage'
-import ConfirmDialog from './components/common/ConfirmDialog'
-import LiveAnnouncer from './components/chat/LiveAnnouncer'
-import Environment from './components/common/Environment'
 import { lazy, Suspense } from 'react'
 
+const AppShell = lazy(() => import('./components/layout/AppShell'))
+const AuthPage = lazy(() => import('./components/auth/AuthPage'))
+const ConfirmDialog = lazy(() => import('./components/common/ConfirmDialog'))
+const LiveAnnouncer = lazy(() => import('./components/chat/LiveAnnouncer'))
+const Environment = lazy(() => import('./components/common/Environment'))
 const SharedArtifactLazy = lazy(() => import('./components/SharedArtifact'))
 
 function shareTokenFromPath(): string | null {
@@ -26,17 +26,21 @@ function Gate() {
   if (!a.authReady) {
     return <div className="auth-page"><div className="auth-card auth-loading" role="status">Connecting to Rama…</div></div>
   }
-  if (!a.user) return <AuthPage />
-  return <AppShell />
+  if (!a.user) {
+    return <Suspense fallback={<div className="auth-page"><div className="auth-card auth-loading" role="status">Loading sign-in…</div></div>}><AuthPage /></Suspense>
+  }
+  return <Suspense fallback={<div className="page" role="status">Opening workspace…</div>}><AppShell /></Suspense>
 }
 
 export default function App() {
   return (
     <AppProvider>
       <Gate />
-      <ConfirmDialog />
-      <LiveAnnouncer />
-      <Environment />
+      <Suspense fallback={null}>
+        <ConfirmDialog />
+        <LiveAnnouncer />
+        <Environment />
+      </Suspense>
     </AppProvider>
   )
 }

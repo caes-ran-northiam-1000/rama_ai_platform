@@ -1,7 +1,2 @@
-import { GlobalWorkerOptions } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-GlobalWorkerOptions.workerSrc = workerUrl;
-
-export { getDocument, TextLayer } from "pdfjs-dist";
-export type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
+export { getDocument, TextLayer } from '../../../../lib/pdf/pdfjs'
+export type { PDFDocumentProxy, PDFPageProxy, RenderTask } from '../../../../lib/pdf/pdfjs'
