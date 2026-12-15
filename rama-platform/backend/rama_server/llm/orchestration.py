@@ -226,6 +226,14 @@ class ModelProviderRegistry:
             state.reasoning_tokens += usage.reasoning_tokens
             if usage.estimated_cost is not None:
                 state.estimated_cost += float(usage.estimated_cost)
+            else:
+                provider = self._providers.get(provider_id)
+                if provider is not None:
+                    state.estimated_cost += provider.estimated_cost(
+                        ModelRouteRequest(
+                            input_tokens=usage.input_tokens,
+                            output_tokens=usage.output_tokens,
+                        ))
             state.usage_reports += 1
 
     def record_failure(self, provider_id: str, error: BaseException) -> None:
