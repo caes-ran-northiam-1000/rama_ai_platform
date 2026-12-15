@@ -434,6 +434,10 @@ class ModelRouter:
                 on_provider_selected(provider.provider_id)
             started = time.perf_counter()
             emitted = False
+            # Legacy text-stream backends do not report usage. Keep this
+            # explicitly empty; event-native streams account usage in
+            # stream_events where Usage/Completed events are available.
+            pending_usage: Usage | None = None
             routed_params = replace(
                 params,
                 context_length=min(params.context_length, provider.context_window),
