@@ -490,3 +490,57 @@ def test_text_event_requests_use_streaming_legacy_transport(backend_name):
     assert any(isinstance(event, TextDelta) and event.text == "streamed"
                for event in events)
     assert isinstance(events[-1], Completed)
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini"])
+def test_native_provider_stream_uses_provider_sse_transport(provider):
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.base import GenParams
+
+    class Response:
+        status_code = 200
+
+        async def aread(self):
+            return b""
+
+        async def aiter_lines(self):
+            if provider == "anthropic":
+                yield 'event: content_block_delta'
+                yield 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hello"}}'
+                yield 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":" world"}}'
+            else:
+                yield 'data: {"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}'
+                yield 'data: {"candidates":[{"content":{"parts":[{"text":" world"}]}}]}'
+
+    class StreamContext:
+        async def __aenter__(self):
+            return Response()
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class Client:
+        def stream(self, method, url, headers, json):
+            self.method, self.url, self.headers, self.payload = method, url, headers, json
+            return StreamContext()
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = provider, "test-model"
+    backend.base_url, backend.api_key = "https://provider.test", "secret"
+    backend.client = Client()
+    messages = [ChatMessage("system", "be helpful"),
+                ChatMessage("user", "hello")]
+    async def collect():
+        return [chunk async for chunk in backend.stream(
+            messages, GenParams(), threading.Event())]
+
+    chunks = asyncio.run(collect())
+    assert chunks == ["hello", " world"]
+    assert backend.client.method == "POST"
+    if provider == "anthropic":
+        assert backend.client.url.endswith("/v1/messages")
+        assert backend.client.payload["stream"] is True
+        assert backend.client.payload["system"] == "be helpful"
+    else:
+        assert ":streamGenerateContent?alt=sse" in backend.client.url
+        assert backend.client.payload["systemInstruction"]["parts"][0]["text"] == "be helpful"
