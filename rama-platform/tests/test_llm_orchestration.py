@@ -253,3 +253,68 @@ def test_router_applies_provider_context_and_output_limits_to_generation():
     assert result == "ok"
     assert provider.backend.last_params.context_length == 4096
     assert provider.backend.last_params.max_new_tokens == 256
+
+
+def test_event_router_fails_over_on_retryable_provider_error_before_any_event():
+    from rama_server.llm.contracts import AdapterRequest, Completed, ProviderError, TextDelta
+
+    registry = ModelProviderRegistry()
+    first = candidate("event-first", quality=0.9)
+    backup = candidate("event-backup", quality=0.8)
+    async def unavailable(request):
+        yield ProviderError("overloaded", "provider temporarily unavailable",
+                            retryable=True)
+    async def recovered(request):
+        yield TextDelta("recovered")
+        yield Completed()
+    first.backend.stream_events = unavailable
+    backup.backend.stream_events = recovered
+    registry.register(first)
+    registry.register(backup)
+    router = ModelRouter(registry)
+
+    async def collect():
+        request = AdapterRequest(messages=[ChatMessage("user", "hello")],
+                                 params=GenParams())
+        return [event async for event in router.stream_events(
+            ModelRouteRequest(), request, threading.Event())]
+
+    events = asyncio.run(collect())
+    assert [event.text for event in events if isinstance(event, TextDelta)] == ["recovered"]
+    assert isinstance(events[-1], Completed)
+    assert registry.health("event-first")["failures"] == 1
+    assert registry.health("event-backup")["successes"] == 1
+
+
+def test_event_router_never_fails_over_after_response_event():
+    from rama_server.llm.contracts import AdapterRequest, ProviderError, TextDelta
+
+    registry = ModelProviderRegistry()
+    first = candidate("event-partial", quality=0.9)
+    backup = candidate("event-unused", quality=0.8)
+    async def partial(request):
+        yield TextDelta("partial")
+        yield ProviderError("overloaded", "provider temporarily unavailable",
+                            retryable=True)
+    async def unused(request):
+        yield TextDelta("must not run")
+    first.backend.stream_events = partial
+    backup.backend.stream_events = unused
+    registry.register(first)
+    registry.register(backup)
+
+    async def collect():
+        request = AdapterRequest(messages=[ChatMessage("user", "hello")],
+                                 params=GenParams())
+        output = []
+        with pytest.raises(BackendError, match="after emitting an event"):
+            async for event in ModelRouter(registry).stream_events(
+                ModelRouteRequest(), request, threading.Event()):
+                output.append(event)
+        return output
+
+    events = asyncio.run(collect())
+    assert len(events) == 1 and isinstance(events[0], TextDelta)
+    assert events[0].text == "partial"
+    assert registry.health("event-unused")["successes"] == 0
+
