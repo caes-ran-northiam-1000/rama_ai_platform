@@ -688,7 +688,7 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
     from rama_server.llm.backends import NativeProviderBackend
     from rama_server.llm.capabilities import adapter_supports
 
-    pcm = b"\\x00\\x00" * 240
+    pcm = b"\x00\x00" * 240
     wav_buffer = io.BytesIO()
     with wave.open(wav_buffer, "wb") as wav:
         wav.setnchannels(1)
