@@ -682,33 +682,44 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         wav.setframerate(24000)
         wav.writeframes(pcm)
     wav_bytes = wav_buffer.getvalue()
+
     class Response:
         status_code = 200
         text = ""
-        def __init__(self, payload):
-            self.payload = payload
+        def __init__(self, payload=None, headers=None):
+            self.payload = payload or {}
+            self.headers = headers or {}
         def json(self):
             return self.payload
 
     class Client:
         def __init__(self):
             self.calls = []
-        async def post(self, path, headers, json):
-            self.calls.append((path, headers, json))
-            if len(self.calls) == 1:
-                payload = {"output_text": "hello from audio",
-                           "usage": {"input_tokens": 10}}
-            elif len(self.calls) == 2:
-                payload = {"output_audio": {
+            self.deleted = []
+        async def post(self, path, headers, json=None, content=None):
+            self.calls.append((path, headers, json, content))
+            if path.endswith("/upload/v1beta/files"):
+                return Response(headers={"x-goog-upload-url": "https://upload.test/session"})
+            if path == "https://upload.test/session":
+                return Response({"file": {
+                    "uri": "https://generativelanguage.googleapis.com/files/audio-1",
+                    "name": "files/audio-1",
+                }})
+            if len([call for call in self.calls if call[2] is not None]) == 2:
+                return Response({"output_text": "hello from audio",
+                                 "usage": {"input_tokens": 10}})
+            if len([call for call in self.calls if call[2] is not None]) == 3:
+                return Response({"output_audio": {
                     "data": base64.b64encode(wav_bytes).decode(),
                     "mime_type": "audio/wav",
-                }}
-            else:
-                payload = {"output_image": {
-                    "data": base64.b64encode(b"png-data").decode(),
-                    "mime_type": "image/png",
-                }}
-            return Response(payload)
+                }})
+            return Response({"output_image": {
+                "data": base64.b64encode(b"png-data").decode(),
+                "mime_type": "image/png",
+            }})
+        async def delete(self, path, headers):
+            self.deleted.append((path, headers))
+            return Response()
 
     backend = NativeProviderBackend.__new__(NativeProviderBackend)
     backend.name, backend.model = "gemini", "gemini-test"
@@ -731,14 +742,22 @@ def test_gemini_native_media_operations_use_supported_audio_and_image_payloads()
         assert image["data"][0]["mime_type"] == "image/png"
         assert base64.b64decode(image["data"][0]["b64_json"]) == b"png-data"
         calls = backend.client.calls
-        assert all(":generateContent" in path for path, _ in calls)
-        assert all(path.endswith("/interactions") for path, _, _ in calls)
-        assert calls[1][2]["model"] == "gemini-3.8-flash-tts"
-        assert calls[1][2]["response_format"] == {"type": "audio"}
-        assert calls[1][2]["generation_config"]["speech_config"] == [{"voice": "Kore"}]
-        assert calls[2][2]["model"] == "gemini-nano-banana-3"
-        assert calls[2][2]["response_format"]["type"] == "image"
-        assert calls[0][1]["Api-Revision"] == "2026-05-20"
+        assert calls[0][0].endswith("/upload/v1beta/files")
+        assert calls[0][1]["X-Goog-Upload-Protocol"] == "resumable"
+        assert calls[1][0] == "https://upload.test/session"
+        assert calls[1][3] == b"wav-data"
+        assert calls[2][2]["input"][1] == {
+            "type": "audio",
+            "uri": "https://generativelanguage.googleapis.com/files/audio-1",
+            "mime_type": "audio/wav",
+        }
+        assert calls[3][2]["model"] == "gemini-3.8-flash-tts"
+        assert calls[3][2]["response_format"] == {"type": "audio"}
+        assert calls[3][2]["generation_config"]["speech_config"] == [{"voice": "Kore"}]
+        assert calls[4][2]["model"] == "gemini-nano-banana-3"
+        assert calls[4][2]["response_format"]["type"] == "image"
+        assert calls[2][1]["Api-Revision"] == "2026-05-20"
+        assert backend.client.deleted[0][0].endswith("/v1beta/files/audio-1")
 
     asyncio.run(scenario())
     assert adapter_supports({"backend": "gemini"}, "audio-out")
