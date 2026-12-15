@@ -6,6 +6,7 @@ budget caps, and provenance-label preservation through ``prompt_lines``.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -364,3 +365,25 @@ def test_semantic_ranker_recovers_synonym_candidates_without_lexical_overlap(tmp
     assert result["count"] == 2
     assert "automobile" in result["items"][0]["content"]
     assert result["retrieval"]["semantic"] is True
+
+def test_async_context_orchestrator_uses_embeddings_for_semantic_ranking(svc):
+    orch = ContextOrchestrator(svc)
+    actor = _actor()
+    car = svc.create(actor, "The automobile needs regular maintenance", kind="fact")
+    svc.create(actor, "A bicycle has two wheels", kind="fact")
+
+    async def embedder(texts):
+        vectors = []
+        for text in texts:
+            lowered = text.lower()
+            if lowered == "car" or "automobile" in lowered:
+                vectors.append([1.0, 0.0])
+            else:
+                vectors.append([0.0, 1.0])
+        return vectors
+
+    result = asyncio.run(orch.orchestrate_async(
+        actor, memory_enabled=True, query="car", embedder=embedder,
+    ))
+    assert result["count"] == 2
+    assert result["items"][0]["context_id"] == car["context_id"]
