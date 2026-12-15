@@ -530,6 +530,8 @@ class OpenAICompatBackend(ModelBackend):
         """Generate speech audio; return bytes and the provider media type."""
         if not text.strip():
             raise BackendError("Speech synthesis requires non-empty text.")
+        if response_format == "auto":
+            response_format = "mp3"
         if response_format not in {"mp3", "opus", "aac", "flac", "wav", "pcm"}:
             raise BackendError("Unsupported speech response format.")
         if not 0.25 <= speed <= 4.0:
