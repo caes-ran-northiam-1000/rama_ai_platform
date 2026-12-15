@@ -32,7 +32,7 @@ test('registry surfaces resolve via URL: direct nav, refresh, back/forward', asy
   const cases: [string, string][] = [
     ['/chat', 'Chats'], ['/projects', 'Projects'], ['/activity', 'Activity'],
     ['/settings', 'Settings'], ['/studio', 'Studio'], ['/operations', 'Operations'],
-    ['/admin', 'Users, trust & admin'], ['/search', 'Search'], ['/', 'Home'],
+    ['/admin', 'Users, trust & admin'], ['/files', 'Files & Attachments'], ['/', 'Home'],
   ]
   for (const [path, crumb] of cases) {
     await page.goto(path)
