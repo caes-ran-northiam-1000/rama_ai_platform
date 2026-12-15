@@ -195,3 +195,41 @@ def test_gemini_video_frame_fallback_requires_explicit_frames():
     assert encoded == [{"inline_data": {"mime_type": "image/jpeg", "data": "ZnJhbWU="}}]
     with pytest.raises(BackendError, match="requires video data"):
         gemini_content(ChatMessage("user", [VideoPart("video", "video/mp4")]))
+
+def test_schema_definition_is_validated_even_for_absent_optional_properties():
+    spec = StructuredOutputSpec(schema={
+        "type": "object",
+        "properties": {"optional": {"type": "string", "format": "date"}},
+    })
+    with pytest.raises(BackendError, match="Unsupported JSON Schema"):
+        parse_structured_output("{}", spec)
+
+
+def test_schema_definition_rejects_malformed_constraints_and_required_fields():
+    with pytest.raises(BackendError, match="minLength"):
+        parse_structured_output('{"value":"ok"}', StructuredOutputSpec(schema={
+            "type": "object", "properties": {
+                "value": {"type": "string", "minLength": -1},
+            },
+        }))
+    with pytest.raises(BackendError, match="lack property schemas"):
+        parse_structured_output("{}", StructuredOutputSpec(schema={
+            "type": "object", "required": ["missing"], "properties": {},
+        }))
+    with pytest.raises(BackendError, match="additionalProperties"):
+        parse_structured_output("{}", StructuredOutputSpec(schema={
+            "type": "object", "additionalProperties": "yes",
+        }))
+
+
+def test_tool_schema_rejects_unsupported_optional_nested_constraint():
+    tool = ToolDefinition("lookup", "Look up a record", {
+        "type": "object", "properties": {
+            "optional": {"type": "array", "items": {
+                "type": "string", "pattern": "^[a-z]+$",
+            }},
+        },
+    })
+    with pytest.raises(BackendError, match="Unsupported JSON Schema"):
+        validate_tool_call(ToolCall("call-schema", "lookup", {}), [tool])
+
