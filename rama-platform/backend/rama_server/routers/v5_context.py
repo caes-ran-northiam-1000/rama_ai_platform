@@ -206,6 +206,20 @@ def v5_context_create(body: ContextCreate, request: Request,
     return {"item": item, "schema_version": "v5.context/1"}
 
 
+@router.post("/api/v5/context/consolidate")
+def v5_context_consolidate(
+    request: Request,
+    limit: int = Query(200, ge=1, le=1000),
+    project_id: str | None = None,
+    p: Principal = Depends(write_dep),
+) -> dict:
+    """Conservatively supersede exact duplicate active memories for the caller."""
+    _call(require_context, request)
+    svc = context_service(request)
+    actor = _actor(request, p, project_id=project_id)
+    return _call(svc.consolidate_duplicates, actor, limit=limit)
+
+
 @router.get("/api/v5/context/retrieve")
 def v5_context_retrieve(
     request: Request,
