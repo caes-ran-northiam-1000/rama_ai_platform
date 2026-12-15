@@ -475,3 +475,18 @@ def test_mission_orchestrator_persists_and_resumes_successful_tasks(tmp_path):
     assert resumed_report.ok()
     assert resumed_report.dispatch.succeeded == ("t1", "t2", "t3")
     assert resumed_shared["calls"] == []
+
+def test_independent_agent_tasks_execute_concurrently():
+    import threading
+
+    barrier = threading.Barrier(2, timeout=5)
+    def synchronize(_agent_id, context):
+        if context.task_id in {"t1", "t2"}:
+            barrier.wait()
+
+    orch, shared, _ = _orchestrator(
+        on_run=synchronize, max_parallel=2, concurrent_workers=2,
+    )
+    report = orch.run(timeout=15)
+    assert report.ok()
+    assert set(tid for _agent, tid in shared["calls"]) == {"t1", "t2", "t3"}
