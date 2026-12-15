@@ -1018,3 +1018,68 @@ def test_credential_rotation_failure_unloads_old_profile_and_removal_is_owner_sc
         assert models.removed == ["mine", "mine"]
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("provider", ["ollama", "openai", "anthropic", "gemini"])
+def test_provider_streaming_transport_cancels_pending_sse_reads(provider):
+    from rama_server.llm.backends import (
+        NativeProviderBackend, OllamaBackend, OpenAICompatBackend,
+    )
+    from rama_server.llm.base import GenParams
+
+    class Response:
+        status_code = 200
+        cancelled = False
+        async def aiter_lines(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+            if False:
+                yield ""
+        async def aread(self):
+            return b""
+
+    class StreamContext:
+        def __init__(self):
+            self.response = Response()
+            self.exited = False
+        async def __aenter__(self):
+            return self.response
+        async def __aexit__(self, *_args):
+            self.exited = True
+            return False
+
+    class Client:
+        def stream(self, *_args, **_kwargs):
+            self.context = StreamContext()
+            return self.context
+
+    if provider == "ollama":
+        backend = OllamaBackend.__new__(OllamaBackend)
+        backend.model, backend.base_url = "local-test", "http://127.0.0.1:11434"
+        backend.keep_alive, backend.client = -1, Client()
+    elif provider == "openai":
+        backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+        backend.model, backend.base_url, backend.client = (
+            "remote-test", "https://provider.test/v1", Client())
+    else:
+        backend = NativeProviderBackend.__new__(NativeProviderBackend)
+        backend.name, backend.model = provider, "native-test"
+        backend.base_url, backend.api_key, backend.client = (
+            "https://provider.test", "test-key", Client())
+
+    cancellation = threading.Event()
+    async def scenario():
+        async def consume():
+            return [chunk async for chunk in backend.stream(
+                [ChatMessage("user", "hello")], GenParams(), cancellation)]
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0.02)
+        cancellation.set()
+        chunks = await asyncio.wait_for(task, timeout=0.5)
+        assert chunks == []
+        assert backend.client.context.response.cancelled
+        assert backend.client.context.exited
+
+    asyncio.run(scenario())
