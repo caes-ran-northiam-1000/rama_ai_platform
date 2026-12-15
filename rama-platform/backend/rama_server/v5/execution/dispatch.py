@@ -37,11 +37,9 @@ poll loop with injectable ``sleep``/``clock`` for tests).
 
 Known gaps (honest, not faked)
 ------------------------------
-- **No checkpoint/resume of DispatchRun state** — the run object is
-  in-memory. Crash recovery = construct a new ``DispatchRun`` over the same
-  plan/context/port; idempotent submissions dedup and terminal jobs are
-  observed, but *which* tasks were blocked/failed must be re-derived (it is
-  deterministic from job states, so this is safe but re-polls).
+- **Checkpoint restoration is explicit** — callers may restore validated
+  successful task IDs with ``restore_completed`` before stepping. The
+  dispatcher does not own storage or decide which checkpoint is trusted.
 - **No coordinator-level retry** — retry policy is enforced inside the job
   runtime via ``max_attempts``; ``RetryPolicy.should_retry`` is NOT consulted
   here because the port contract exposes no failure classification beyond
