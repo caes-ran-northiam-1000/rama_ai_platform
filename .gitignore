@@ -92,3 +92,4 @@ venv/
 !.env.example
 !.env.sample
 archive/rama-intelligence/rms/sidecars/bin/qdrant
+archive/master_qnas_de_rama.jsonl
