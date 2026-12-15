@@ -7,6 +7,7 @@ to migrate in one release.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -199,7 +200,7 @@ def _validate_schema_definition(schema: Mapping[str, Any], path: str = "$") -> N
             value = schema[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise BackendError(f"Invalid {key} constraint at {path}")
-            if not __import__("math").isfinite(value):
+            if not math.isfinite(value):
                 raise BackendError(f"Invalid {key} constraint at {path}")
     for key in ("minLength", "maxLength", "minItems", "maxItems"):
         if key in schema and (type(schema[key]) is not int or schema[key] < 0):
