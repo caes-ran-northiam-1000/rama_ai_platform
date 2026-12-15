@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { isAbortError } from "../../../lib/api/http";
+import { isAbortError } from "../../../lib/api/client";
 import { analysisReducer, INITIAL_ANALYSIS, type AnalysisState } from "./analysisState";
 import { videoAnalysisApi, type JobStatus, type VideoAnalysisApi } from "./videoAnalysisApi";
 import { parseVideoAnalysis } from "./videoAnalysisSchema";

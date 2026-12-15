@@ -5,6 +5,8 @@ import type {
 import { ramaApi, authApi, memoryApi } from './ramaAdapter'
 import type { ChatRequestOptions, RamaSession, StreamHandlers } from './ramaAdapter'
 
+export { isAbortError, requestJson } from './http'
+
 // The V5 webapp talks to the live Rama backend (same origin, /api proxy).
 // There is no mock adapter in the production path.
 

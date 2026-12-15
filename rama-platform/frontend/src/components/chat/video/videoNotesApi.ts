@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requestJson } from "../../../lib/api/http";
+import { requestJson } from "../../../lib/api/client";
 import type { VideoNote } from "./notesModel";
 
 /**
