@@ -122,7 +122,26 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     total_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     estimated_cost: float | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("input_tokens", "output_tokens", "total_tokens",
+                     "cache_read_tokens", "cache_write_tokens", "reasoning_tokens"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.total_tokens == 0 and (self.input_tokens or self.output_tokens):
+            object.__setattr__(self, "total_tokens", self.input_tokens + self.output_tokens)
+        if self.estimated_cost is not None and (
+            isinstance(self.estimated_cost, bool)
+            or not isinstance(self.estimated_cost, (int, float))
+            or not math.isfinite(self.estimated_cost)
+            or self.estimated_cost < 0
+        ):
+            raise ValueError("estimated_cost must be a finite non-negative number")
 
 
 @dataclass(frozen=True)
@@ -193,8 +212,22 @@ def _validate_schema_definition(schema: Mapping[str, Any], path: str = "$") -> N
             f"Unsupported JSON Schema keywords at {path}: {', '.join(sorted(unknown))}"
         )
     expected = schema.get("type")
-    if expected not in {"object", "array", "string", "integer", "number", "boolean", "null"}:
+    if not isinstance(expected, str) or expected not in {
+        "object", "array", "string", "integer", "number", "boolean", "null"
+    }:
         raise BackendError(f"Unsupported or missing JSON Schema type at {path}")
+    object_keywords = {"properties", "required", "additionalProperties"}
+    array_keywords = {"items", "minItems", "maxItems"}
+    string_keywords = {"minLength", "maxLength"}
+    numeric_keywords = {"minimum", "maximum"}
+    if expected != "object" and object_keywords.intersection(schema):
+        raise BackendError(f"Object-only keyword used with {expected} schema at {path}")
+    if expected != "array" and array_keywords.intersection(schema):
+        raise BackendError(f"Array-only keyword used with {expected} schema at {path}")
+    if expected != "string" and string_keywords.intersection(schema):
+        raise BackendError(f"String-only keyword used with {expected} schema at {path}")
+    if expected not in {"integer", "number"} and numeric_keywords.intersection(schema):
+        raise BackendError(f"Numeric-only keyword used with {expected} schema at {path}")
     for key in ("minimum", "maximum"):
         if key in schema:
             value = schema[key]
