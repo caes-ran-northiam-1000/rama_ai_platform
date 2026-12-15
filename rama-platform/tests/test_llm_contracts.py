@@ -567,7 +567,7 @@ def test_openai_compatible_media_operations_validate_and_normalize_responses():
 
         async def post(self, path, **kwargs):
             self.calls.append((path, kwargs))
-            return Response()
+            return Response(path)
 
     backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
     backend.client = Client()
