@@ -815,7 +815,8 @@ def test_provider_cost_estimates_require_rates_and_use_actual_usage_tokens():
     registry.register(priced)
     registry.register(unpriced)
     assert [p.provider_id for p in ModelRouter(registry).candidates(
-        ModelRouteRequest(max_estimated_cost=0.01))] == ["priced"]
+        ModelRouteRequest(input_tokens=1500, output_tokens=500,
+                          max_estimated_cost=0.01))] == ["priced"]
 
     class UsageBackend:
         name = "openai"
