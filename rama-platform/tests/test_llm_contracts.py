@@ -792,3 +792,94 @@ def test_llamacpp_local_engine_streaming_regression():
             [ChatMessage("user", "hello")], GenParams(), threading.Event())]
         assert chunks == ["local ", "gguf"]
     asyncio.run(scenario())
+
+
+def test_provider_cost_estimates_require_rates_and_use_actual_usage_tokens():
+    from rama_server.llm.backends import EchoBackend
+    from rama_server.llm.orchestration import (
+        ModelProvider, ModelProviderRegistry, ModelRouter,
+    )
+    from rama_server.llm.contracts import AdapterRequest, Usage
+
+    priced = ModelProvider(
+        "priced", EchoBackend(),
+        input_cost_per_1k=0.002,
+        output_cost_per_1k=0.010,
+    )
+    request = ModelRouteRequest(input_tokens=1500, output_tokens=500)
+    assert priced.estimated_cost(request) == pytest.approx(0.008)
+
+    unpriced = ModelProvider("unpriced", EchoBackend())
+    assert unpriced.estimated_cost(request) is None
+    registry = ModelProviderRegistry()
+    registry.register(priced)
+    registry.register(unpriced)
+    assert [p.provider_id for p in ModelRouter(registry).candidates(
+        ModelRouteRequest(max_estimated_cost=0.01))] == ["priced"]
+
+    class UsageBackend:
+        name = "openai"
+        is_local = False
+        def info(self):
+            return {"backend": "openai", "model": "priced-test", "loaded": True}
+        async def stream_events(self, _request):
+            yield Usage(input_tokens=1500, output_tokens=500)
+            yield Completed()
+        async def close(self):
+            return None
+
+    usage_registry = ModelProviderRegistry()
+    usage_registry.register(ModelProvider(
+        "usage", UsageBackend(), input_cost_per_1k=0.002,
+        output_cost_per_1k=0.010))
+    router = ModelRouter(usage_registry)
+    adapter_request = AdapterRequest(messages=[], params=__import__(
+        "rama_server.llm.base", fromlist=["GenParams"]).GenParams())
+    async def scenario():
+        events = [event async for event in router.stream_events(
+            ModelRouteRequest(output_tokens=10), adapter_request,
+            threading.Event())]
+        usage = next(event for event in events if isinstance(event, Usage))
+        assert usage.estimated_cost == pytest.approx(0.008)
+        assert usage.cost_source == "configured_rate"
+        health = usage_registry.health("usage")
+        assert health["input_tokens"] == 1500
+        assert health["output_tokens"] == 500
+        assert health["estimated_cost"] == pytest.approx(0.008)
+    asyncio.run(scenario())
+
+    registry.record_usage("unpriced", 100, 50, None)
+    assert registry.health("unpriced")["estimated_cost"] == 0
+    assert registry.health("unpriced")["unpriced_usage_records"] == 1
+
+
+def test_provider_reported_cost_takes_precedence_over_configured_rates():
+    from rama_server.llm.backends import EchoBackend
+    from rama_server.llm.orchestration import ModelProvider, ModelProviderRegistry, ModelRouter
+    from rama_server.llm.contracts import AdapterRequest, Usage
+
+    class Backend:
+        name = "openai"
+        is_local = False
+        def info(self):
+            return {"backend": "openai", "model": "actual-cost", "loaded": True}
+        async def stream_events(self, _request):
+            yield Usage(input_tokens=1000, output_tokens=1000, estimated_cost=0.006)
+            yield Completed()
+        async def close(self):
+            return None
+
+    registry = ModelProviderRegistry()
+    registry.register(ModelProvider(
+        "reported", Backend(), input_cost_per_1k=0.002,
+        output_cost_per_1k=0.010))
+    request = AdapterRequest(messages=[], params=__import__(
+        "rama_server.llm.base", fromlist=["GenParams"]).GenParams())
+    async def scenario():
+        events = [event async for event in ModelRouter(registry).stream_events(
+            ModelRouteRequest(output_tokens=10), request, threading.Event())]
+        usage = next(event for event in events if isinstance(event, Usage))
+        assert usage.estimated_cost == 0.006
+        assert usage.cost_source == "provider_reported"
+        assert registry.health("reported")["estimated_cost"] == 0.006
+    asyncio.run(scenario())
