@@ -460,3 +460,32 @@ def test_aged_item_capped_boost_still_loses_to_higher_crit():
     assert "old_low" in sched.queued
     sched.release("hi2")
     assert sched.running == ("old_low",)      # eventually dispatches
+
+@pytest.mark.parametrize("kwargs", [
+    {"deadline": float("nan")},
+    {"deadline": float("inf")},
+    {"estimated_cost": float("nan")},
+    {"estimated_cost": float("inf")},
+])
+def test_request_rejects_non_finite_deadlines_and_costs(kwargs):
+    with pytest.raises(ValueError):
+        req("invalid", **kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"max_cost": float("nan")},
+    {"max_cost": float("inf")},
+])
+def test_mission_budget_rejects_non_finite_cost(kwargs):
+    with pytest.raises(ValueError):
+        MissionBudget(**kwargs)
+
+
+@pytest.mark.parametrize("rate,burst", [
+    (float("nan"), 1),
+    (1, float("inf")),
+    (float("inf"), 1),
+])
+def test_token_bucket_rejects_non_finite_configuration(rate, burst):
+    with pytest.raises(ValueError):
+        TokenBucket(rate_per_second=rate, burst=burst)
