@@ -297,6 +297,86 @@ class OllamaBackend(ModelBackend):
             raise BackendError(
                 f"Ollama unreachable at {self.base_url}: {exc}") from exc
 
+    async def transcribe_audio(
+        self, audio: bytes, *, filename: str = "audio.wav",
+        media_type: str = "audio/wav", model: str = "whisper-1",
+        language: str | None = None,
+    ) -> dict[str, Any]:
+        """Transcribe an audio payload through an OpenAI-compatible audio API."""
+        if not audio:
+            raise BackendError("Audio transcription requires a non-empty file.")
+        data: dict[str, str] = {"model": model}
+        if language:
+            data["language"] = language
+        try:
+            response = await self.client.post(
+                "/audio/transcriptions", data=data,
+                files={"file": (filename, audio, media_type)})
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Audio transcription HTTP {response.status_code}: {response.text[:500]}")
+            result = response.json()
+            if not isinstance(result, dict) or not isinstance(result.get("text"), str):
+                raise BackendError("Audio transcription provider returned no transcript.")
+            return result
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Audio transcription request failed: {exc}") from exc
+
+    async def synthesize_speech(
+        self, text: str, *, model: str = "tts-1",
+        voice: str = "alloy", response_format: str = "mp3",
+        speed: float = 1.0,
+    ) -> tuple[bytes, str]:
+        """Generate speech audio; return bytes and the provider media type."""
+        if not text.strip():
+            raise BackendError("Speech synthesis requires non-empty text.")
+        if response_format not in {"mp3", "opus", "aac", "flac", "wav", "pcm"}:
+            raise BackendError("Unsupported speech response format.")
+        if not 0.25 <= speed <= 4.0:
+            raise BackendError("Speech speed must be between 0.25 and 4.0.")
+        try:
+            response = await self.client.post(
+                "/audio/speech",
+                json={"model": model, "input": text, "voice": voice,
+                      "response_format": response_format, "speed": speed})
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Speech synthesis HTTP {response.status_code}: {response.text[:500]}")
+            if not response.content:
+                raise BackendError("Speech synthesis provider returned empty audio.")
+            media_type = response.headers.get("content-type", "").split(";", 1)[0]
+            if not media_type.startswith("audio/"):
+                raise BackendError(
+                    f"Speech synthesis returned unexpected media type {media_type or 'unknown'}.")
+            return response.content, media_type
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Speech synthesis request failed: {exc}") from exc
+
+    async def generate_image(
+        self, prompt: str, *, model: str = "gpt-image-1",
+        size: str = "1024x1024", n: int = 1,
+    ) -> dict[str, Any]:
+        """Generate images through an OpenAI-compatible image-generation API."""
+        if not prompt.strip():
+            raise BackendError("Image generation requires a non-empty prompt.")
+        if size not in {"256x256", "512x512", "1024x1024", "1536x1024", "1024x1536"}:
+            raise BackendError("Unsupported image size.")
+        if not 1 <= n <= 4:
+            raise BackendError("Image generation count must be between 1 and 4.")
+        try:
+            response = await self.client.post(
+                "/images/generations",
+                json={"model": model, "prompt": prompt, "size": size, "n": n})
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Image generation HTTP {response.status_code}: {response.text[:500]}")
+            result = response.json()
+            if not isinstance(result, dict) or not isinstance(result.get("data"), list):
+                raise BackendError("Image generation provider returned an invalid response.")
+            return result
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Image generation request failed: {exc}") from exc
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embedding_model:
             raise BackendError("No Ollama embedding model configured.")
