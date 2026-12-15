@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react'
 import {
   saveShelfNoteRevision,
   shelfNotes,
@@ -8,9 +8,11 @@ import {
   type ShelfNoteRevision,
   type ShelfNoteStatus,
   type ShelfFolder,
+  type ShelfCollection,
   type ShelfStats,
 } from '../../lib/shelf/notes'
 import { noteToMarkdown, markdownToHtml, parseFrontmatter } from '../../lib/shelf/markdown'
+import { buildImageMarkdownArchive } from '../../lib/images/inlineImages'
 import { offline } from '../../lib/shelf/offline'
 import type { ApiErrorKind, ApiResult } from '../../lib/api/result'
 import PersonalContextPanel from './PersonalContextPanel'
@@ -289,6 +291,7 @@ export default function ShelfPage() {
   const [newIcon, setNewIcon] = useState('')
   const [newTemplate, setNewTemplate] = useState('')
   const [notes, setNotes] = useState<ShelfNote[] | null>(null)
+  const [allNotes, setAllNotes] = useState<ShelfNote[] | null>(null)
   const [listErr, setListErr] = useState<{ kind?: ApiErrorKind; msg: string } | null>(null)
   const [includeArchived, setIncludeArchived] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -301,8 +304,16 @@ export default function ShelfPage() {
   const [sortBy, setSortBy] = useState<SortMode>('updated')
   const [presets, setPresets] = useState<SearchPreset[]>(loadPresets)
   const [folders, setFolders] = useState<ShelfFolder[]>([])
+  const [collections, setCollections] = useState<ShelfCollection[]>([])
+  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false)
+  const [collectionDialogMode, setCollectionDialogMode] = useState<'create' | 'edit' | 'rename'>('create')
+  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null)
+  const [collectionName, setCollectionName] = useState('')
+  const [collectionSelection, setCollectionSelection] = useState<Set<string>>(new Set())
+  const [collectionExpandedFolders, setCollectionExpandedFolders] = useState<Set<string>>(new Set())
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
+  const [editorContext, setEditorContext] = useState<{ kind: 'collection'; id: string } | { kind: 'folder'; id: string | null } | null>(null)
   const [selected, setSelected] = useState<ShelfNote | null>(null)
   const [revisions, setRevisions] = useState<ShelfNoteRevision[] | null>(null)
   const [references, setReferences] = useState<Array<{ note_id: string; title: string; status: string }> | null>(null)
@@ -349,6 +360,11 @@ export default function ShelfPage() {
     }
   }, [])
 
+  const loadCollections = useCallback(async () => {
+    const res = await shelfNotes.listCollections()
+    if (res.ok) setCollections(res.value)
+  }, [])
+
   const load = useCallback(async () => {
     setListErr(null)
     const res = await shelfNotes.list({
@@ -368,8 +384,15 @@ export default function ShelfPage() {
   }, [includeArchived, statusFilter, searchQuery, filterTags, tagsMode,
       dateFrom, dateTo, sortBy])
 
+  const loadAllNotes = useCallback(async () => {
+    const result = await shelfNotes.list({ include_archived: true, limit: 1000, sort: 'title' })
+    if (result.ok) setAllNotes(result.value.items)
+  }, [])
+
   useEffect(() => { void load() }, [load])
+  useEffect(() => { void loadAllNotes() }, [loadAllNotes])
   useEffect(() => { void loadFolders() }, [loadFolders])
+  useEffect(() => { void loadCollections() }, [loadCollections])
 
   // Offline sync effect is declared below refreshDetail (it uses it).
   useEffect(() => {
@@ -439,22 +462,98 @@ export default function ShelfPage() {
       clearInterval(t); clearInterval(t2) }
   }, [load, selected?.note_id, selected?.updated_at, isDirty, refreshDetail])
 
-  const select = useCallback(async (n: ShelfNote) => {
+  const select = useCallback(async (n: ShelfNote, preserveContext = false) => {
     setNotice(null); setActionErr(null); setConflict(false)
+    if (!preserveContext) setEditorContext({ kind: 'folder', id: n.folder_id ?? null })
     setSelected(n); setEdit(null); setIsDirty(false)
     setRevisions(null); setReferences(null); setBacklinks(null)
     setShowGraph(false); setGraph(null)
     await refreshDetail(n.note_id)
   }, [refreshDetail])
 
+  const openCollection = useCallback(async (collection: ShelfCollection) => {
+    const memberIds = new Set(collection.notes.map(note => note.note_id))
+    const available = (allNotes ?? notes ?? []).filter(note => memberIds.has(note.note_id))
+    const ordered = collection.notes.map(member => available.find(note => note.note_id === member.note_id)).filter((note): note is ShelfNote => !!note)
+    let first = ordered[0]
+    if (!first && collection.notes[0]) {
+      const result = await shelfNotes.get(collection.notes[0].note_id)
+      if (result.ok) first = result.value
+    }
+    if (!first) { setActionErr('This collection has no available notes.'); return }
+    setEditorExpanded(true)
+    await select(first, true)
+    setEditorContext({ kind: 'collection', id: collection.collection_id })
+  }, [allNotes, notes, select])
+
+  const createCollection = async () => {
+    const name = collectionName.trim()
+    if (!name || collectionSelection.size === 0) return
+    setBusy('collection-create'); setActionErr(null)
+    const res = await shelfNotes.createCollection(name, [...collectionSelection])
+    setBusy(null)
+    if (!res.ok) { setActionErr(errText(res.kind, 'Could not create collection.', res.message)); return }
+    await loadCollections()
+    setCollectionName(''); setCollectionSelection(new Set()); setCollectionDialogOpen(false)
+    setNotice(`Collection “${res.value.name}” created.`)
+  }
+
+  const openCollectionDialog = (collection: ShelfCollection, mode: 'edit' | 'rename') => {
+    setCollectionDialogMode(mode)
+    setEditingCollectionId(collection.collection_id)
+    setCollectionName(collection.name)
+    setCollectionSelection(new Set(collection.notes.map(note => note.note_id)))
+    if (mode === 'edit') setCollectionExpandedFolders(new Set(folders.map(folder => folder.folder_id)))
+    setCollectionDialogOpen(true)
+  }
+
+  const saveCollectionChanges = async () => {
+    const name = collectionName.trim()
+    if (!name) return
+    if (collectionDialogMode === 'create') { await createCollection(); return }
+    if (!editingCollectionId) return
+    const payload = collectionDialogMode === 'rename'
+      ? { name }
+      : { name, note_ids: [...collectionSelection] }
+    setBusy('collection-update'); setActionErr(null)
+    const res = await shelfNotes.updateCollection(editingCollectionId, payload)
+    setBusy(null)
+    if (!res.ok) { setActionErr(errText(res.kind, 'Could not update collection.', res.message)); return }
+    await loadCollections()
+    setCollectionDialogOpen(false)
+    setEditingCollectionId(null)
+    setNotice(collectionDialogMode === 'rename' ? 'Collection renamed.' : 'Collection updated.')
+  }
+
+  const selectInContext = async (noteId: string) => {
+    if (isDirty && selected && saveStatus !== 'saving') {
+      const saved = await doSave(true)
+      if (!saved) return
+    }
+    await openNoteId(noteId, true)
+  }
+
+  const contextualNotes = useMemo(() => {
+    if (!editorContext || !selected) return [] as Array<{ note_id: string; title: string; folder_id?: string | null; body?: string | null }>
+    if (editorContext.kind === 'collection') {
+      const collection = collections.find(item => item.collection_id === editorContext.id)
+      return (collection?.notes ?? []).map(member => ({ note_id: member.note_id, title: member.title,
+        folder_id: member.folder_id, body: member.body }))
+    }
+    return (allNotes ?? notes ?? []).filter(note => (note.folder_id ?? null) === editorContext.id)
+      .sort((left, right) => left.title.localeCompare(right.title))
+      .map(note => ({ note_id: note.note_id, title: note.title, folder_id: note.folder_id, body: note.body }))
+  }, [editorContext, selected, collections, notes, allNotes])
+
   // Open a note by id even when it isn't in the current filtered list
   // (backlinks, graph nodes, wiki-links can point anywhere).
-  const openNoteId = useCallback(async (id: string) => {
+  const openNoteId = useCallback(async (id: string, preserveContext = false) => {
     const found = notes?.find(n => n.note_id === id)
-    if (found) { void select(found); return }
+    if (found) { void select(found, preserveContext); return }
     const res = await shelfNotes.get(id)
     if (res.ok) {
       setNotice(null); setActionErr(null); setConflict(false)
+      if (!preserveContext) setEditorContext({ kind: 'folder', id: res.value.folder_id ?? null })
       setSelected(res.value); setEdit(null); setIsDirty(false)
       setRevisions(null); setReferences(null); setBacklinks(null)
       setShowGraph(false); setGraph(null)
@@ -522,6 +621,7 @@ export default function ShelfPage() {
     setNewTitle(''); setNewBodyHtml(''); setNewBodyText(''); setNewTags('')
     setNewFolderId(''); setNewIcon(''); setNewTemplate('')
     await load()
+    await loadAllNotes()
     await loadFolders()
     await select(res.value)   // select() clears transient notices — set after
     setNotice(`Note “${res.value.title}” saved as draft.`)
@@ -539,6 +639,7 @@ export default function ShelfPage() {
       expected_revision: selected.current_revision,
     }), 'Note saved — a new revision was appended.', selected.note_id)
     if (success) {
+      await Promise.all([loadAllNotes(), loadCollections()])
       setIsDirty(false)
       if (!manual) {
         setSaveStatus('saved')
@@ -549,7 +650,7 @@ export default function ShelfPage() {
       setSaveStatus('error')
     }
     return success
-  }, [selected, edit, run])
+  }, [selected, edit, run, loadAllNotes, loadCollections])
 
   // Debounced auto-save — only fires when the editor content actually
   // differs from the last server state (isDirty), never on note open.
@@ -648,6 +749,7 @@ export default function ShelfPage() {
       await shelfNotes.moveNoteToFolder(id, folderId || null)
     }
     setBusy(null); setChecked(new Set()); await load()
+    await loadAllNotes()
     await loadFolders()
   }
 
@@ -663,21 +765,31 @@ export default function ShelfPage() {
         setBusy(null); setChecked(new Set())
         setSelected(null); setEdit(null); setIsDirty(false)
         await load()
+        await Promise.all([loadAllNotes(), loadCollections()])
       },
     })
   }
 
-  const exportMarkdown = () => {
+  const exportMarkdown = async () => {
     if (!selected || !edit) return
-    const md = noteToMarkdown({ title: edit.title || selected.title,
-      body: edit.bodyHtml, tags: edit.tags.split(',').map(t => t.trim()).filter(Boolean) })
-    const blob = new Blob([md], { type: 'text/markdown' })
-    const url = URL.createObjectURL(blob)
-    const el = document.createElement('a')
-    el.href = url
-    el.download = `${(edit.title || selected.title).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'note'}.md`
-    el.click()
-    URL.revokeObjectURL(url)
+    try {
+      const md = noteToMarkdown({ title: edit.title || selected.title,
+        body: edit.bodyHtml, tags: edit.tags.split(',').map(t => t.trim()).filter(Boolean) })
+      const title = edit.title || selected.title
+      const archive = await buildImageMarkdownArchive(md, title)
+      const blob = archive
+        ? new Blob([archive.bytes.slice().buffer as ArrayBuffer], { type: 'application/zip' })
+        : new Blob([md], { type: 'text/markdown;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const el = document.createElement('a')
+      el.href = url
+      el.download = archive?.filename ?? `${title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'note'}.md`
+      el.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setNotice(archive ? `Downloaded Markdown and ${archive.imageCount} image(s) in ${archive.filename}.` : 'Downloaded Markdown note.')
+    } catch (error) {
+      setActionErr(error instanceof Error ? error.message : 'The Markdown export could not be created.')
+    }
   }
 
   // -- import / bulk export -----------------------------------------------------
@@ -798,7 +910,10 @@ export default function ShelfPage() {
       run: () => {
         void run('delete', () => shelfNotes.remove(selected.note_id),
           'Note deleted.')
-          .then(() => { setSelected(null); setEdit(null); setIsDirty(false); setRevisions(null) })
+          .then(() => {
+            setSelected(null); setEdit(null); setIsDirty(false); setRevisions(null)
+            void loadAllNotes(); void loadCollections()
+          })
       },
     })
   }
@@ -905,6 +1020,7 @@ export default function ShelfPage() {
       sortOrder ?? note.sort_order ?? 0)
     if (res.ok) {
       await load()
+      await loadAllNotes()
       if (selected?.note_id === note.note_id) await refreshDetail(note.note_id)
     } else {
       setActionErr(errText(res.kind, 'Could not move the note.', res.message))
@@ -1002,6 +1118,36 @@ export default function ShelfPage() {
   const activeFilterCount = Number(filterTags.length > 0) + Number(tagsMode === 'and') +
     Number(!!statusFilter) + Number(!!dateFrom) + Number(!!dateTo) +
     Number(includeArchived) + Number(sortBy !== 'updated')
+
+  const toggleCollectionNote = (noteId: string) => setCollectionSelection(current => {
+    const next = new Set(current)
+    if (next.has(noteId)) next.delete(noteId); else next.add(noteId)
+    return next
+  })
+  const collectionNotes = allNotes ?? notes ?? []
+  const renderCollectionFolder = (folder: ShelfFolder, depth = 0): ReactNode => {
+    const isOpen = collectionExpandedFolders.has(folder.folder_id)
+    const folderNotes = collectionNotes.filter(note => note.folder_id === folder.folder_id)
+    const childFolders = childrenOf.get(folder.folder_id) ?? []
+    return <div className="shelf-collection-folder" key={folder.folder_id}>
+      <button type="button" className="shelf-collection-folder-toggle"
+        style={{ paddingLeft: 8 + depth * 16 }}
+        aria-expanded={isOpen}
+        onClick={() => setCollectionExpandedFolders(current => {
+          const next = new Set(current)
+          if (next.has(folder.folder_id)) next.delete(folder.folder_id); else next.add(folder.folder_id)
+          return next
+        })}>{isOpen ? '▾' : '▸'} {folder.name}</button>
+      {isOpen && <div className="shelf-collection-folder-contents">
+        {folderNotes.map(note => <label className="shelf-collection-choice" key={note.note_id}>
+          <input type="checkbox" checked={collectionSelection.has(note.note_id)}
+            onChange={() => toggleCollectionNote(note.note_id)} />
+          <span><strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small></span>
+        </label>)}
+        {childFolders.map(child => renderCollectionFolder(child, depth + 1))}
+      </div>}
+    </div>
+  }
 
   return <div className={`page sources-page${editorExpanded ? ' shelf-editor-workspace-mode' : ''}`}>
     <header className="page-header-row shelf-page-header">
@@ -1372,7 +1518,7 @@ export default function ShelfPage() {
               <option key={t.name} value={t.name}>{t.name}</option>)}
           </select>
           <RichTextEditor
-            defaultPreview
+            collapsibleToolbar
             content={newBodyHtml}
             onChange={(html, text) => { setNewBodyHtml(html); setNewBodyText(text) }}
             onWikiLink={t => void openNoteByTitle(t)}
@@ -1394,6 +1540,93 @@ export default function ShelfPage() {
         </form>
       </div>
 
+      <div className="sources-list-panel shelf-collections-panel">
+        <div className="shelf-collections-create">
+          <div>
+            <span className="eyebrow">Organize your notes</span>
+            <h2 className="panel-title-sm" id="shelf-collections-title">My collections</h2>
+            <p className="muted">Group notes into focused workspaces and open a collection to move between its notes.</p>
+          </div>
+          <button type="button" className="btn shelf-new-collection-trigger"
+            onClick={() => { setCollectionDialogMode('create'); setEditingCollectionId(null); setCollectionName(''); setCollectionSelection(new Set()); setCollectionDialogOpen(true) }}>
+            + New collection
+          </button>
+        </div>
+        <section className="shelf-collections-section" aria-label="Saved collections">
+          <h3 className="panel-title-sm">Collections</h3>
+          {collections.length === 0
+            ? <p className="muted shelf-collections-empty">Collections you create will appear here.</p>
+            : <div className="shelf-collections-list">{collections.map(collection => <article className="shelf-collection-card" key={collection.collection_id}>
+              <header><h4>{collection.name}</h4>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button type="button" className="shelf-folder-menu-trigger shelf-collection-menu-trigger"
+                      aria-label={`Options for ${collection.name}`} title="Collection options">
+                      <Icon name="more" size={17} />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content className="menu-pop shelf-folder-menu shelf-collection-menu" align="end" sideOffset={5}
+                      aria-label={`${collection.name} options`}>
+                      <DropdownMenu.Item onSelect={() => openCollectionDialog(collection, 'rename')}>
+                        <Icon name="edit" size={15} /><span>Rename</span>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item disabled={collection.notes.length === 0} onSelect={() => void openCollection(collection)}>
+                        <Icon name="arrow-right" size={15} /><span>Open in Editor</span>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator className="menu-sep" />
+                      <DropdownMenu.Item onSelect={() => openCollectionDialog(collection, 'edit')}>
+                        <Icon name="edit" size={15} /><span>Make changes to collection</span>
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              </header>
+              <div className="shelf-collection-card-notes">
+                {collection.notes.length === 0 && <p className="muted">No notes remain in this collection.</p>}
+                {collection.notes.map(note => <button type="button" className="shelf-collection-note-card"
+                  key={note.note_id} onClick={() => void openNoteId(note.note_id)}>
+                  <strong>{note.icon ? `${note.icon} ` : ''}{note.title}</strong>
+                  <span>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 120) || note.status}</span>
+                </button>)}
+              </div>
+            </article>)}</div>}
+        </section>
+      </div>
+
+      {collectionDialogOpen && <div className="shelf-collection-dialog-backdrop" role="presentation"
+        onMouseDown={event => { if (event.target === event.currentTarget) setCollectionDialogOpen(false) }}>
+        <section className="shelf-collection-dialog" role="dialog" aria-modal="true" aria-labelledby="shelf-collection-dialog-title">
+          <header><div><span className="eyebrow">Shelf</span><h2 id="shelf-collection-dialog-title">
+            {collectionDialogMode === 'create' ? 'New collection' : collectionDialogMode === 'rename' ? 'Rename collection' : 'Make changes to collection'}
+          </h2></div>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={() => setCollectionDialogOpen(false)}>×</button></header>
+          <label className="shelf-collection-name">Collection name
+            <input className="input" autoFocus maxLength={200} value={collectionName}
+              onChange={event => setCollectionName(event.target.value)} placeholder="Name this collection" />
+          </label>
+          {collectionDialogMode !== 'rename' && <div className="shelf-collection-browser">
+            {rootFolders.map(folder => renderCollectionFolder(folder))}
+            <div className="shelf-collection-folder">
+              <strong className="shelf-collection-root-label">Uncategorized notes</strong>
+              {collectionNotes.filter(note => !note.folder_id).map(note => <label className="shelf-collection-choice" key={note.note_id}>
+                <input type="checkbox" checked={collectionSelection.has(note.note_id)}
+                  onChange={() => toggleCollectionNote(note.note_id)} />
+                <span><strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small></span>
+              </label>)}
+            </div>
+            {collectionNotes.length === 0 && <p className="muted">No notes are available to add.</p>}
+          </div>}
+          <footer>{collectionDialogMode !== 'rename' && <span className="muted">{collectionSelection.size} note(s) selected</span>}
+            <button type="button" className="btn primary"
+              disabled={!collectionName.trim() || (collectionDialogMode === 'create' && collectionSelection.size === 0) || busy === 'collection-create' || busy === 'collection-update'}
+              onClick={() => void saveCollectionChanges()}>
+              {busy === 'collection-create' ? 'Creating…' : busy === 'collection-update' ? 'Saving…' : collectionDialogMode === 'create' ? 'Create Collection' : collectionDialogMode === 'rename' ? 'Save name' : 'Save changes'}
+            </button>
+          </footer>
+        </section>
+      </div>}
+
       <div className={`sources-detail-panel${editorExpanded ? ' shelf-detail-expanded' : ''}`}>
         {!selected && <div className="empty-inline"><strong>Select a note.</strong>
           <span>Edit, transition, review revisions and manage promotion here.</span></div>}
@@ -1403,8 +1636,11 @@ export default function ShelfPage() {
             {statusBadge(selected.status)}
           </div>
           {selected.status === 'archived'
-            ? <p className="muted">Archived notes are read-only — restore
-                the note to edit it.</p>
+            ? <>
+                <p className="muted">Archived notes are read-only — restore the note to edit it.</p>
+                <RichTextEditor key={selected.note_id} defaultPreview readOnly
+                  content={selected.body ?? ''} onChange={() => undefined} />
+              </>
             : <>
               <div className="shelf-edit-fields">
                 <input className="input" value={edit.title}
@@ -1424,6 +1660,13 @@ export default function ShelfPage() {
                 saving={busy === 'save' || saveStatus === 'saving'}
                 onChange={(html, text) => patchEdit({ bodyHtml: html, bodyText: text })}
                 onWikiLink={t => void openNoteByTitle(t)}
+                contextTitle={editorContext?.kind === 'collection'
+                  ? collections.find(item => item.collection_id === editorContext.id)?.name ?? 'Collection'
+                  : editorContext?.id ? folders.find(folder => folder.folder_id === editorContext.id)?.name ?? 'Folder'
+                    : 'Uncategorized notes'}
+                contextItems={editorExpanded ? contextualNotes : undefined}
+                activeContextNoteId={selected.note_id}
+                onContextSelect={noteId => void selectInContext(noteId)}
                 placeholder="Edit your note..."
               />
               <input className="input" value={edit.tags}

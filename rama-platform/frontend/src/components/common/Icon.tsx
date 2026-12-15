@@ -58,6 +58,7 @@ const P = {
   play: <path d="M7 4.5v15l12-7.5z" />,
   download: <><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14" /></>,
   maximize: <><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>,
+  minimize: <><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></>,
   flask: <><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /><path d="M6.453 15h11.094" /><path d="M8.5 2h7" /></>,
 
   // ---- chat / composer ----

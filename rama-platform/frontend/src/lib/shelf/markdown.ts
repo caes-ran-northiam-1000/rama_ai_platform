@@ -4,6 +4,16 @@
 
 function inlineMd(html: string): string {
   let s = html
+  const images: string[] = []
+  s = s.replace(/<img\b[^>]*>/gi, tag => {
+    const template = document.createElement('template')
+    template.innerHTML = tag
+    const image = template.content.querySelector('img')
+    const src = image?.getAttribute('src') ?? ''
+    if (!src) return ''
+    const index = images.push(`![${(image?.getAttribute('alt') ?? '').replace(/[\[\]]/g, '\\$&')}](${src})`) - 1
+    return `\uE000${index}\uE001`
+  })
   // order matters: code first so its contents aren't mark-converted
   s = s.replace(/<code>([\s\S]*?)<\/code>/g, (_, c) => `\`${escapeMd(c)}\``)
   s = s.replace(/<strong>([\s\S]*?)<\/strong>/g, '**$1**')
@@ -16,7 +26,7 @@ function inlineMd(html: string): string {
   s = s.replace(/<br\s*\/?>/g, '  \n')
   // strip any remaining tags
   s = s.replace(/<[^>]+>/g, '')
-  return escapeMd(s)
+  return escapeMd(s).replace(/\uE000(\d+)\uE001/g, (_match, index: string) => images[Number(index)] ?? '')
 }
 
 function escapeMd(s: string): string {
@@ -92,6 +102,8 @@ export function noteToMarkdown(note: { title: string; body?: string; tags?: stri
 
 function mdInline(s: string): string {
   let out = s
+  out = out.replace(/!\[([^\]]*)\]\((data:image\/(?:png|jpe?g|gif|webp|avif|heic|heif|svg\+xml);base64,[A-Za-z0-9+/=\s]+)\)/gi,
+    (_match, alt: string, src: string) => `<img src="${src}" alt="${alt.replace(/"/g, '&quot;')}" />`)
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>')
   out = out.replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, '$1')
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g,

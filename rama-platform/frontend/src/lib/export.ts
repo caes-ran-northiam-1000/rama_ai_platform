@@ -1,11 +1,12 @@
 import type { ChatMessage, ChatThread, Artifact } from '../types'
+import { buildImageMarkdownArchive } from './images/inlineImages'
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 
-function download(name: string, mime: string, data: string) {
-  const blob = new Blob([data], { type: mime })
+function download(name: string, mime: string, data: string | Uint8Array) {
+  const blob = new Blob([typeof data === 'string' ? data : data.slice().buffer as ArrayBuffer], { type: mime })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = name; a.click()
@@ -48,9 +49,13 @@ export function exportPdf(thread: ChatThread | undefined, messages: ChatMessage[
   return true
 }
 
-export function exportArtifact(a: Artifact, format: 'md' | 'doc' | 'json') {
+export async function exportArtifact(a: Artifact, format: 'md' | 'doc' | 'json') {
   const safe = a.title.replace(/[^a-z0-9]+/gi,'-').toLowerCase()
   if (format === 'json') download(`${safe}.json`, 'application/json', JSON.stringify(a, null, 2))
   else if (format === 'doc') download(`${safe}.doc`, 'application/msword', `<html><body><h1>${escapeHtml(a.title)}</h1><div style="white-space:pre-wrap">${escapeHtml(a.content)}</div></body></html>`)
-  else download(`${safe}.md`, 'text/markdown', `# ${a.title}\n\n${a.content}`)
+  else {
+    const markdown = `# ${a.title}\n\n${a.content}`
+    const archive = await buildImageMarkdownArchive(markdown, a.title)
+    download(archive?.filename ?? `${safe}.md`, archive ? 'application/zip' : 'text/markdown;charset=utf-8', archive?.bytes ?? markdown)
+  }
 }

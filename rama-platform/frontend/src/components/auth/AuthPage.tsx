@@ -24,8 +24,11 @@ export default function AuthPage() {
   const [capsLock, setCapsLock] = useState(false)
   const [confirmTouched, setConfirmTouched] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [playingIntro, setPlayingIntro] = useState(false)
   const [error, setError] = useState('')
   const confirmRef = useRef<HTMLInputElement>(null)
+  const pendingAuth = useRef<(() => Promise<void>) | null>(null)
+  const introTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const register = mode === 'register'
   const mismatch = register && confirmTouched && confirm.length > 0 && password !== confirm
@@ -41,17 +44,33 @@ export default function AuthPage() {
       return
     }
     setBusy(true)
-    try {
+    pendingAuth.current = async () => {
       if (!register) await a.login(username.trim(), password)
       else await a.register({
         username: username.trim(), password, confirm_password: confirm,
         email: email.trim(), first_name: firstName.trim(), last_name: lastName.trim(),
       })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.')
-    } finally {
-      setBusy(false)
     }
+    setPlayingIntro(true)
+  }
+
+  const startAuthAfterIntro = () => {
+    if (introTimer.current) clearTimeout(introTimer.current)
+    introTimer.current = setTimeout(() => {
+      const authenticate = pendingAuth.current
+      pendingAuth.current = null
+      void authenticate?.().catch(err => {
+      setError(err instanceof Error ? err.message : 'Authentication failed.')
+      }).finally(() => { setBusy(false); setPlayingIntro(false) })
+    }, 5700)
+  }
+
+  const beginDevLogin = () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    pendingAuth.current = () => a.loginDev()
+    setPlayingIntro(true)
   }
 
   const switchMode = () => {
@@ -65,10 +84,18 @@ export default function AuthPage() {
   const onPwKey = (event: React.KeyboardEvent) => setCapsLock(event.getModifierState?.('CapsLock') ?? false)
   const pwType = showPw ? 'text' : 'password'
 
+  if (playingIntro) {
+    return (
+      <div className="auth-page auth-intro" role="status" aria-label="Playing Rama animation before sign in">
+        <img className="auth-intro-mark" src="/rama_animation.svg" alt="Rama eye animation" onLoad={startAuthAfterIntro} />
+      </div>
+    )
+  }
+
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
-        <div className="auth-brand"><img className="brand-mark" src="/icon.png" alt="" /><span>Rama</span></div>
+        <div className="auth-brand"><img className="brand-mark" src="/rama_logo.svg" alt="" /><span>Rama</span></div>
         <h1 id="auth-title">{register ? 'Create your Rama account' : 'Sign in to Rama'}</h1>
         <p className="auth-sub">
           {register
@@ -165,7 +192,7 @@ export default function AuthPage() {
             className="btn auth-dev"
             type="button"
             disabled={busy}
-            onClick={() => { setBusy(true); setError(''); void a.loginDev().catch(err => { setError(err instanceof Error ? err.message : 'Dev login failed.'); setBusy(false) }) }}
+            onClick={beginDevLogin}
           >
             Dev
           </button>

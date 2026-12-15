@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 8 128 48" width="512" height="192" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" xmlns:c2pa="http://c2pa.org/manifest">
+  <!-- left // -->
+  <line x1="12" y1="46" x2="20" y2="18"/>
+  <line x1="22" y1="46" x2="30" y2="18"/>
+  <!-- eye: perfect half circle + circle, moved up -->
+  <path d="M40 30 A24 24 0 0 1 88 30"/>
+  <circle cx="64" cy="26" r="7"/>
+  <!-- right \\ -->
+  <line x1="98" y1="18" x2="106" y2="46"/>
+  <line x1="108" y1="18" x2="116" y2="46"/>
+</svg>

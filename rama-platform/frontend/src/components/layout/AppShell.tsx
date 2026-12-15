@@ -14,6 +14,8 @@ import Onboarding from '../common/Onboarding'
 import OfflineBanner from '../common/OfflineBanner'
 import StaleBuildBanner from '../common/StaleBuildBanner'
 import ShortcutsDialog from '../common/ShortcutsDialog'
+import { api } from '../../lib/api/client'
+import type { AskPayload } from '../chat/askClaude/buildAskPayload'
 
 // RG-I.0: the typed surface registry owns view→component mapping.
 const Surface = () => {
@@ -27,12 +29,70 @@ const MOBILE_QUERY = '(max-width: 900px)'
 
 export default function AppShell() {
   const a = useAppActions()
-  const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, previewAttachment: s.previewAttachment, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
+  const st = useAppState(s => ({ commandOpen: s.commandOpen, onboardingOpen: s.onboardingOpen, prefs: s.prefs, previewAttachment: s.previewAttachment, activeThreadId: s.activeThreadId, drafts: s.drafts, attachments: s.attachments, messages: s.messages, rightOpen: s.rightOpen, rightWidth: s.rightWidth, sidebarOpen: s.sidebarOpen, view: s.view }))
   
   // Handlers read the latest state through a ref, so the keyboard listener
   // is bound once instead of being re-attached on every state change.
   const latest = useRef(a)
   latest.current = a
+
+  const askAboutPreview = async (payload: AskPayload) => {
+    const app = latest.current
+    let threadId = app.activeThreadId
+    if (!threadId) threadId = (await app.newThread()).id
+    const attachedIds = new Set(app.attachments.flatMap(item => item.storedAttachment ? [item.storedAttachment.id] : []))
+    for (const id of payload.attachmentIds) {
+      if (attachedIds.has(id)) continue
+      try {
+        const storedAttachment = await api.chat.getAttachment(id)
+        app.addAttachment({
+          id: `preview-${storedAttachment.id}`,
+          name: storedAttachment.name,
+          kind: storedAttachment.media_type.startsWith('image/') ? 'image' : storedAttachment.media_type.startsWith('audio/') ? 'audio' : 'file',
+          size: formatByteCount(storedAttachment.size),
+          byteSize: storedAttachment.size,
+          mediaType: storedAttachment.media_type,
+          url: api.chat.attachmentContentUrl(storedAttachment.id),
+          status: 'ready',
+          originalStatus: 'saved',
+          storedAttachment,
+        })
+        attachedIds.add(id)
+      } catch {
+        app.showToast(`Could not add ${id} to the composer.`)
+      }
+    }
+
+    for (const [index, image] of payload.images.entries()) {
+      try {
+        const binary = atob(image.data)
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0))
+        const subtype = image.mediaType.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
+        const file = new File([bytes], `preview-frame-${index + 1}.${subtype}`, { type: image.mediaType })
+        const storedAttachment = await api.chat.uploadAttachment(file)
+        app.addAttachment({
+          id: `preview-${storedAttachment.id}`,
+          name: storedAttachment.name,
+          kind: 'image',
+          size: formatByteCount(storedAttachment.size),
+          byteSize: storedAttachment.size,
+          mediaType: storedAttachment.media_type,
+          url: api.chat.attachmentContentUrl(storedAttachment.id),
+          status: 'ready',
+          originalStatus: 'saved',
+          storedAttachment,
+        })
+      } catch {
+        app.showToast(`Could not add preview frame ${index + 1} to the composer.`)
+      }
+    }
+
+    const freshApp = latest.current
+    const existingDraft = freshApp.drafts[threadId] ?? ''
+    freshApp.setDraft(threadId, existingDraft ? `${existingDraft}\n\n${payload.text}` : payload.text)
+    freshApp.setView('chat')
+    freshApp.closeAttachmentPreview()
+  }
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
@@ -140,11 +200,19 @@ export default function AppShell() {
         window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
       }} />}
       {st.rightOpen && <Suspense fallback={null}><RightPanel /></Suspense>}
-      {st.previewAttachment && <Suspense fallback={null}><AttachmentPreviewPanel /></Suspense>}
+      {st.previewAttachment && <Suspense fallback={null}><AttachmentPreviewPanel
+        conversationAttachments={[...new Map(st.messages.flatMap(message => message.attachments ?? []).map(item => [item.id, item])).values()]}
+        onAskClaude={payload => void askAboutPreview(payload)} /></Suspense>}
       {st.commandOpen && <CommandPalette onClose={() => a.setCommandOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {st.onboardingOpen && <Onboarding />}
       <Toast />
     </div>
   )
+}
+
+function formatByteCount(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

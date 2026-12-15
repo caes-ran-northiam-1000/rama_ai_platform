@@ -1,0 +1,20 @@
+.lsbr-root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --surface: #171a21;
+  --surface-raised: #1e222b;
+  --border: #262b36;
+  --text: #e6e8ee;
+  --text-muted: #9aa1b0;
+  --accent: #a7b6d9;
+  --accent-soft: #2a3142;
+  --danger: #d98c8c;
+  --on-accent: #0f1115;
+}
+
+.lsbr-root[data-theme='dark'] {
+  --tint-slate: #8c9bb8;
+  --tint-sage: #8fb39a;
+  --tint-clay: #c79a86;
+  --tint-plum: #a993bf;
+}

@@ -11,8 +11,8 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..data_paths import layout_path
@@ -88,6 +88,11 @@ class AttachmentRouteRequest(BaseModel):
     media_type: str = Field(default="application/octet-stream", max_length=150)
     size_bytes: int = Field(ge=0)
     model_profile_id: str | None = Field(default=None, max_length=64)
+
+
+class AttachmentVideoNoteBody(BaseModel):
+    timestamp: float = Field(ge=0, allow_inf_nan=False)
+    text: str = Field(min_length=1, max_length=1000)
 
 
 def _route_model_config(request: Request, p: Principal,
@@ -2280,6 +2285,98 @@ def get_chat_attachment_content(attachment_id: str, request: Request,
         headers={"Cache-Control": "no-store",
                  "X-Content-Type-Options": "nosniff",
                  "Content-Security-Policy": "sandbox"})
+
+
+@router.get("/api/chat/attachments/{attachment_id}/notes")
+def list_chat_attachment_notes(attachment_id: str, request: Request,
+                               p: Principal = Depends(require_verified)) -> dict:
+    from ..v5.chat_attachments import AttachmentNotFound, ChatAttachmentStore
+    store = ChatAttachmentStore(request.app.state.accounts)
+    try:
+        store.get(p.user_id, attachment_id)
+        return {"notes": store.list_video_notes(p.user_id, attachment_id)}
+    except AttachmentNotFound:
+        raise HTTPException(404, "Attachment not found.") from None
+
+
+@router.post("/api/chat/attachments/{attachment_id}/notes", status_code=201)
+def create_chat_attachment_note(attachment_id: str, body: AttachmentVideoNoteBody,
+                                request: Request,
+                                p: Principal = Depends(require_verified)) -> dict:
+    from ..v5.chat_attachments import AttachmentNotFound, ChatAttachmentStore
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "A video note cannot be empty.")
+    store = ChatAttachmentStore(request.app.state.accounts)
+    try:
+        store.get(p.user_id, attachment_id)
+        return store.create_video_note(p.user_id, attachment_id,
+                                       body.timestamp, text)
+    except AttachmentNotFound:
+        raise HTTPException(404, "Attachment not found.") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.delete("/api/chat/attachments/{attachment_id}/notes/{note_id}",
+               status_code=204)
+def delete_chat_attachment_note(attachment_id: str, note_id: str,
+                                request: Request,
+                                p: Principal = Depends(require_verified)) -> Response:
+    from ..v5.chat_attachments import AttachmentNotFound, ChatAttachmentStore
+    store = ChatAttachmentStore(request.app.state.accounts)
+    try:
+        store.get(p.user_id, attachment_id)
+        if not store.delete_video_note(p.user_id, attachment_id, note_id):
+            raise HTTPException(404, "Video note not found.")
+    except AttachmentNotFound:
+        raise HTTPException(404, "Attachment not found.") from None
+    return Response(status_code=204)
+
+
+@router.post("/api/chat/attachments/{attachment_id}/video-analysis",
+             status_code=202)
+def start_chat_attachment_video_analysis(
+        attachment_id: str, request: Request, background_tasks: BackgroundTasks,
+        p: Principal = Depends(require_verified)) -> JSONResponse:
+    from ..v5.attachment_preview import VideoJobLimit, create_video_job, run_video_analysis
+    from ..v5.chat_attachments import ATTACHMENT_MAX_BYTES, AttachmentNotFound, ChatAttachmentStore
+    store = ChatAttachmentStore(request.app.state.accounts)
+    try:
+        attachment = store.get(p.user_id, attachment_id)
+    except AttachmentNotFound:
+        raise HTTPException(404, "Attachment not found.") from None
+    if not attachment["media_type"].lower().startswith("video/"):
+        raise HTTPException(415, "This attachment is not a video.")
+    if attachment["size"] > ATTACHMENT_MAX_BYTES:
+        raise HTTPException(413, "Video exceeds the 25 MB limit.")
+    try:
+        job_id = create_video_job(p.user_id, attachment_id)
+    except VideoJobLimit as exc:
+        raise HTTPException(429, str(exc)) from None
+    background_tasks.add_task(run_video_analysis, request.app.state.accounts,
+                              p.user_id, attachment_id, job_id)
+    return JSONResponse(status_code=202, content={"job_id": job_id})
+
+
+@router.get("/api/chat/video-analysis/{job_id}")
+def get_chat_video_analysis(job_id: str, p: Principal = Depends(require_verified)) -> dict:
+    from ..v5.attachment_preview import VideoJobNotFound, video_job
+    try:
+        return video_job(p.user_id, job_id)
+    except VideoJobNotFound:
+        raise HTTPException(404, "Video analysis job not found.") from None
+
+
+@router.delete("/api/chat/video-analysis/{job_id}", status_code=204)
+def cancel_chat_video_analysis(job_id: str,
+                               p: Principal = Depends(require_verified)) -> Response:
+    from ..v5.attachment_preview import VideoJobNotFound, cancel_video_job
+    try:
+        cancel_video_job(p.user_id, job_id)
+    except VideoJobNotFound:
+        raise HTTPException(404, "Video analysis job not found.") from None
+    return Response(status_code=204)
 
 
 @router.post("/api/chat/attachments/{attachment_id}/extract-text")

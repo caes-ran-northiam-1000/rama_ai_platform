@@ -50,6 +50,7 @@ import {
   type ShelfNote,
 } from '../../lib/shelf/notes'
 import { markdownToHtml } from '../../lib/shelf/markdown'
+import { buildImageMarkdownArchive } from '../../lib/images/inlineImages'
 import { resolveContextRefs } from '../../lib/chat/contextRefs'
 import { downloadBytes, exportImage } from '../../lib/export/exporters'
 import { runExport, type ExportOutcome, type ExportProgress } from '../../lib/export/exportJob'
@@ -1200,6 +1201,27 @@ export default function CanvasPanel({ onClose }: { onClose?: () => void }) {
         announce(`Export as ${format.toUpperCase()} failed.`, 'assertive')
       }
       return
+    }
+    if (selected.canvasKind === 'document' && (format === 'markdown' || format === 'markdown-zip')) {
+      try {
+        const markdown = markdownForSelected()
+        const archive = await buildImageMarkdownArchive(markdown, title)
+        if (archive) {
+          downloadBytes(archive.bytes, 'application/zip', archive.filename)
+          announce(`Downloaded Markdown and ${archive.imageCount} image(s) in ${archive.filename}.`)
+          return
+        }
+        if (format === 'markdown') {
+          const safeTitle = title.normalize('NFKD').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'document'
+          downloadBytes(new TextEncoder().encode(markdown), 'text/markdown;charset=utf-8', `${safeTitle}.md`)
+          announce(`Downloaded ${safeTitle}.md.`)
+          return
+        }
+      } catch (error) {
+        app.showToast(error instanceof Error ? error.message : 'Markdown image export failed.')
+        announce('Markdown export failed.', 'assertive')
+        return
+      }
     }
     const source = selected
     const controller = new AbortController()

@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import {
+  ASK_LIMITS, buildFileAskPayload, buildVideoAskPayload, pickEvenly, truncateText,
+} from "./buildAskPayload";
+import type { VideoAnalysis } from "../video/videoAnalysisSchema";
+import type { VideoNote } from "../video/notesModel";
+
+const clip = { id: "v1", name: "demo.mp4", media_type: "video/mp4", size: 1000 };
+
+const analysis = (over: Partial<VideoAnalysis> = {}): VideoAnalysis => ({
+  duration: 3725,
+  scenes: [],
+  frames: [],
+  segments: [],
+  transcript: "",
+  dropped: 0,
+  ...over,
+});
+
+describe("pickEvenly", () => {
+  it("spreads picks across the whole list, including both ends", () => {
+    expect(pickEvenly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 3)).toEqual([0, 5, 9]);
+  });
+  it("returns everything when there are fewer items than requested", () => {
+    expect(pickEvenly([1, 2], 4)).toEqual([1, 2]);
+    expect(pickEvenly([], 4)).toEqual([]);
+  });
+});
+
+describe("truncateText", () => {
+  it("leaves short text alone", () => {
+    expect(truncateText("short", 10)).toEqual({ text: "short", truncated: false });
+  });
+  it("cuts at a word boundary and marks the cut", () => {
+    const result = truncateText("alpha beta gamma delta", 14);
+    expect(result.truncated).toBe(true);
+    expect(result.text.endsWith("…")).toBe(true);
+    expect(result.text.startsWith("alpha beta")).toBe(true);
+  });
+});
+
+describe("buildVideoAskPayload", () => {
+  it("puts the person's notes before the transcript, in time order", () => {
+    const notes: VideoNote[] = [
+      { id: "b", timestamp: 90, text: "later point" },
+      { id: "a", timestamp: 5, text: "early point" },
+    ];
+    const payload = buildVideoAskPayload({ attachment: clip, analysis: analysis({
+      segments: [{ start: 5, end: 7, text: "hello there" }],
+    }), notes });
+    const text = payload.text;
+    expect(text.indexOf("early point")).toBeLessThan(text.indexOf("later point"));
+    expect(text.indexOf("My timestamped notes")).toBeLessThan(text.indexOf("Transcript"));
+    expect(text).toContain("[0:00:05] hello there");
+    expect(text).toContain("1:02:05");
+    expect(payload.attachmentIds).toEqual(["v1"]);
+  });
+
+  it("leaves out pending notes", () => {
+    const payload = buildVideoAskPayload({
+      attachment: clip,
+      analysis: null,
+      notes: [{ id: "p", timestamp: 1, text: "not saved yet", pending: true }],
+    });
+    expect(payload.text).not.toContain("not saved yet");
+  });
+
+  it("bounds the transcript and the number of images", () => {
+    const long = Array.from({ length: 2000 }, (_, i) => `word${i}`).join(" ");
+    const frames = Array.from({ length: 20 }, (_, i) => ({ timestamp: i, data: `img${i}`, mimeType: "image/jpeg" }));
+    const payload = buildVideoAskPayload({
+      attachment: clip,
+      analysis: analysis({ segments: [{ start: 0, end: 1, text: long }], frames }),
+      notes: [],
+    });
+    expect(payload.text).toContain("(excerpt)");
+    expect(payload.text.length).toBeLessThan(ASK_LIMITS.maxTranscriptChars + 1000);
+    expect(payload.images).toHaveLength(ASK_LIMITS.maxImages);
+  });
+
+  it("says plainly when a clip has no speech", () => {
+    const payload = buildVideoAskPayload({ attachment: clip, analysis: analysis(), notes: [] });
+    expect(payload.text).toContain("No speech transcript was available");
+  });
+
+  it("uses the person's own question when given one", () => {
+    const payload = buildVideoAskPayload({ attachment: clip, analysis: null, notes: [], question: "Summarize the steps" });
+    expect(payload.text.startsWith("Summarize the steps")).toBe(true);
+  });
+});
+
+describe("buildFileAskPayload", () => {
+  it("includes a text excerpt when one is supplied", () => {
+    const payload = buildFileAskPayload({
+      attachment: { id: "t1", name: "notes.txt", media_type: "text/plain", size: 12 },
+      textExcerpt: "hello world",
+    });
+    expect(payload.text).toContain("hello world");
+    expect(payload.images).toEqual([]);
+  });
+
+  it("works without any text, for binary files", () => {
+    const payload = buildFileAskPayload({
+      attachment: { id: "p1", name: "deck.pptx", media_type: "application/vnd.ms-powerpoint", size: 99 },
+    });
+    expect(payload.text).toContain("deck.pptx");
+    expect(payload.text).not.toContain("Contents");
+  });
+});

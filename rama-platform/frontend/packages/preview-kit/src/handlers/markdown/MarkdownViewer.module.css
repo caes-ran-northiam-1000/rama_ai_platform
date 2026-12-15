@@ -1,0 +1,86 @@
+.prose {
+  box-sizing: border-box;
+  max-width: 780px;
+  margin: 0 auto;
+  line-height: 1.6;
+  color: var(--pk-fg);
+  overflow-wrap: anywhere;
+}
+
+.prose a {
+  color: var(--pk-focus);
+}
+
+.prose table {
+  box-sizing: border-box;
+  max-width: 100%;
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.prose th,
+.prose td {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.prose th,
+.prose td {
+  padding: 6px 8px;
+  border: 1px solid var(--pk-border);
+  text-align: left;
+}
+
+.prose blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--pk-border);
+  color: var(--pk-muted);
+}
+
+.inline {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--pk-surface);
+  font-size: 0.9em;
+}
+
+.code {
+  margin: 12px 0;
+  max-width: 100%;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.code pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code :global(pre),
+.code :global(pre code),
+.code :global(.line) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap !important;
+}
+
+.code :global(pre) {
+  overflow-x: hidden;
+}
+
+.imgBlocked {
+  color: var(--pk-muted);
+  font-style: italic;
+}
+
+.img {
+  max-width: 100%;
+}

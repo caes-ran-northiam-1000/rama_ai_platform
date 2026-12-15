@@ -40,23 +40,18 @@
 }
 
 .attachment-preview-layer {
+  pointer-events: none;
+  --attachment-preview-inset: clamp(16px, 2.5vw, 36px);
   inset: 0;
   position: fixed;
   z-index: 1400;
-}
-
-.attachment-preview-backdrop {
-  backdrop-filter: blur(3px);
-  background: rgba(8, 12, 20, .42);
-  border: 0;
-  cursor: default;
-  inset: 0;
-  padding: 0;
-  position: absolute;
-  animation: attachment-preview-fade .18s ease-out both;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .attachment-preview-panel {
+  pointer-events: auto;
   animation: attachment-preview-slide .22s cubic-bezier(.2, .75, .2, 1) both;
   background: var(--surface, #fff);
   border-left: 1px solid var(--border, rgba(127, 127, 127, .2));
@@ -65,24 +60,71 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  max-width: 600px;
+  box-sizing: border-box;
+  max-width: calc(100vw - var(--attachment-preview-inset));
+  min-width: 0;
+  overflow: hidden;
   position: absolute;
   right: 0;
   top: 0;
-  width: 40vw;
+  width: 50vw;
+}
+
+.attachment-preview-panel.is-fullscreen {
+  box-shadow: none;
+  left: 0;
+  max-width: none;
+  min-width: 0;
+  right: 0;
+  width: auto;
+}
+.attachment-preview-panel.is-fullscreen .attachment-preview-resize { display: none; }
+.attachment-preview-header-actions { align-items: center; display: flex; flex: 0 0 auto; gap: 4px; }
+
+.attachment-preview-resize {
+  bottom: 0;
+  cursor: col-resize;
+  left: -5px;
+  position: absolute;
+  top: 0;
+  touch-action: none;
+  width: 10px;
+  z-index: 2;
+}
+
+.attachment-preview-resize::after {
+  background: transparent;
+  border-radius: 4px;
+  content: '';
+  inset: 0 4px;
+  position: absolute;
+  transition: background-color .15s ease;
+}
+
+.attachment-preview-resize:hover::after,
+.attachment-preview-resize:focus-visible::after,
+.attachment-preview-resize:active::after {
+  background: var(--accent, #6b8afd);
 }
 
 .attachment-preview-header {
   align-items: flex-start;
   border-bottom: 1px solid var(--border, rgba(127, 127, 127, .2));
+  box-sizing: border-box;
   display: flex;
-  gap: 16px;
+  flex: 0 0 auto;
+  gap: 10px;
   justify-content: space-between;
-  padding: 20px 20px 16px;
+  min-width: 0;
+  padding: 10px 12px;
+  width: 100%;
 }
 
 .attachment-preview-heading {
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  width: auto;
 }
 
 .attachment-preview-kind {
@@ -91,42 +133,52 @@
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .06em;
-  margin-bottom: 5px;
+  margin-bottom: 2px;
   text-transform: uppercase;
 }
 
 .attachment-preview-heading h2 {
-  font-size: 16px;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 1.25;
   margin: 0;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attachment-preview-meta {
   align-items: center;
   border-bottom: 1px solid var(--border, rgba(127, 127, 127, .2));
+  box-sizing: border-box;
   color: var(--muted, #777);
   display: flex;
   flex-wrap: wrap;
   font-size: 12px;
-  gap: 8px 18px;
-  padding: 12px 20px;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 6px 12px;
+  width: 100%;
 }
 
 .attachment-preview-meta .btn {
   align-items: center;
   display: inline-flex;
   gap: 6px;
-  margin-left: auto;
   text-decoration: none;
+  padding-block: 4px;
 }
+
+.attachment-preview-meta > span { white-space: nowrap; }
 
 .attachment-preview-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
+  width: 100%;
 }
 
 .attachment-preview-body > .attachment-preview-status,
@@ -152,14 +204,77 @@
 }
 
 .attachment-preview-viewer {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 10px 0 0;
 }
 
 .attachment-preview-viewer > .pk-theme,
 .attachment-preview-viewer .pk-theme > section {
   height: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.attachment-preview-viewer .pk-theme > section > .body,
+.attachment-preview-viewer .pk-theme > section > .body > .viewer {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Preview-kit markdown uses nested scroll regions; force their content sizing
+   to follow the available canvas so long diagram/code lines wrap in place. */
+.attachment-preview-viewer .pk-theme,
+.attachment-preview-viewer .pk-theme * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.attachment-preview-viewer .pk-theme article {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.attachment-preview-viewer .pk-theme img,
+.attachment-preview-viewer .pk-theme video,
+.attachment-preview-viewer .pk-theme canvas,
+.attachment-preview-viewer .pk-theme svg,
+.attachment-preview-viewer .pk-theme iframe {
+  max-width: 100% !important;
+}
+
+.attachment-preview-viewer .pk-theme img,
+.attachment-preview-viewer .pk-theme video,
+.attachment-preview-viewer .pk-theme canvas,
+.attachment-preview-viewer .pk-theme svg {
+  height: auto;
+}
+
+.attachment-preview-viewer .pk-theme pre,
+.attachment-preview-viewer .pk-theme pre code,
+.attachment-preview-viewer .pk-theme pre .line,
+.attachment-preview-viewer .pk-theme pre .line span {
+  display: inline;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+.attachment-preview-viewer .pk-theme pre {
+  overflow-x: hidden !important;
 }
 
 @keyframes attachment-preview-fade {
@@ -173,14 +288,35 @@
 }
 
 @media (max-width: 900px) {
-  .attachment-preview-panel { width: min(92vw, 600px); }
+  .attachment-preview-panel { width: 50vw; }
 }
 
 @media (max-width: 480px) {
-  .attachment-preview-panel { width: 100vw; }
+  .attachment-preview-panel { width: 50vw; }
+  .attachment-preview-resize { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .attachment-preview-backdrop,
   .attachment-preview-panel { animation-duration: .01ms; }
+}
+
+.attachment-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.attachment-preview-controls {
+  flex: 1 1 auto;
+  min-width: min(100%, 320px);
+}
+
+.attachment-preview-controls[role="toolbar"] { gap: 4px 6px; }
+.attachment-preview-actions { margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .attachment-preview-panel {
+    animation: none;
+  }
 }

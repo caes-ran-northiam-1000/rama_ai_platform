@@ -95,7 +95,7 @@ const SPEC_KINDS = new Set<CanvasKind>([
 ])
 
 const FENCE = /^\s*```([^\n]*)\n([\s\S]*?)\n```\s*$/
-const SAFE_DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i
+const SAFE_DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp|avif|heic|heif|svg\+xml);base64,[a-z0-9+/=\s]+$/i
 
 export function canvasKindOf(item: Artifact): CanvasKind {
   const specKind = typeof item.spec?.kind === 'string' ? item.spec.kind : ''
@@ -322,7 +322,7 @@ export function isSafeMediaUrl(url: string): boolean {
   }
 }
 
-/** Images: https, or a base64 raster data URI. SVG is excluded (it can carry script). */
+/** Images: https, or a base64 data URI for a mainstream browser image format. */
 export function isSafeImageSrc(src: string): boolean {
   if (SAFE_DATA_IMAGE.test(src)) return true
   try {

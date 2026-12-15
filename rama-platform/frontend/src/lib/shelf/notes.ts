@@ -37,6 +37,14 @@ export interface ShelfFolder {
   updated_at: number
 }
 
+export interface ShelfCollection {
+  collection_id: string
+  name: string
+  created_at: number
+  updated_at: number
+  notes: Array<Pick<ShelfNote, 'note_id' | 'title' | 'status' | 'folder_id' | 'icon' | 'current_revision'> & { body?: string | null }>
+}
+
 export interface ShelfNote {
   note_id: string
   owner_id: string | null
@@ -207,6 +215,21 @@ function unwrapNote(r: ApiResult<Record<string, unknown>>): ApiResult<ShelfNote>
 }
 
 export const shelfNotes = {
+  listCollections: async (): Promise<ApiResult<ShelfCollection[]>> =>
+    callApi(() => ramaRequest<Record<string, unknown>>(`${BASE}/collections`)).then(r =>
+      r.ok ? { ok: true as const,
+        value: (Array.isArray(r.value.collections) ? r.value.collections : []) as ShelfCollection[] } : r),
+
+  createCollection: async (name: string, note_ids: string[]): Promise<ApiResult<ShelfCollection>> =>
+    callApi(() => ramaRequest<Record<string, unknown>>(`${BASE}/collections`, {
+      method: 'POST', body: { name, note_ids } })).then(r =>
+      r.ok ? { ok: true as const, value: r.value.collection as ShelfCollection } : r),
+
+  updateCollection: async (collectionId: string, patch: { name?: string; note_ids?: string[] }): Promise<ApiResult<ShelfCollection>> =>
+    callApi(() => ramaRequest<Record<string, unknown>>(`${BASE}/collections/${enc(collectionId)}`, {
+      method: 'PATCH', body: patch })).then(r =>
+      r.ok ? { ok: true as const, value: r.value.collection as ShelfCollection } : r),
+
   list: async (params?: { status?: string; tag?: string;
       tags?: string[]; tags_mode?: 'and' | 'or';
       include_archived?: boolean; search?: string;

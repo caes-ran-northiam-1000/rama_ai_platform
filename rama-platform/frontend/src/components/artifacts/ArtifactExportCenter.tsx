@@ -6,6 +6,7 @@ import { canvasKindLabel, canvasKindOf, normalizeCanvasContent } from '../../lib
 import { copyText } from '../../lib/chat/clipboard'
 import { announce } from '../../lib/chat/announcer'
 import { clockTime } from '../../lib/chat/time'
+import { buildImageMarkdownArchive } from '../../lib/images/inlineImages'
 import Icon from '../common/Icon'
 import './artifacts.css'
 
@@ -33,17 +34,31 @@ export default function ArtifactExportCenter({ selected, artifacts, onPreview }:
     else announce('Copy failed. Select the content and copy it manually.', 'assertive')
   }
 
-  const download = () => {
-    const blob = new Blob([exported.content], { type: `${exported.mimeType};charset=utf-8` })
+  const download = async () => {
+    let archive: Awaited<ReturnType<typeof buildImageMarkdownArchive>> = null
+    try {
+      archive = item.canvasKind === 'document' && exported.filename.toLowerCase().endsWith('.md')
+        ? await buildImageMarkdownArchive(exported.content, selected.title)
+        : null
+    } catch {
+      announce('The Markdown image bundle could not be created.', 'assertive')
+      return
+    }
+    const filename = archive?.filename ?? exported.filename
+    const blob = archive
+      ? new Blob([archive.bytes.slice().buffer as ArrayBuffer], { type: 'application/zip' })
+      : new Blob([exported.content], { type: `${exported.mimeType};charset=utf-8` })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = exported.filename
+    anchor.download = filename
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
     URL.revokeObjectURL(url)
-    announce(`Downloaded ${exported.filename}.`)
+    announce(archive
+      ? `Downloaded Markdown and ${archive.imageCount} image(s) in ${filename}.`
+      : `Downloaded ${filename}.`)
   }
 
   const copyDiagnostics = async () => {

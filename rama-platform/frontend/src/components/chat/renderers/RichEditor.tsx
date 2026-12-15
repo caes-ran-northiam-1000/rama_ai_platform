@@ -5,30 +5,14 @@ import { Markdown } from 'tiptap-markdown'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChartBlock } from './richEditorChart'
 import { decodeChartFence, encodeChartFence } from '../../../lib/export/chartBlock'
+import { IMAGE_MIME_TYPES, imageFileToDataUrl, isImageFile } from '../../../lib/images/inlineImages'
 
-/** Raster formats the exporters can embed. Anything else is refused at insert time. */
-export const INSERTABLE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif']
-export const MAX_IMAGE_BYTES = 4 * 1024 * 1024
+// Kept as public helpers for call sites that validate before constructing the editor.
+export { MAX_INLINE_IMAGE_BYTES as MAX_IMAGE_BYTES, validateInlineImage as validateImageFile } from '../../../lib/images/inlineImages'
 
 export const SAMPLE_CHART = {
   data: [{ type: 'bar', x: ['Q1', 'Q2', 'Q3'], y: [120, 150, 175], marker: { color: '#1f3a5f' } }],
   layout: { title: { text: 'Revenue by quarter' }, yaxis: { title: { text: 'USD (k)' } } },
-}
-
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('Could not read the image.'))
-    reader.readAsDataURL(file)
-  })
-}
-
-/** Returns an error message when the file cannot be inserted, or null when it can. */
-export function validateImageFile(file: File): string | null {
-  if (!INSERTABLE_IMAGE_TYPES.includes(file.type)) return 'Only PNG, JPEG and GIF images can be added to a document.'
-  if (file.size > MAX_IMAGE_BYTES) return 'Images must be 4 MB or smaller.'
-  return null
 }
 
 export interface RichEditorProps {
@@ -68,14 +52,14 @@ export default function RichEditor({ content, onChange, renderChart, onError }: 
     editorProps: {
       attributes: { class: 'tiptap-body' },
       handleDrop: (_view, event) => {
-        const files = Array.from(event.dataTransfer?.files ?? []).filter(f => f.type.startsWith('image/'))
+        const files = Array.from(event.dataTransfer?.files ?? []).filter(isImageFile)
         if (!files.length) return false
         event.preventDefault()
         void insertImages(files)
         return true
       },
       handlePaste: (_view, event) => {
-        const files = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'))
+        const files = Array.from(event.clipboardData?.files ?? []).filter(isImageFile)
         if (!files.length) return false
         event.preventDefault()
         void insertImages(files)
@@ -92,13 +76,8 @@ export default function RichEditor({ content, onChange, renderChart, onError }: 
   async function insertImages(files: File[]) {
     if (!editor) return
     for (const file of files) {
-      const problem = validateImageFile(file)
-      if (problem) {
-        onError?.(problem)
-        continue
-      }
       try {
-        const src = await readFileAsDataUrl(file)
+        const src = await imageFileToDataUrl(file)
         editor.chain().focus().setImage({ src, alt: file.name.replace(/\.[^.]+$/, '') }).run()
       } catch (error) {
         onError?.(error instanceof Error ? error.message : 'The image could not be added.')
@@ -138,7 +117,9 @@ export default function RichEditor({ content, onChange, renderChart, onError }: 
 
   if (!editor) return null
   return (
-    <div className="rich-editor">
+    <div className="rich-editor" onErrorCapture={event => {
+      if (event.target instanceof HTMLImageElement) onError?.(`Could not display image: ${event.target.alt || 'unsupported or damaged image'}.`)
+    }}>
       <div className="rich-editor-toolbar" role="toolbar" aria-label="Insert">
         <button type="button" onClick={() => fileInput.current?.click()}>Image</button>
         <button type="button" onClick={editCaption}>Caption</button>
@@ -146,7 +127,7 @@ export default function RichEditor({ content, onChange, renderChart, onError }: 
         <input
           ref={fileInput}
           type="file"
-          accept={INSERTABLE_IMAGE_TYPES.join(',')}
+          accept={IMAGE_MIME_TYPES.join(',')}
           hidden
           onChange={event => {
             const files = Array.from(event.target.files ?? [])

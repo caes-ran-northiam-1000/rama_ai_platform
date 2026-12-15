@@ -55,6 +55,7 @@ function rehypeFenceMath() {
 // goes through the default transform (which strips javascript:/data: etc.)
 const urlTransform = (url: string, key: string) => {
   if (key === 'src' && url.startsWith('asset:')) return url
+  if (key === 'src' && /^data:image\/(png|jpe?g|gif|webp|avif|heic|heif|svg\+xml);base64,/i.test(url)) return url
   return defaultUrlTransform(url)
 }
 
@@ -197,6 +198,7 @@ function MdA({ children, href }: { children?: ReactNode; href?: string }) { retu
 // images: never auto-load remote URLs (tracking/exfil). asset: → placeholder figure;
 // http(s) → click-to-load card; everything else → alt text only.
 function MdImg({ src, alt }: { src?: string; alt?: string }) {
+  const [failed, setFailed] = useState(false)
   const url = typeof src === 'string' ? src : ''
   const label = alt || 'Image'
   if (url.startsWith('asset:')) {
@@ -209,6 +211,11 @@ function MdImg({ src, alt }: { src?: string; alt?: string }) {
       <span className="img-placeholder">{label}</span>
       {host && <small className="img-host">{host}</small>}
     </button>
+  }
+  if (/^data:image\/(png|jpe?g|gif|webp|avif|heic|heif|svg\+xml);base64,/i.test(url)) {
+    return failed
+      ? <span className="img-alt" role="img" aria-label={`${label}: could not be displayed`}>{label} · image unavailable</span>
+      : <img className="msg-inline-image" src={url} alt={label} loading="lazy" onError={() => setFailed(true)} />
   }
   return <span className="img-alt">{label}</span>
 }

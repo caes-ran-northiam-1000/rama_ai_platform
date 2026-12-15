@@ -4,12 +4,14 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import { Extension } from '@tiptap/core'
 import { Markdown } from 'tiptap-markdown'
+import Image from '@tiptap/extension-image'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { useEffect, useCallback, useState } from 'react'
+import { useEffect, useCallback, useRef, useState } from 'react'
 import PromptDialog from '../common/PromptDialog'
 import Icon from '../common/Icon'
+import { IMAGE_MIME_TYPES, imageFileToDataUrl, isImageFile } from '../../lib/images/inlineImages'
 
 interface RichTextEditorProps {
   content: string
@@ -29,6 +31,12 @@ interface RichTextEditorProps {
   /** Save the current note from the focused full-page toolbar. */
   onSave?: () => void
   saving?: boolean
+  /** Start with a compact heading row that can expand to the full toolbar. */
+  collapsibleToolbar?: boolean
+  contextTitle?: string
+  contextItems?: Array<{ note_id: string; title: string; folder_id?: string | null; body?: string | null }>
+  activeContextNoteId?: string
+  onContextSelect?: (noteId: string) => void
   /** Optional document workflow controls rendered in the toolbar. */
   onEdit?: () => void
   onCancel?: () => void
@@ -37,6 +45,8 @@ interface RichTextEditorProps {
 }
 
 const WIKI_RE = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g
+const CONTEXT_SIDEBAR_WIDTH_KEY = 'rama:shelf-context-sidebar-width'
+const DEFAULT_CONTEXT_SIDEBAR_WIDTH = 230
 
 function wikiDecorations(doc: PMNode): DecorationSet {
   const decorations: Decoration[] = []
@@ -64,8 +74,32 @@ const WikiLinkDecorations = Extension.create({
   },
 })
 
-export default function RichTextEditor({ content, onChange, contentFormat = 'html', placeholder = 'Start writing...', autoFocus = false, readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, onEdit, onCancel, editing = false, editorLabel }: RichTextEditorProps) {
+export default function RichTextEditor({ content, onChange, contentFormat = 'html', placeholder = 'Start writing...', autoFocus = false, readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, collapsibleToolbar = false, contextTitle, contextItems, activeContextNoteId, onContextSelect, onEdit, onCancel, editing = false, editorLabel }: RichTextEditorProps) {
   const [preview, setPreview] = useState(defaultPreview)
+  const [toolbarExpanded, setToolbarExpanded] = useState(!collapsibleToolbar)
+  const [contextSidebarWidth, setContextSidebarWidth] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(CONTEXT_SIDEBAR_WIDTH_KEY))
+      return Number.isFinite(saved) && saved > 0 ? saved : DEFAULT_CONTEXT_SIDEBAR_WIDTH
+    } catch { return DEFAULT_CONTEXT_SIDEBAR_WIDTH }
+  })
+  const [imageError, setImageError] = useState('')
+  const imageInput = useRef<HTMLInputElement>(null)
+  const contextLayout = useRef<HTMLDivElement>(null)
+  const resizeStart = useRef<{ x: number; width: number } | null>(null)
+
+  useEffect(() => {
+    try { window.localStorage.setItem(CONTEXT_SIDEBAR_WIDTH_KEY, String(contextSidebarWidth)) } catch { /* storage may be unavailable */ }
+  }, [contextSidebarWidth])
+
+  const resizeContextSidebar = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeStart.current || !contextLayout.current) return
+    const available = contextLayout.current.clientWidth
+    const minWidth = Math.min(190, available * 0.3)
+    const maxWidth = Math.max(minWidth, available * 0.6)
+    setContextSidebarWidth(Math.round(Math.min(maxWidth, Math.max(minWidth,
+      resizeStart.current.width + resizeStart.current.x - event.clientX))))
+  }
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -77,6 +111,7 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
       TableRow,
       TableCell,
       TableHeader,
+      Image.configure({ inline: false, allowBase64: true }),
       Placeholder.configure({
         placeholder,
       }),
@@ -100,6 +135,20 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
         class: 'shelf-editor-content',
         ...(editorLabel ? { 'aria-label': editorLabel } : {}),
       },
+      handleDrop: (_view, event) => {
+        const files = Array.from(event.dataTransfer?.files ?? []).filter(isImageFile)
+        if (!files.length) return false
+        event.preventDefault()
+        void insertImages(files)
+        return true
+      },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter(isImageFile)
+        if (!files.length) return false
+        event.preventDefault()
+        void insertImages(files)
+        return true
+      },
     },
     onUpdate: ({ editor }) => {
       const value = contentFormat === 'markdown'
@@ -108,6 +157,19 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
       onChange(value, editor.getText())
     },
   })
+
+  const insertImages = async (files: File[]) => {
+    if (!editor) return
+    setImageError('')
+    for (const file of files) {
+      try {
+        const src = await imageFileToDataUrl(file)
+        editor.chain().focus().setImage({ src, alt: file.name.replace(/\.[^.]+$/, '') }).run()
+      } catch (error) {
+        setImageError(error instanceof Error ? error.message : 'The image could not be added.')
+      }
+    }
+  }
 
   useEffect(() => {
     const currentContent = editor && contentFormat === 'markdown'
@@ -125,6 +187,8 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
     // emitUpdate=false — toggling editable must not look like a content edit
     editor?.setEditable(!readOnly && !preview, false)
   }, [editor, readOnly, preview])
+
+  const previewContent = editor && contentFormat === 'markdown' ? editor.getHTML() : content
 
   const [promptDlg, setPromptDlg] = useState<{
     title: string; initial?: string; submitLabel?: string
@@ -168,12 +232,43 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
   }, [onWikiLink])
 
   if (!editor) return null
-  const previewContent = contentFormat === 'markdown' ? editor.getHTML() : content
 
   return (
-    <div className="shelf-editor-wrapper" onClick={handleClick}>
-      <div className="shelf-editor-toolbar">
+    <div className="shelf-editor-wrapper" onClick={handleClick}
+      onErrorCapture={event => {
+        if (event.target instanceof HTMLImageElement) setImageError(`Could not display image: ${event.target.alt || 'unsupported or damaged image'}.`)
+      }}>
+      {!preview && <div className={`shelf-editor-toolbar${collapsibleToolbar ? ' is-collapsible' : ''}${toolbarExpanded ? ' is-toolbar-expanded' : ' is-toolbar-collapsed'}`}>
         {!preview && !readOnly && (<>
+          <div className="toolbar-group toolbar-group-headings" role="group" aria-label="Headings">
+            <button type="button"
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+              className={`toolbar-btn ${editor.isActive('heading', { level: 1 }) ? 'active' : ''}`}
+              title="Heading 1">H1</button>
+            <button type="button"
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+              className={`toolbar-btn ${editor.isActive('heading', { level: 2 }) ? 'active' : ''}`}
+              title="Heading 2">H2</button>
+            <button type="button"
+              onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+              className={`toolbar-btn ${editor.isActive('heading', { level: 3 }) ? 'active' : ''}`}
+              title="Heading 3">H3</button>
+          </div>
+          {collapsibleToolbar && <button type="button"
+            className="toolbar-btn toolbar-expand-toggle"
+            aria-label={toolbarExpanded ? 'Collapse formatting toolbar' : 'Expand formatting toolbar'}
+            aria-expanded={toolbarExpanded}
+            title={toolbarExpanded ? 'Collapse toolbar' : 'Show more formatting tools'}
+            onClick={() => setToolbarExpanded(value => !value)}>
+            <Icon name="chevron-down" size={15} />
+          </button>}
+          {(!collapsibleToolbar || toolbarExpanded) && <>
+          <div className="toolbar-group" role="group" aria-label="Images">
+            <button type="button" className="toolbar-btn" onClick={() => imageInput.current?.click()} title="Insert image">▧</button>
+            <input ref={imageInput} type="file" accept={IMAGE_MIME_TYPES.join(',')} multiple hidden
+              onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void insertImages(files) }} />
+          </div>
+          <div className="toolbar-divider" />
           <div className="toolbar-group" role="group" aria-label="Text styles">
             <button
               type="button"
@@ -210,35 +305,6 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
               title="Inline code"
             >
               &lt;/&gt;
-            </button>
-          </div>
-
-          <div className="toolbar-divider" />
-
-          <div className="toolbar-group" role="group" aria-label="Headings">
-            <button
-              type="button"
-              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              className={`toolbar-btn ${editor.isActive('heading', { level: 1 }) ? 'active' : ''}`}
-              title="Heading 1"
-            >
-              H1
-            </button>
-            <button
-              type="button"
-              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`toolbar-btn ${editor.isActive('heading', { level: 2 }) ? 'active' : ''}`}
-              title="Heading 2"
-            >
-              H2
-            </button>
-            <button
-              type="button"
-              onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-              className={`toolbar-btn ${editor.isActive('heading', { level: 3 }) ? 'active' : ''}`}
-              title="Heading 3"
-            >
-              H3
             </button>
           </div>
 
@@ -380,8 +446,18 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
               ↷
             </button>
           </div>
+          </>}
         </>)}
-        <div className="toolbar-group" style={{ marginLeft: 'auto' }}>
+        {(!collapsibleToolbar || toolbarExpanded) && <div className="toolbar-group toolbar-group-utilities" style={{ marginLeft: 'auto' }}>
+          {expanded && onSave && <button
+            type="button"
+            className="shelf-editor-save-button"
+            onClick={onSave}
+            disabled={saving}
+            aria-label={saving ? 'Saving note' : 'Save note'}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>}
           <button
             type="button"
             onClick={() => setPreview(p => !p)}
@@ -403,30 +479,63 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
           >
             {expanded ? '⊡' : '⛶'}
           </button>}
-          {expanded && onSave && <button
-            type="button"
-            className="shelf-editor-save-button"
-            onClick={onSave}
-            disabled={saving}
-            aria-label={saving ? 'Saving note' : 'Save note'}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>}
           {onEdit && !editing && <button type="button" className="toolbar-btn"
             onClick={onEdit} disabled={saving} aria-label="Edit record" title="Edit record"><Icon name="edit-mark" size={14} /></button>}
           {onCancel && editing && <button type="button" className="toolbar-btn"
             onClick={onCancel} disabled={saving} aria-label="Cancel changes" title="Cancel changes">↶</button>}
           {onSave && editing && <button type="button" className="toolbar-btn"
             onClick={onSave} disabled={saving} aria-label="Save and reindex" title="Save and reindex">{saving ? '…' : '✓'}</button>}
-        </div>
-      </div>
+        </div>}
+      </div>}
+      {preview && <div className="shelf-editor-preview-actions" aria-label="Preview controls">
+        {onSave && expanded && <button type="button" className="shelf-editor-save-button" onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>}
+        <button type="button" className="toolbar-btn" onClick={() => setPreview(false)} aria-label="Back to editor" title="Back to editor"><Icon name="edit-mark" size={14} /></button>
+        {onToggleExpand && <button type="button" className="toolbar-btn" onClick={onToggleExpand} aria-label={expanded ? 'Exit full-page editor' : 'Expand editor to full page'} title={expanded ? 'Exit full-page editor' : 'Expand editor to full page'}>{expanded ? '⊡' : '⛶'}</button>}
+      </div>}
+      {imageError && <p role="alert" className="shelf-image-error">{imageError}</p>}
 
-      {preview ? (
-        <div className="shelf-editor-preview shelf-editor-content"
-          dangerouslySetInnerHTML={{ __html: previewContent || '<p class="muted">Nothing to preview.</p>' }} />
-      ) : (
-        <EditorContent editor={editor} aria-label={editorLabel} />
-      )}
+      <div ref={contextLayout} className={`shelf-editor-context-layout${contextItems ? ' has-context-sidebar' : ''}`}
+        style={contextItems ? { gridTemplateColumns: `minmax(0, 1fr) 8px minmax(0, min(${contextSidebarWidth}px, 60%))` } : undefined}>
+        <div className="shelf-editor-main-content">
+          {preview ? (
+            <div className="shelf-editor-preview shelf-editor-content"
+              dangerouslySetInnerHTML={{ __html: previewContent || '<p class="muted">Nothing to preview.</p>' }} />
+          ) : (
+            <EditorContent editor={editor} aria-label={editorLabel} />
+          )}
+        </div>
+        {contextItems && <div className="shelf-context-resize-handle" role="separator" aria-orientation="vertical"
+          aria-label="Resize related notes sidebar" aria-valuenow={contextSidebarWidth} tabIndex={0}
+          onPointerDown={event => {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            resizeStart.current = { x: event.clientX, width: contextSidebarWidth }
+            event.preventDefault()
+          }}
+          onPointerMove={resizeContextSidebar}
+          onPointerUp={event => { resizeContextSidebar(event); resizeStart.current = null; event.currentTarget.releasePointerCapture(event.pointerId) }}
+          onPointerCancel={() => { resizeStart.current = null }}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            const available = contextLayout.current?.clientWidth ?? contextSidebarWidth * 2
+            const minWidth = Math.min(190, available * 0.3)
+            const maxWidth = Math.max(minWidth, available * 0.6)
+            setContextSidebarWidth(width => Math.round(Math.min(maxWidth, Math.max(minWidth, width + (event.key === 'ArrowLeft' ? 16 : -16)))))
+          }} />}
+        {contextItems && <aside className="shelf-context-sidebar" aria-label={contextTitle || 'Related notes'}>
+          <h3>{contextTitle || 'Notes'}</h3>
+          <div className="shelf-context-note-list">
+            {contextItems.length === 0 && <p className="muted">No notes in this group.</p>}
+            {contextItems.map(item => <button type="button" key={item.note_id}
+              className={`shelf-context-note${item.note_id === activeContextNoteId ? ' active' : ''}`}
+              aria-current={item.note_id === activeContextNoteId ? 'page' : undefined}
+              onClick={() => onContextSelect?.(item.note_id)}>
+              <strong>{item.title}</strong>
+              {item.body && <span>{item.body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 120)}</span>}
+            </button>)}
+          </div>
+        </aside>}
+      </div>
       {promptDlg && (
         <PromptDialog
           title={promptDlg.title}

@@ -15,6 +15,7 @@ import {
 } from '../../lib/chat/canvas'
 import { copyText } from '../../lib/chat/clipboard'
 import { announce } from '../../lib/chat/announcer'
+import { buildImageMarkdownArchive } from '../../lib/images/inlineImages'
 import { clockTime } from '../../lib/chat/time'
 import Markdown, { type SourceLookup } from '../chat/Markdown'
 import CodeBlock from '../chat/CodeBlock'
@@ -106,19 +107,33 @@ function ArtifactEditorInner({ artifact }: { artifact: Artifact }) {
     setMode('preview')
     announce(`Restored ${version.label} as a new version.`)
   }
-  const download = () => {
+  const download = async () => {
     const language = inferLanguageFromArtifact(artifact)
     const extension = extensionFor(item.canvasKind, language)
-    const blob = new Blob([normalizeCanvasContent(draft)], { type: 'text/plain;charset=utf-8' })
+    const normalized = normalizeCanvasContent(draft)
+    let archive: Awaited<ReturnType<typeof buildImageMarkdownArchive>> = null
+    try {
+      archive = item.canvasKind === 'document' && extension.toLowerCase() === 'md'
+        ? await buildImageMarkdownArchive(normalized, artifact.title)
+        : null
+    } catch {
+      announce('The Markdown image bundle could not be created.', 'assertive')
+      return
+    }
+    const blob = archive
+      ? new Blob([archive.bytes.slice().buffer as ArrayBuffer], { type: 'application/zip' })
+      : new Blob([normalized], { type: extension.toLowerCase() === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = downloadName(artifact.title, extension)
+    anchor.download = archive?.filename ?? downloadName(artifact.title, extension)
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
     URL.revokeObjectURL(url)
-    announce(`Downloaded ${anchor.download}.`)
+    announce(archive
+      ? `Downloaded Markdown and ${archive.imageCount} image(s) in ${anchor.download}.`
+      : `Downloaded ${anchor.download}.`)
   }
   const copy = async () => {
     if (await copyText(draft)) announce('Artifact content copied.')

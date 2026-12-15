@@ -22,13 +22,14 @@ describe('standalone source document route', () => {
   })
 
   describe('Apps and Accessories workspace routes', () => {
-    it('places both app pages under the category immediately after Work', () => {
+    it('places app pages under the category immediately after Work', () => {
       expect(parseRoute('/pastetome')).toEqual({ view: 'pastetome' })
       expect(parseRoute('/my-presentations')).toEqual({ view: 'presentations' })
+      expect(parseRoute('/let-the-self-be-reminded')).toEqual({ view: 'let-the-self-be-reminded' })
       expect(NAV_GROUPS.findIndex(group => group.id === 'apps-accessories'))
         .toBe(NAV_GROUPS.findIndex(group => group.id === 'work') + 1)
       expect(navGroupsFor(null).find(group => group.id === 'apps-accessories')?.items.map(item => item.title))
-        .toEqual(['PasteToMe', 'My Presentations'])
+        .toEqual(['PasteToMe', 'My Presentations', 'Let The Self Be Reminded'])
     })
   })
 

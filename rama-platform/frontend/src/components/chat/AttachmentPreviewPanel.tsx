@@ -1,315 +1,330 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MessageAttachment } from '../../types'
-import { useAppActions, useAppState } from '../../lib/store/AppStore'
-import { useFocusTrap } from '../../lib/useFocusTrap'
-import { api } from '../../lib/api/client'
-import { PreviewPane, type PreviewSource } from '../../vendor/preview-kit'
-import Icon from '../common/Icon'
-import './attachment-preview.css'
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { MessageAttachment } from "../../types";
+import { useAppActions, useAppState } from "../../lib/store/AppStore";
+import { api } from "../../lib/api/client";
+import {
+  PreviewPane,
+  ViewerControlsBar,
+  createViewerSession,
+  formatBytes,
+  type PreviewSource,
+} from "preview-kit";
+import Icon from "../common/Icon";
+import { INITIAL_PANEL_STATE, clampWidth, panelReducer } from "./attachmentPreview/panelState";
+import {
+  AttachmentPreviewContext,
+  type AttachmentPreviewContextValue,
+} from "./attachmentPreview/AttachmentContext";
+import { COMPANIONS } from "./attachmentPreview/companions";
+import { CompareView } from "./compare/CompareView";
+import { buildFileAskPayload, type AskPayload } from "./askClaude/buildAskPayload";
+import "./attachment-preview.css";
 
-function attachmentKind(attachment: MessageAttachment | null): string {
-  if (!attachment) return 'File'
-  const type = attachment.media_type.toLowerCase()
-  if (type.startsWith('image/')) return 'Image'
-  if (type.startsWith('video/')) return 'Video'
-  if (type.startsWith('audio/')) return 'Audio'
-  if (type === 'application/pdf') return 'PDF document'
-  if (type.startsWith('text/')) return 'Text document'
-  return 'File'
+/** Text files up to this size are read and sent with an "ask Claude" request. */
+const TEXT_EXCERPT_BYTES = 64 * 1024;
+
+export interface AttachmentPreviewPanelProps {
+  /** Other attachments in this conversation, offered for side-by-side comparison. */
+  conversationAttachments?: MessageAttachment[];
+  /** Receives a prepared message context for the composer. Omit to hide "Ask Claude". */
+  onAskClaude?: (payload: AskPayload) => void | Promise<void>;
 }
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+function attachmentKind(attachment: MessageAttachment): string {
+  const type = attachment.media_type.toLowerCase();
+  if (type.startsWith("image/")) return "Image";
+  if (type.startsWith("video/")) return "Video";
+  if (type.startsWith("audio/")) return "Audio";
+  if (type === "application/pdf") return "PDF document";
+  if (type.startsWith("text/")) return "Text document";
+  return "File";
 }
 
-export default function AttachmentPreviewPanel() {
-  const actions = useAppActions()
-  const { attachment, dark } = useAppState(state => ({
+function maxPreviewWidth(): number {
+  const inset = Math.min(36, Math.max(16, window.innerWidth * 0.025));
+  return Math.max(0, Math.min(window.innerWidth * 0.75, window.innerWidth - inset));
+}
+
+function minPreviewWidth(): number {
+  return Math.min(window.innerWidth * 0.5, maxPreviewWidth());
+}
+
+/**
+ * Side panel for previewing a chat attachment. It is non-modal: the conversation stays visible
+ * and usable beside it, and the panel doesn't trap focus. Escape closes it, and focus returns to
+ * whatever had it before the panel opened.
+ */
+export default function AttachmentPreviewPanel({
+  conversationAttachments = [],
+  onAskClaude,
+}: AttachmentPreviewPanelProps) {
+  const actions = useAppActions();
+  const { attachment, dark } = useAppState((state) => ({
     attachment: state.previewAttachment,
     dark: state.dark,
-  }))
-  const [loadState, setLoadState] = useState<{
-    id: string
-    metadata?: MessageAttachment
-    error?: string
-  } | null>(null)
-  const [videoState, setVideoState] = useState<{
-    frames: { timestamp: number; data: string; mimeType: string }[]
-    scenes: number[]
-    segments: { start: number; end: number; text: string }[]
-    transcript: string
-    duration: number
-  } | null>(null)
-  const [videoBusy, setVideoBusy] = useState(false)
-  const [videoError, setVideoError] = useState('')
-  const [videoQuery, setVideoQuery] = useState('')
-  const [videoNotes, setVideoNotes] = useState<Array<{ id: string; timestamp: number; text: string }>>([])
-  const [videoNoteDraft, setVideoNoteDraft] = useState('')
-  const [videoTime, setVideoTime] = useState(0)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const attachmentId = attachment?.id
-  const panelRef = useFocusTrap<HTMLElement>({
-    active: Boolean(attachment),
-    onEscape: actions.closeAttachmentPreview,
-    initialFocus: '[data-autofocus]',
-  })
+  }));
+  const [state, dispatch] = useReducer(panelReducer, INITIAL_PANEL_STATE);
+  const [askBusy, setAskBusy] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
+  const attachmentId = attachment?.id;
+  const isOpen = Boolean(attachment);
 
+  // Load metadata for the open attachment. The reducer ignores results for any other attachment.
   useEffect(() => {
-    if (!attachmentId) return
-    let active = true
-    void api.chat.getAttachment(attachmentId)
-      .then(metadata => { if (active) setLoadState({ id: attachmentId, metadata }) })
-      .catch(cause => {
-        if (active) setLoadState({
-          id: attachmentId,
-          error: cause instanceof Error ? cause.message : 'Attachment metadata could not be loaded.',
-        })
-      })
-    return () => { active = false }
-  }, [attachmentId])
-
-  useEffect(() => {
-    if (!attachmentId) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = previous }
-  }, [attachmentId])
-
-  const metadata = attachment && loadState?.id === attachment.id
-    ? loadState.metadata ?? null
-    : null
-  const loading = Boolean(attachment && loadState?.id !== attachment.id)
-  const error = attachment && loadState?.id === attachment.id ? loadState.error ?? null : null
-  const current = metadata ?? attachment
-  const currentId = current?.id
-  const currentName = current?.name
-  const contentUrl = currentId ? api.chat.attachmentContentUrl(currentId) : ''
-  const kind = attachmentKind(current)
-  useEffect(() => {
-    if (!currentId) return
-    let active = true
-    void Promise.resolve().then(() => {
-      try {
-        const saved = localStorage.getItem(`rama.video-notes.${currentId}`)
-        const parsed: unknown = saved ? JSON.parse(saved) : []
-        if (active) setVideoNotes(Array.isArray(parsed) ? parsed.filter(note =>
-          note && typeof note.id === 'string' && typeof note.text === 'string'
-          && Number.isFinite(note.timestamp)) : [])
-      } catch {
+    if (!attachmentId) return;
+    dispatch({ type: "open", attachmentId });
+    let active = true;
+    void api.chat.getAttachment(attachmentId).then(
+      (metadata) => {
+        if (active) dispatch({ type: "loaded", attachmentId, metadata });
+      },
+      (cause: unknown) => {
         if (active) {
-          setVideoNotes([])
-          setVideoError('Saved video notes could not be read from this browser.')
+          dispatch({
+            type: "load_failed",
+            attachmentId,
+            message: cause instanceof Error ? cause.message : "Attachment details could not be loaded.",
+          });
         }
-      }
-      if (active) {
-        setVideoNoteDraft('')
-        setVideoTime(0)
-      }
-    })
-    return () => { active = false }
-  }, [currentId])
-  const source = useMemo<PreviewSource | null>(() => currentId && currentName ? ({
-    kind: 'url',
-    url: contentUrl,
-    name: currentName,
-  }) : null, [contentUrl, currentId, currentName])
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [attachmentId]);
 
-  if (!attachment || !current || !source) return null
-  const isVideo = current.media_type.toLowerCase().startsWith('video/')
+  // Remember what had focus, move focus into the panel, and restore it on close
+  useEffect(() => {
+    if (!isOpen) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [isOpen]);
 
-  const analyzeVideo = async () => {
-    if (videoBusy) return
-    if (current.size > 25 * 1024 * 1024) {
-      setVideoError('Video processing is limited to 25 MB.')
-      return
+  const metadata = attachment && state.attachmentId === attachment.id ? state.load.metadata : null;
+  const current: MessageAttachment | null = metadata ?? attachment;
+  const currentId = current?.id;
+  const currentName = current?.name;
+  const contentUrl = currentId ? api.chat.attachmentContentUrl(currentId) : "";
+
+  const source = useMemo<PreviewSource | null>(
+    () =>
+      currentId && currentName
+        ? { kind: "url", url: contentUrl, name: currentName }
+        : null,
+    [contentUrl, currentId, currentName],
+  );
+
+  // One session per source, so controls and media never carry over between attachments
+  const session = useMemo(() => createViewerSession("external"), [source]);
+
+  const context = useMemo<AttachmentPreviewContextValue | null>(
+    () => (current ? { attachment: current, askClaude: onAskClaude } : null),
+    [current, onAskClaude],
+  );
+
+  if (!attachment || !current || !source || !context) return null;
+
+  const isVideo = current.media_type.toLowerCase().startsWith("video/");
+  const kind = attachmentKind(current);
+  const others = conversationAttachments.filter((item) => item.id !== current.id);
+  const compareTarget = state.compareWithId
+    ? others.find((item) => item.id === state.compareWithId) ?? null
+    : null;
+
+  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // Inputs use Escape for their own purposes, such as clearing a search box
+    if ((event.target as HTMLElement).matches("input, textarea, select, [contenteditable='true']")) return;
+    event.stopPropagation();
+    actions.closeAttachmentPreview();
+  };
+
+  const resizePanel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.type === "pointerdown") {
+      const width = panelRef.current?.getBoundingClientRect().width ?? window.innerWidth * 0.4;
+      resizeStart.current = { pointerId: event.pointerId, x: event.clientX, width };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
     }
-    setVideoBusy(true)
-    setVideoError('')
+    const start = resizeStart.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    if (event.type === "pointermove") {
+      const next = start.width + start.x - event.clientX;
+      dispatch({ type: "set_width", width: clampWidth(next, minPreviewWidth(), maxPreviewWidth()) });
+    } else {
+      resizeStart.current = null;
+    }
+  };
+
+  const resizeWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const currentWidth =
+      state.width ?? panelRef.current?.getBoundingClientRect().width ?? window.innerWidth * 0.4;
+    const delta = event.key === "ArrowLeft" ? 24 : -24;
+    dispatch({
+      type: "set_width",
+      width: clampWidth(currentWidth + delta, minPreviewWidth(), maxPreviewWidth()),
+    });
+  };
+
+  const askAboutFile = async () => {
+    if (!onAskClaude || askBusy) return;
+    setAskBusy(true);
+    let excerpt: string | undefined;
     try {
-      const response = await fetch(contentUrl, { credentials: 'same-origin' })
-      if (!response.ok) throw new Error('The video file could not be downloaded.')
-      const blob = await response.blob()
-      const result = await api.chat.mediaVideoFrames(blob, current.name, 4) as {
-        status?: string
-        error?: string
-        duration_s?: number
-        scene_timestamps_s?: number[]
-        frames?: { timestamp_s?: number; data?: string; mime_type?: string }[]
-        audio_transcript?: string
-        audio_transcript_segments?: unknown
+      if (current.media_type.toLowerCase().startsWith("text/") && current.size <= TEXT_EXCERPT_BYTES) {
+        const response = await fetch(contentUrl, { credentials: "same-origin" });
+        if (response.ok) excerpt = await response.text();
       }
-      if (result.status !== 'ok' || !result.frames?.length) {
-        throw new Error(result.error || 'No keyframes could be extracted.')
-      }
-      const segments = Array.isArray(result.audio_transcript_segments)
-        ? result.audio_transcript_segments.flatMap(segment => {
-          if (!segment || typeof segment !== 'object') return []
-          const item = segment as Record<string, unknown>
-          const text = typeof item.text === 'string' ? item.text.trim() : ''
-          if (!text) return []
-          return [{
-            start: Number(item.start ?? item.start_s ?? item.t0 ?? 0),
-            end: Number(item.end ?? item.end_s ?? item.t1 ?? item.start ?? 0),
-            text,
-          }]
-        }) : []
-      setVideoState({
-        duration: Number(result.duration_s ?? 0),
-        scenes: Array.isArray(result.scene_timestamps_s) ? result.scene_timestamps_s.map(Number) : [],
-        frames: result.frames.flatMap(frame => frame.data ? [{
-          timestamp: Number(frame.timestamp_s ?? 0),
-          data: frame.data,
-          mimeType: frame.mime_type || 'image/jpeg',
-        }] : []),
-        segments,
-        transcript: typeof result.audio_transcript === 'string' ? result.audio_transcript : '',
-      })
+    } catch {
+      // Ask without the excerpt rather than failing the whole request
+    }
+    try {
+      await onAskClaude(buildFileAskPayload({ attachment: current, textExcerpt: excerpt }));
     } catch (cause) {
-      setVideoError(cause instanceof Error ? cause.message : 'Video processing failed.')
+      actions.showToast(cause instanceof Error ? cause.message : "The attachment could not be added to the composer.");
     } finally {
-      setVideoBusy(false)
+      setAskBusy(false);
     }
-  }
+  };
 
-  const seekTo = (seconds: number) => {
-    if (videoRef.current && Number.isFinite(seconds)) {
-      videoRef.current.currentTime = Math.max(0, seconds)
-      void videoRef.current.play().catch(() => {})
-    }
-  }
-  const needle = videoQuery.trim().toLowerCase()
-  const visibleFrames = (videoState?.frames ?? []).filter((frame, index) =>
-    !needle || `${current.name} ${index + 1} ${frame.timestamp.toFixed(2)}`.toLowerCase().includes(needle))
-  const visibleSegments = (videoState?.segments ?? []).filter(segment =>
-    !needle || segment.text.toLowerCase().includes(needle))
-  const addVideoNote = () => {
-    const text = videoNoteDraft.trim()
-    if (!text || !currentId) return
-    const next = [...videoNotes, {
-      id: crypto.randomUUID(),
-      timestamp: videoRef.current?.currentTime ?? videoTime,
-      text,
-    }]
-    try {
-      localStorage.setItem(`rama.video-notes.${currentId}`, JSON.stringify(next))
-      setVideoNotes(next)
-      setVideoNoteDraft('')
-    } catch {
-      setVideoError('The note could not be saved in this browser. Check available storage.')
-    }
-  }
-  const removeVideoNote = (noteId: string) => {
-    if (!currentId) return
-    const next = videoNotes.filter(note => note.id !== noteId)
-    try {
-      localStorage.setItem(`rama.video-notes.${currentId}`, JSON.stringify(next))
-      setVideoNotes(next)
-    } catch {
-      setVideoError('The note could not be removed from browser storage.')
-    }
-  }
+  const panelStyle =
+    state.width && !state.fullscreen
+      ? { width: `clamp(50vw, ${state.width}px, min(75vw, calc(100vw - var(--attachment-preview-inset))))` }
+      : undefined;
 
-  return (
+  return createPortal(
     <div className="attachment-preview-layer">
-      <button
-        className="attachment-preview-backdrop"
-        type="button"
-        aria-label="Close attachment preview"
-        onClick={actions.closeAttachmentPreview}
-      />
-      <aside
-        ref={panelRef}
-        className="attachment-preview-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="attachment-preview-title"
-        tabIndex={-1}
-      >
-        <header className="attachment-preview-header">
-          <div className="attachment-preview-heading">
-            <span className="attachment-preview-kind">{kind}</span>
-            <h2 id="attachment-preview-title" title={current.name}>{current.name}</h2>
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Close attachment preview"
-            title="Close preview"
-            data-autofocus
-            onClick={actions.closeAttachmentPreview}
-          >
-            <Icon name="close" size={18} />
-          </button>
-        </header>
+      <AttachmentPreviewContext.Provider value={context}>
+        <aside
+          ref={panelRef}
+          role="complementary"
+          aria-labelledby="attachment-preview-title"
+          tabIndex={-1}
+          onKeyDown={onPanelKeyDown}
+          className={`attachment-preview-panel${state.fullscreen ? " is-fullscreen" : ""}`}
+          style={panelStyle}
+        >
+          <div
+            className="attachment-preview-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize attachment preview"
+            aria-valuemin={Math.round(minPreviewWidth())}
+            aria-valuemax={Math.round(maxPreviewWidth())}
+            aria-valuenow={Math.round(state.width ?? panelRef.current?.getBoundingClientRect().width ?? window.innerWidth * 0.4)}
+            tabIndex={0}
+            onPointerDown={resizePanel}
+            onPointerMove={resizePanel}
+            onPointerUp={resizePanel}
+            onPointerCancel={resizePanel}
+            onKeyDown={resizeWithKeyboard}
+          />
 
-        <div className="attachment-preview-meta" aria-label="File details">
-          <span>{current.media_type || 'Unknown file type'}</span>
-          <span>{formatSize(current.size)}</span>
-          <a className="btn s" href={contentUrl} download={current.name}>
-            <Icon name="download" size={14} /> Download
-          </a>
-        </div>
-
-        <div className="attachment-preview-body">
-          {loading && <div className="attachment-preview-status" role="status">Loading attachment details…</div>}
-          {error && <div className="attachment-preview-error" role="alert">{error}</div>}
-          {isVideo ? <div className="attachment-preview-viewer video-reviewer">
-            <video ref={videoRef} controls preload="metadata" src={contentUrl} aria-label={`${current.name} video player`}
-              onTimeUpdate={event => setVideoTime(event.currentTarget.currentTime)} />
-            <div className="video-review-tools">
-              <button type="button" className="btn primary" onClick={() => void analyzeVideo()} disabled={videoBusy}>
-                {videoBusy ? 'Extracting timeline…' : videoState ? 'Refresh timeline' : 'Analyze video timeline'}
-              </button>
-              {videoError && <p className="form-error" role="alert">{videoError}</p>}
-              {videoState && <>
-                <input className="input" type="search" value={videoQuery} onChange={event => setVideoQuery(event.target.value)} placeholder="Search transcript or moments…" aria-label="Search video timeline" />
-                <p className="muted">{videoState.duration.toFixed(1)} seconds · {videoState.frames.length} sampled keyframes · {videoState.scenes.length} detected scene changes</p>
-                <div className="video-keyframes" aria-label="Video keyframes">
-                  {visibleFrames.map((frame, index) => <button key={`${frame.timestamp}-${index}`} type="button" onClick={() => seekTo(frame.timestamp)} title={`Seek to ${frame.timestamp.toFixed(1)} seconds`}>
-                    <img src={`data:${frame.mimeType};base64,${frame.data}`} alt={`Keyframe at ${frame.timestamp.toFixed(1)} seconds`} />
-                    <span>{new Date(frame.timestamp * 1000).toISOString().slice(14, 19)}</span>
-                  </button>)}
-                </div>
-                {videoState.segments.length > 0 ? <div className="video-transcript" aria-label="Timestamped transcript">
-                  {visibleSegments.map((segment, index) => <button type="button" key={`${segment.start}-${index}`}
-                    aria-current={videoTime >= segment.start && videoTime <= segment.end ? 'time' : undefined}
-                    onClick={() => seekTo(segment.start)}>
-                    <time>{new Date(Math.max(0, segment.start) * 1000).toISOString().slice(14, 19)}</time><span>{segment.text}</span>
-                  </button>)}
-                </div> : videoState.transcript
-                  ? <div className="video-transcript-text"><strong>Transcript</strong><p>{videoState.transcript}</p></div>
-                  : <p className="muted">No speech transcript was available for this clip.</p>}
-                <section className="video-notes" aria-label="Timestamped video notes">
-                  <h3>Timestamped notes</h3>
-                  <form onSubmit={event => { event.preventDefault(); addVideoNote() }}>
-                    <label className="sr-only" htmlFor="video-note-input">Add a note at the current playback time</label>
-                    <input id="video-note-input" className="input" value={videoNoteDraft}
-                      onChange={event => setVideoNoteDraft(event.target.value)}
-                      placeholder="Note about this moment…" maxLength={1000} />
-                    <button className="btn" type="submit" disabled={!videoNoteDraft.trim()}>Add at {new Date(videoTime * 1000).toISOString().slice(14, 19)}</button>
-                  </form>
-                  {videoNotes.length > 0 ? <ul>{videoNotes.map(note => <li key={note.id}>
-                    <button type="button" className="text-button" onClick={() => seekTo(note.timestamp)}>
-                      {new Date(note.timestamp * 1000).toISOString().slice(14, 19)}
-                    </button><span>{note.text}</span>
-                    <button type="button" className="text-button danger" aria-label={`Delete note: ${note.text}`}
-                      onClick={() => removeVideoNote(note.id)}>Remove</button>
-                  </li>)}</ul> : <p className="muted">Notes are stored in this browser and stay linked to this attachment.</p>}
-                </section>
-              </>}
+          <header className="attachment-preview-header">
+            <div className="attachment-preview-heading">
+              <span className="attachment-preview-kind">{kind}</span>
+              <h2 id="attachment-preview-title" title={current.name}>{current.name}</h2>
             </div>
-          </div> : <div className="attachment-preview-viewer">
-            <PreviewPane
-              source={source}
-              theme={dark ? 'dark' : 'light'}
-              defaultPanelOpen={false}
-              label={`${kind} preview`}
-            />
-          </div>}
-        </div>
-      </aside>
-    </div>
-  )
+            <div className="attachment-preview-header-actions">
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={state.fullscreen ? "Exit full screen preview" : "Show preview full screen"}
+                aria-pressed={state.fullscreen}
+                title={state.fullscreen ? "Exit full screen" : "Full screen"}
+                onClick={() => dispatch({ type: "toggle_fullscreen" })}
+              >
+                <Icon name={state.fullscreen ? "minimize" : "maximize"} size={18} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close attachment preview"
+                title="Close preview"
+                onClick={actions.closeAttachmentPreview}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          </header>
+
+          <div className="attachment-preview-meta" aria-label="File details">
+            <span>{current.media_type || "Unknown file type"}</span>
+            <span>{formatBytes(current.size)}</span>
+            <a className="btn s" href={contentUrl} download={current.name}>
+              <Icon name="download" size={14} /> Download
+            </a>
+            <ViewerControlsBar session={session} className="attachment-preview-controls" />
+            <div className="attachment-preview-actions">
+              {others.length > 0 && !compareTarget && (
+                <select
+                  className="input"
+                  aria-label="Compare with"
+                  value=""
+                  onChange={(event) => {
+                    if (event.target.value) {
+                      dispatch({ type: "start_compare", attachmentId: event.target.value });
+                    }
+                  }}
+                >
+                  <option value="">Compare with…</option>
+                  {others.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              )}
+              {onAskClaude && !isVideo && (
+                <button type="button" className="btn s" onClick={() => void askAboutFile()} disabled={askBusy}>
+                  {askBusy ? "Preparing…" : "Ask about this"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="attachment-preview-body">
+            {state.load.status === "loading" && (
+              <div className="attachment-preview-status" role="status">Loading attachment details…</div>
+            )}
+            {state.load.status === "error" && (
+              <div className="attachment-preview-error" role="alert">{state.load.error}</div>
+            )}
+            {compareTarget ? (
+              <CompareView
+                left={current}
+                right={compareTarget}
+                leftUrl={contentUrl}
+                rightUrl={api.chat.attachmentContentUrl(compareTarget.id)}
+                onClose={() => dispatch({ type: "stop_compare" })}
+              />
+            ) : (
+              <div className="attachment-preview-viewer">
+                <PreviewPane
+                  source={source}
+                  session={session}
+                  theme={dark ? "dark" : "light"}
+                  defaultPanelOpen={false}
+                  showFilename={false}
+                  label={`${kind} preview`}
+                  companions={COMPANIONS}
+                />
+              </div>
+            )}
+          </div>
+        </aside>
+      </AttachmentPreviewContext.Provider>
+    </div>,
+    document.body,
+  );
 }

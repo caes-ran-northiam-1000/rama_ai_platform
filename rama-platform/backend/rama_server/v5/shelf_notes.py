@@ -100,6 +100,24 @@ CREATE TABLE IF NOT EXISTS shelf_notes (
 CREATE INDEX IF NOT EXISTS idx_shelf_notes_owner ON shelf_notes(owner_id, status);
 CREATE INDEX IF NOT EXISTS idx_shelf_notes_folder ON shelf_notes(folder_id, sort_order);
 
+CREATE TABLE IF NOT EXISTS shelf_note_collections (
+    collection_id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shelf_collections_owner
+    ON shelf_note_collections(owner_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS shelf_note_collection_members (
+    collection_id TEXT NOT NULL REFERENCES shelf_note_collections(collection_id) ON DELETE CASCADE,
+    note_id TEXT NOT NULL REFERENCES shelf_notes(note_id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (collection_id, note_id)
+);
+CREATE INDEX IF NOT EXISTS idx_shelf_collection_members_note
+    ON shelf_note_collection_members(note_id);
+
 CREATE TABLE IF NOT EXISTS shelf_note_revisions (
     note_id TEXT NOT NULL REFERENCES shelf_notes(note_id) ON DELETE CASCADE,
     revision INTEGER NOT NULL,
@@ -862,6 +880,97 @@ class ShelfNoteService:
                 }
                 for r in rows
             ]
+
+    def list_collections(self, actor: Mapping[str, Any]) -> list[dict[str, Any]]:
+        uid, _ = self._actor(actor)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM shelf_note_collections WHERE owner_id=? ORDER BY updated_at DESC, name",
+                (uid,)).fetchall()
+            result = []
+            for row in rows:
+                members = conn.execute(
+                    "SELECT n.note_id,n.title,n.status,n.folder_id,n.icon,n.current_revision,r.body "
+                    "FROM shelf_note_collection_members m "
+                    "JOIN shelf_notes n ON n.note_id=m.note_id "
+                    "LEFT JOIN shelf_note_revisions r ON r.note_id=n.note_id AND r.revision=n.current_revision "
+                    "WHERE m.collection_id=? AND (n.owner_id=? OR n.owner_id IS NULL OR n.note_id IN "
+                    "(SELECT note_id FROM shelf_notes WHERE shared_with LIKE ?)) "
+                    "ORDER BY m.sort_order,n.title", (row["collection_id"], uid, f'%"{uid}"%')).fetchall()
+                result.append({"collection_id": row["collection_id"], "name": row["name"],
+                    "created_at": row["created_at"], "updated_at": row["updated_at"],
+                    "notes": [dict(item) for item in members]})
+            return result
+
+    def create_collection(self, actor: Mapping[str, Any], *, name: str,
+                          note_ids: list[str]) -> dict[str, Any]:
+        uid, _ = self._actor(actor)
+        name = str(name or "").strip()
+        if not name or len(name) > 200:
+            raise ValueError("collection name is required and must be at most 200 characters")
+        ids = list(dict.fromkeys(str(value) for value in note_ids if value))
+        if not ids:
+            raise ValueError("Choose at least one note for the collection")
+        if len(ids) > MAX_LIST:
+            raise ValueError("Too many notes in collection")
+        collection_id = f"sc_{uuid.uuid4().hex[:20]}"
+        now = self._now()
+        with self._connect() as conn:
+            for note_id in ids:
+                note = self._fetch(conn, note_id)
+                if not note:
+                    raise ValueError("A selected note no longer exists")
+                if note["owner_id"] not in (uid, None) and not self._shared(note, uid):
+                    raise NoteAccessError("Cannot add another user's note to a collection")
+            conn.execute("INSERT INTO shelf_note_collections VALUES (?,?,?,?,?)",
+                         (collection_id, uid, name, now, now))
+            conn.executemany("INSERT INTO shelf_note_collection_members(collection_id,note_id,sort_order) VALUES (?,?,?)",
+                             [(collection_id, note_id, index) for index, note_id in enumerate(ids)])
+            conn.commit()
+        return {"collection_id": collection_id, "name": name, "created_at": now,
+                "updated_at": now, "notes": ids}
+
+    def update_collection(self, actor: Mapping[str, Any], collection_id: str, *,
+                          name: str | None = None,
+                          note_ids: list[str] | None = None) -> dict[str, Any]:
+        """Rename a collection and/or replace its ordered note membership."""
+        uid, _ = self._actor(actor)
+        clean_name = str(name or "").strip() if name is not None else None
+        if name is not None and (not clean_name or len(clean_name) > 200):
+            raise ValueError("collection name is required and must be at most 200 characters")
+        ids = list(dict.fromkeys(str(value) for value in (note_ids or []) if value)) if note_ids is not None else None
+        if ids is not None and len(ids) > MAX_LIST:
+            raise ValueError("Too many notes in collection")
+        now = self._now()
+        with self._connect() as conn:
+            collection = conn.execute(
+                "SELECT collection_id,name FROM shelf_note_collections WHERE collection_id=? AND owner_id=?",
+                (collection_id, uid),
+            ).fetchone()
+            if not collection:
+                raise NoteNotFoundError("Collection not found")
+            if ids is not None:
+                for note_id in ids:
+                    note = self._fetch(conn, note_id)
+                    if not note:
+                        raise ValueError("A selected note no longer exists")
+                    if note["owner_id"] not in (uid, None) and not self._shared(note, uid):
+                        raise NoteAccessError("Cannot add another user's note to a collection")
+            if clean_name is not None:
+                conn.execute("UPDATE shelf_note_collections SET name=?,updated_at=? WHERE collection_id=?",
+                             (clean_name, now, collection_id))
+            else:
+                conn.execute("UPDATE shelf_note_collections SET updated_at=? WHERE collection_id=?",
+                             (now, collection_id))
+            if ids is not None:
+                conn.execute("DELETE FROM shelf_note_collection_members WHERE collection_id=?", (collection_id,))
+                conn.executemany(
+                    "INSERT INTO shelf_note_collection_members(collection_id,note_id,sort_order) VALUES (?,?,?)",
+                    [(collection_id, note_id, index) for index, note_id in enumerate(ids)],
+                )
+            conn.commit()
+        return {"collection_id": collection_id, "name": clean_name or collection["name"], "updated_at": now,
+                "notes": ids}
 
     def update_folder(self, actor: Mapping[str, Any], folder_id: str,
                       *, name: str | None = None,

@@ -3,7 +3,7 @@
  * every renderer sits inside an error boundary so one bad artifact cannot
  * take the Canvas panel down.
  */
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import type { FlowSpec } from './renderers/FlowDiagram'
 import ErrorBoundary from './ErrorBoundary'
@@ -165,13 +165,15 @@ export function MathPreview({ source }: { source: string }) {
 
 export function ImagePreview({ src, alt }: { src: string; alt: string }) {
   if (!isSafeImageSrc(src)) {
-    return <RenderNotice tone="error" title="This image can't be shown">Only https links and PNG, JPEG, GIF or WebP data are allowed.</RenderNotice>
+    return <RenderNotice tone="error" title="This image can't be shown">Only secure links and supported mainstream image data are allowed.</RenderNotice>
   }
-  return (
-    <div className="cv-image">
-      <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />
-    </div>
-  )
+  return <ImagePreviewContent src={src} alt={alt} />
+}
+
+function ImagePreviewContent({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <RenderNotice tone="error" title="This image could not be displayed">The image data is invalid or this browser does not support its format.</RenderNotice>
+  return <div className="cv-image"><img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></div>
 }
 
 /* ---------------- media ---------------- */

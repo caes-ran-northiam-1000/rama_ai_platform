@@ -115,3 +115,32 @@ export async function ensureCsrf(): Promise<void> {
     }
   } catch { /* offline */ }
 }
+
+interface JsonRequestOptions {
+  method?: 'GET' | 'POST' | 'DELETE'
+  body?: unknown
+  signal?: AbortSignal
+}
+
+/** Same-origin JSON requests for feature APIs that aren't part of ramaAdapter yet. */
+export async function requestJson<T>(url: string, options: JsonRequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const hasBody = options.body !== undefined
+  if (method !== 'GET' && !csrfToken) await ensureCsrf()
+  const response = await fetch(url, {
+    method,
+    credentials: 'same-origin',
+    headers: authHeaders(hasBody),
+    body: hasBody ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  })
+  if (response.status === 401) handleUnauthorized()
+  if (!response.ok) throw await parseError(response)
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException
+    ? error.name === 'AbortError'
+    : error instanceof Error && error.name === 'AbortError'
+}

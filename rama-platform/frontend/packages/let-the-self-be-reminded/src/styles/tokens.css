@@ -1,0 +1,29 @@
+/* Design tokens. Scoped to the app root so the app can be embedded in any page. */
+.lsbr-root {
+  --font-ui: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --header-height: 56px;
+  --sidebar-width: 260px;
+  --column-width: 320px;
+
+  --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.35);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}

@@ -1,126 +1,189 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import AttachmentPreviewPanel from './AttachmentPreviewPanel'
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import AttachmentPreviewPanel from "./AttachmentPreviewPanel";
+import type { MessageAttachment } from "../../types";
 
 const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   getAttachment: vi.fn(),
-  attachmentContentUrl: vi.fn(),
-  mediaVideoFrames: vi.fn(),
+  paneProps: [] as Array<Record<string, unknown>>,
   state: {
     dark: false,
-    previewAttachment: {
-      id: 'attachment-1',
-      name: 'notes.md',
-      media_type: 'text/markdown',
-      size: 1536,
-    },
+    previewAttachment: null as MessageAttachment | null,
   },
-}))
+}));
 
-vi.mock('../../lib/store/AppStore', () => ({
+vi.mock("../../lib/store/AppStore", () => ({
   useAppActions: () => ({ closeAttachmentPreview: mocks.close }),
-  useAppState: (selector: (state: typeof mocks.state) => unknown) =>
-    selector(mocks.state),
-}))
+  useAppState: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
+}));
 
-vi.mock('../../lib/api/client', () => ({
+vi.mock("../../lib/api/client", () => ({
   api: {
     chat: {
       getAttachment: mocks.getAttachment,
-      attachmentContentUrl: mocks.attachmentContentUrl,
-      mediaVideoFrames: mocks.mediaVideoFrames,
+      attachmentContentUrl: (id: string) => `/api/chat/attachments/${id}/content`,
     },
   },
-}))
+}));
 
-vi.mock('../../vendor/preview-kit', () => ({
-  PreviewPane: ({ source, theme }: {
-    source: { kind: string; url?: string; name?: string } | null
-    theme: string
-  }) => (
-    <div
-      data-testid="preview-kit-pane"
-      data-source-url={source?.url}
-      data-source-name={source?.name}
-      data-theme={theme}
-    />
-  ),
-}))
+// Heavy viewers are replaced with fakes. The real session and time helpers are reused, so the
+// panel's wiring is exercised rather than mocked away.
+vi.mock("preview-kit", async () => {
+  const React = await import("react");
+  const session = await import("../../../packages/preview-kit/src/core/viewerSession");
+  const time = await import("../../../packages/preview-kit/src/utils/time");
+  return {
+    createViewerSession: session.createViewerSession,
+    useViewerSession: session.useViewerSession,
+    formatTime: time.formatTime,
+    parseTime: time.parseTime,
+    formatBytes: (bytes: number) => `${bytes} B`,
+    PreviewPane: (props: Record<string, unknown>) => {
+      const source = props.source as { url?: string; name?: string };
+      mocks.paneProps.push(props);
+      return React.createElement("div", {
+        "data-testid": "preview-kit-pane",
+        "data-source-url": source?.url,
+        "data-source-name": source?.name,
+        "data-theme": props.theme,
+      });
+    },
+    ViewerControlsBar: () => null,
+  };
+});
 
-vi.mock('../common/Icon', () => ({ default: () => null }))
+vi.mock("../common/Icon", () => ({ default: () => null }));
 
-describe('AttachmentPreviewPanel', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.state.previewAttachment = {
-      id: 'attachment-1', name: 'notes.md', media_type: 'text/markdown', size: 1536,
-    }
-    mocks.getAttachment.mockResolvedValue(mocks.state.previewAttachment)
-    mocks.attachmentContentUrl.mockReturnValue('/api/chat/attachments/attachment-1/content')
-  })
+const notes: MessageAttachment = { id: "attachment-1", name: "notes.md", media_type: "text/markdown", size: 1536 };
+const pdf: MessageAttachment = { id: "pdf-1", name: "report.pdf", media_type: "application/pdf", size: 4096 };
 
-  it('loads the original attachment in the portable preview viewer', async () => {
-    render(<AttachmentPreviewPanel />)
+function openAttachment(attachment: MessageAttachment) {
+  mocks.state.previewAttachment = attachment;
+  mocks.getAttachment.mockResolvedValue(attachment);
+}
 
-    expect(screen.getByRole('dialog', { name: 'notes.md' })).toBeTruthy()
-    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-source-url'))
-      .toBe('/api/chat/attachments/attachment-1/content')
-    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-source-name'))
-      .toBe('notes.md')
-    expect(screen.getByTestId('preview-kit-pane').getAttribute('data-theme')).toBe('light')
-    expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href'))
-      .toBe('/api/chat/attachments/attachment-1/content')
-    await waitFor(() => expect(mocks.getAttachment).toHaveBeenCalledWith('attachment-1'))
-  })
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.paneProps.length = 0;
+  mocks.state.dark = false;
+  openAttachment(notes);
+});
 
-  it('closes from the button, backdrop, or Escape', async () => {
-    render(<AttachmentPreviewPanel />)
-    await waitFor(() => expect(mocks.getAttachment).toHaveBeenCalled())
+describe("AttachmentPreviewPanel", () => {
+  it("opens as a non-modal complementary region, with no backdrop to block the chat", async () => {
+    render(<AttachmentPreviewPanel />);
+    expect(screen.getByRole("complementary", { name: "notes.md" })).toBeTruthy();
+    // The only close control is the header button; the old full-screen backdrop is gone
+    expect(screen.getAllByRole("button", { name: "Close attachment preview" })).toHaveLength(1);
+    await waitFor(() => expect(mocks.getAttachment).toHaveBeenCalledWith("attachment-1"));
+  });
 
-    const closeButtons = screen.getAllByRole('button', {
-      name: 'Close attachment preview',
-    })
-    fireEvent.click(closeButtons[1])
-    expect(mocks.close).toHaveBeenCalledTimes(1)
+  it("hands the source and theme to the library viewer", async () => {
+    render(<AttachmentPreviewPanel />);
+    const pane = screen.getByTestId("preview-kit-pane");
+    expect(pane.getAttribute("data-source-url")).toBe("/api/chat/attachments/attachment-1/content");
+    expect(pane.getAttribute("data-source-name")).toBe("notes.md");
+    expect(pane.getAttribute("data-theme")).toBe("light");
+    expect(screen.getByRole("link", { name: "Download" }).getAttribute("href"))
+      .toBe("/api/chat/attachments/attachment-1/content");
+  });
 
-    mocks.close.mockClear()
-    fireEvent.click(closeButtons[0])
-    expect(mocks.close).toHaveBeenCalledTimes(1)
+  it("uses external controls and passes companion components by handler id", () => {
+    render(<AttachmentPreviewPanel />);
+    const props = mocks.paneProps.at(-1)!;
+    expect(props.companions).toHaveProperty("video");
+    expect((props.session as { placement: string }).placement).toBe("external");
+  });
 
-    mocks.close.mockClear()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-  })
+  it("closes from the button", () => {
+    render(<AttachmentPreviewPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Close attachment preview" }));
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
 
-  it('stores timestamped notes for analyzed video attachments', async () => {
-    const stored = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => stored.set(key, value),
-    })
-    mocks.state.previewAttachment = {
-      id: 'video-1', name: 'clip.mp4', media_type: 'video/mp4', size: 1024,
-    }
-    mocks.getAttachment.mockResolvedValue(mocks.state.previewAttachment)
-    mocks.attachmentContentUrl.mockReturnValue('/api/chat/attachments/video-1/content')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true, blob: async () => new Blob(['video']),
-    }))
-    mocks.mediaVideoFrames.mockResolvedValue({
-      status: 'ok', duration_s: 12, frames: [{ timestamp_s: 0, data: 'frame' }],
-      scene_timestamps_s: [], audio_transcript_segments: [],
-    })
-    render(<AttachmentPreviewPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Analyze video timeline' }))
-    await screen.findByRole('region', { name: 'Timestamped video notes' })
-    fireEvent.change(screen.getByLabelText('Add a note at the current playback time'), {
-      target: { value: 'Important moment' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add at 00:00' }))
-    expect(await screen.findByText('Important moment')).toBeTruthy()
-    expect(JSON.parse(localStorage.getItem('rama.video-notes.video-1') || '[]'))
-      .toMatchObject([{ timestamp: 0, text: 'Important moment' }])
-    vi.unstubAllGlobals()
-  })
-})
+  it("closes on Escape when focus is in the panel", async () => {
+    render(<AttachmentPreviewPanel />);
+    const panel = screen.getByRole("complementary", { name: "notes.md" });
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not close on Escape from inside a text field, which uses it for its own purposes", () => {
+    render(
+      <>
+        <AttachmentPreviewPanel />
+      </>,
+    );
+    const input = document.createElement("input");
+    screen.getByRole("complementary").appendChild(input);
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(mocks.close).not.toHaveBeenCalled();
+  });
+
+  it("moves focus into the panel on open and returns it to the opener on close", () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Open attachment";
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const { rerender } = render(<AttachmentPreviewPanel />);
+    expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "notes.md" }));
+
+    act(() => {
+      mocks.state.previewAttachment = null;
+    });
+    rerender(<AttachmentPreviewPanel />);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("ignores a slow response for an attachment the person has already moved past", async () => {
+    let resolveFirst!: (value: MessageAttachment) => void;
+    mocks.getAttachment.mockImplementationOnce(
+      () => new Promise<MessageAttachment>((resolve) => { resolveFirst = resolve; }),
+    );
+    const { rerender } = render(<AttachmentPreviewPanel />);
+
+    openAttachment(pdf);
+    rerender(<AttachmentPreviewPanel />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "report.pdf" })).toBeTruthy());
+
+    await act(async () => {
+      resolveFirst({ ...notes, name: "stale-name.md" });
+    });
+    expect(screen.queryByText("stale-name.md")).toBeNull();
+    expect(screen.getByRole("heading", { name: "report.pdf" })).toBeTruthy();
+  });
+
+  it("offers 'ask Claude' for a file and sends a context payload", async () => {
+    const onAskClaude = vi.fn();
+    render(<AttachmentPreviewPanel onAskClaude={onAskClaude} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this" }));
+    await waitFor(() => expect(onAskClaude).toHaveBeenCalledTimes(1));
+    const payload = onAskClaude.mock.calls[0]![0];
+    expect(payload.attachmentIds).toEqual(["attachment-1"]);
+    expect(payload.text).toContain("notes.md");
+  });
+
+  it("hides 'ask Claude' when the host does not support it", () => {
+    render(<AttachmentPreviewPanel />);
+    expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
+  });
+
+  it("lists other conversation attachments for comparison, and not the open one", () => {
+    render(<AttachmentPreviewPanel conversationAttachments={[notes, pdf]} />);
+    const select = screen.getByRole("combobox", { name: "Compare with" });
+    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(options).toEqual(["Compare with…", "report.pdf"]);
+  });
+
+  it("switches to the comparison view when a second attachment is chosen", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("same")) as unknown as typeof fetch;
+    const other: MessageAttachment = { id: "n2", name: "other.md", media_type: "text/markdown", size: 5 };
+    render(<AttachmentPreviewPanel conversationAttachments={[notes, other]} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Compare with" }), { target: { value: "n2" } });
+    expect(screen.getByRole("region", { name: "Compare attachments" })).toBeTruthy();
+    expect(screen.queryByTestId("preview-kit-pane")).toBeNull();
+  });
+});

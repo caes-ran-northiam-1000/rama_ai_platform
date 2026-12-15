@@ -1,0 +1,126 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--pk-bg);
+  color: var(--pk-fg);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pk-border);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.toggle {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--pk-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pk-fg);
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.toggle:hover {
+  background: var(--pk-surface);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--pk-focus);
+  outline-offset: 2px;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The viewer fills the space the companion leaves, and scrolls on its own */
+.viewer > :first-child {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--pk-muted);
+}
+
+.panel {
+  width: 260px;
+  flex-shrink: 0;
+  padding: 12px;
+  overflow: auto;
+  border-left: 1px solid var(--pk-border);
+  background: var(--pk-surface);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.details dt {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--pk-muted);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .body {
+    flex-direction: column;
+  }
+
+  .panel {
+    width: auto;
+    max-height: 40%;
+    border-left: 0;
+    border-top: 1px solid var(--pk-border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle {
+    transition: none;
+  }
+}
+
+.companion {
+  flex: 0 0 auto;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--pk-border);
+  background: var(--pk-bg);
+}

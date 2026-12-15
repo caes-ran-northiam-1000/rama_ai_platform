@@ -33,6 +33,7 @@ const EvalPage = lazyWithRetry(() => import('../../components/eval/EvalPage'))
 const FindPage = lazyWithRetry(() => import('../../components/find/FindPage'))
 const PasteToMePage = lazyWithRetry(() => import('../../components/pastetome/PasteToMePage'))
 const MyPresentationsPage = lazyWithRetry(() => import('../../components/presentations/MyPresentationsPage'))
+const LetTheSelfBeRemindedPage = lazyWithRetry(() => import('../../components/reminders/LetTheSelfBeRemindedPage'))
 
 type SurfaceComponent = LazyExoticComponent<ComponentType>
 
@@ -60,6 +61,7 @@ const COMPONENTS: Record<View, SurfaceComponent> = {
   search: FindPage,
   pastetome: PasteToMePage,
   presentations: MyPresentationsPage,
+  'let-the-self-be-reminded': LetTheSelfBeRemindedPage,
 }
 
 export interface RegisteredSurface {

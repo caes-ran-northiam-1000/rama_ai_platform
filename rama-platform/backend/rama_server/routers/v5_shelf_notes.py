@@ -167,6 +167,16 @@ class NoteMoveIn(BaseModel):
     sort_order: int = Field(default=0, ge=0)
 
 
+class CollectionCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    note_ids: list[str] = Field(min_length=1, max_length=1000)
+
+
+class CollectionUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    note_ids: list[str] | None = Field(default=None, max_length=1000)
+
+
 # ---------------------------------------------------------------------------
 # reads
 # ---------------------------------------------------------------------------
@@ -218,6 +228,29 @@ def shelf_folders_list(request: Request,
                     parent_id=parent_id, flat=flat)
     return {"folders": folders, "count": len(folders),
             "schema_version": SCHEMA_VERSION}
+
+
+@router.get("/api/v5/shelf/notes/collections")
+def shelf_collections_list(request: Request, p: Principal = ReadAuth) -> dict:
+    collections = _call(_service(request).list_collections, _actor(p))
+    return {"collections": collections, "count": len(collections),
+            "schema_version": SCHEMA_VERSION}
+
+
+@router.post("/api/v5/shelf/notes/collections", status_code=201)
+def shelf_collection_create(body: CollectionCreateIn, request: Request,
+                            p: Principal = WriteAuth) -> dict:
+    collection = _call(_service(request).create_collection, _actor(p),
+                       name=body.name, note_ids=body.note_ids)
+    return {"collection": collection, "schema_version": SCHEMA_VERSION}
+
+
+@router.patch("/api/v5/shelf/notes/collections/{collection_id}")
+def shelf_collection_update(collection_id: str, body: CollectionUpdateIn, request: Request,
+                            p: Principal = WriteAuth) -> dict:
+    collection = _call(_service(request).update_collection, _actor(p), collection_id,
+                       name=body.name, note_ids=body.note_ids)
+    return {"collection": collection, "schema_version": SCHEMA_VERSION}
 
 
 @router.get("/api/v5/shelf/notes/stats")
