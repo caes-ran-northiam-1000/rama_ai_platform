@@ -117,13 +117,16 @@ test('Journey A — personal mission lifecycle through the real UI', async ({ pa
   const cancelBtn = page.getByRole('button', { name: 'Cancel mission' })
   if (await cancelBtn.isVisible().catch(() => false)) {
     await cancelBtn.click()
-    const confirm = page.getByRole('button', { name: 'Cancel mission', exact: true }).last()
-    await expect(confirm).toBeVisible({ timeout: 10_000 })
-    const cancelResponse = page.waitForResponse(response =>
-      response.url().includes('/api/v5/missions/' + mid + '/cancel')
-      && response.request().method() === 'POST')
-    await confirm.click()
-    const cancellation = await cancelResponse
+    const dialog = page.getByRole('alertdialog')
+    const confirm = dialog.getByRole('button', { name: 'Cancel mission', exact: true })
+    await expect(dialog).toBeVisible({ timeout: 10_000 })
+    await expect(confirm).toBeVisible()
+    const [cancellation] = await Promise.all([
+      page.waitForResponse(response =>
+        response.url().includes('/api/v5/missions/' + mid + '/cancel')
+        && response.request().method() === 'POST'),
+      confirm.click(),
+    ])
     expect(cancellation.ok()).toBeTruthy()
     expect((await cancellation.json()).cancel_requested).toBe(true)
   }

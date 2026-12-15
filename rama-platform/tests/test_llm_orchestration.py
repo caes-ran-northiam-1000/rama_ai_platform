@@ -468,3 +468,28 @@ def test_model_manager_shutdown_closes_registered_provider_once():
     asyncio.run(manager.close())
     assert calls == ["closed"]
     assert manager.provider_registry.health("default")["lifecycle"] == "closed"
+
+
+def test_close_all_propagates_shared_backend_close_failure_to_aliases():
+    class SharedBackend(FakeBackend):
+        def __init__(self):
+            super().__init__("shared")
+            self.close_calls = 0
+
+        async def close(self):
+            self.close_calls += 1
+            raise RuntimeError("close failed")
+
+    backend = SharedBackend()
+    registry = ModelProviderRegistry()
+    registry.register(ModelProvider("primary", backend))
+    registry.register(ModelProvider("alias", backend))
+
+    result = asyncio.run(registry.close_all())
+
+    assert backend.close_calls == 1
+    assert result["primary"]["ok"] is False
+    assert result["alias"]["ok"] is False
+    assert result["alias"]["shared_backend"] is True
+    assert registry.health("primary")["lifecycle"] == "failed"
+    assert registry.health("alias")["lifecycle"] == "failed"

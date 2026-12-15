@@ -305,21 +305,28 @@ class ModelProviderRegistry:
     async def close_all(self) -> dict[str, dict[str, Any]]:
         """Close each unique registered backend once, continuing after errors."""
         results: dict[str, dict[str, Any]] = {}
-        closed_backends: set[int] = set()
+        closed_backends: dict[int, dict[str, Any]] = {}
         for provider in self.providers():
             backend_id = id(provider.backend)
-            if backend_id in closed_backends:
+            previous = closed_backends.get(backend_id)
+            if previous is not None:
+                # A shared backend has one lifecycle. Propagate the first
+                # close result to every alias instead of claiming success
+                # when the underlying close actually failed.
+                lifecycle = str(previous.get("lifecycle") or "failed")
                 with self._lock:
                     state = self._health.get(provider.provider_id)
                     if state is not None:
-                        state.lifecycle = "closed"
+                        state.lifecycle = lifecycle
                 results[provider.provider_id] = {
-                    "ok": True, "provider_id": provider.provider_id,
-                    "lifecycle": "closed", "shared_backend": True,
+                    **previous,
+                    "provider_id": provider.provider_id,
+                    "shared_backend": True,
                 }
                 continue
-            closed_backends.add(backend_id)
-            results[provider.provider_id] = await self.close(provider.provider_id)
+            result = await self.close(provider.provider_id)
+            closed_backends[backend_id] = result
+            results[provider.provider_id] = result
         return results
 
     async def probe(self, provider_id: str) -> dict[str, Any]:

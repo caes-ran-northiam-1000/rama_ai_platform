@@ -54,7 +54,7 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await expect(page.locator('article.message.assistant').last())
     .toBeVisible({ timeout: 90_000 })
   const title = 'RG-I.1-C1 delete probe.'
-  const conversationResponse = await page.request.get('/api/conversations')
+  const conversationResponse = await page.context().request.get('/api/conversations')
   expect(conversationResponse.ok()).toBeTruthy()
   const conversations = await conversationResponse.json()
   const conversation = conversations.find((row: any) =>
