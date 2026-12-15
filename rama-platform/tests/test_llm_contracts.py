@@ -92,7 +92,9 @@ def test_openai_compatible_native_tool_and_structured_output_events():
                     },
                     "finish_reason": "tool_calls",
                 }],
-                "usage": {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
+                "usage": {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16,
+                          "prompt_tokens_details": {"cached_tokens": 2},
+                          "completion_tokens_details": {"reasoning_tokens": 1}},
             }
 
     class Client:
@@ -116,7 +118,10 @@ def test_openai_compatible_native_tool_and_structured_output_events():
         return [event async for event in backend.stream_events(request)]
     events = asyncio.run(collect())
     assert any(isinstance(event, ToolCall) and event.call_id == "call-9" for event in events)
-    assert any(isinstance(event, Usage) and event.total_tokens == 16 for event in events)
+    assert any(isinstance(event, Usage) and event.total_tokens == 16
+               and event.input_tokens == 10 and event.cached_input_tokens == 2
+               and event.output_tokens == 3 and event.reasoning_tokens == 1
+               for event in events)
     assert backend.client.payload["tools"][0]["function"]["name"] == "lookup"
     assert backend.client.payload["tool_choice"] == "auto"
 
@@ -215,7 +220,9 @@ def test_anthropic_native_tool_call_events_and_payload_mapping():
                 "content": [{"type": "tool_use", "id": "toolu_1",
                              "name": "lookup", "input": {"id": "A1"}}],
                 "stop_reason": "tool_use",
-                "usage": {"input_tokens": 9, "output_tokens": 3},
+                "usage": {"input_tokens": 9, "output_tokens": 3,
+                          "cache_read_input_tokens": 5,
+                          "cache_creation_input_tokens": 2},
             }
 
     class Client:
@@ -239,7 +246,9 @@ def test_anthropic_native_tool_call_events_and_payload_mapping():
     events = asyncio.run(collect())
     assert any(isinstance(event, ToolCall) and event.call_id == "toolu_1"
                and event.arguments == {"id": "A1"} for event in events)
-    assert any(isinstance(event, Usage) and event.total_tokens == 12
+    assert any(isinstance(event, Usage) and event.total_tokens == 19
+               and event.input_tokens == 9 and event.cached_input_tokens == 5
+               and event.cache_write_tokens == 2
                for event in events)
     assert backend.client.payload["tools"][0]["input_schema"]["type"] == "object"
     assert backend.client.payload["tool_choice"] == {"type": "any"}
