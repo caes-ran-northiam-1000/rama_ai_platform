@@ -872,7 +872,7 @@ async def chat_stream(body: ChatBody, request: Request, p: Principal | None = De
             from .v5_context import context_memory_lines_async
             memories += await context_memory_lines_async(
                 request, p.user_id, conversation_id=conv_id,
-                project_id=body.project_id)[:10]
+                project_id=body.project_id, query=body.question)[:10]
 
     # pre-generate schema_v2 message ids so the SSE `done` event can carry the
     # assistant message_id that _persist will store (B3)
