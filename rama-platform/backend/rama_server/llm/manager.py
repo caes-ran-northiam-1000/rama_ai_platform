@@ -489,6 +489,14 @@ class ModelManager:
                 "is_local": provider.is_local,
                 "quality_score": provider.quality_score,
                 "expected_latency_ms": provider.expected_latency_ms,
+                "input_cost_per_1k": provider.input_cost_per_1k,
+                "output_cost_per_1k": provider.output_cost_per_1k,
+                "pricing": {
+                    "source": provider.metadata.get("pricing_source"),
+                    "effective_date": provider.metadata.get("pricing_effective_date"),
+                    "currency": provider.metadata.get("pricing_currency", "USD"),
+                    "basis": provider.metadata.get("pricing_basis"),
+                },
                 "health": self.provider_registry.health(provider.provider_id),
             })
         return result
