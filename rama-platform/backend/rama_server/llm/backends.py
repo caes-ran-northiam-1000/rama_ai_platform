@@ -601,6 +601,7 @@ async def _iter_lines_with_cancellation(lines, cancellation):
                 return
             await asyncio.wait({task}, timeout=0.025)
         if cancellation is not None and cancellation.is_set():
+            await asyncio.gather(task, return_exceptions=True)
             return
         try:
             yield task.result()
@@ -629,6 +630,7 @@ async def _post_with_cancellation(client: httpx.AsyncClient, url: str, *,
                 return None
             await asyncio.wait({task}, timeout=0.025)
         if cancellation.is_set():
+            await asyncio.gather(task, return_exceptions=True)
             return None
         return await task
     except BaseException:
