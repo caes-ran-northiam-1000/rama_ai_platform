@@ -208,6 +208,25 @@ class DispatchRun:
                     | self._blocked)
         return any(e.task_id not in terminal for e in self._plan.entries)
 
+    def restore_completed(self, task_ids: Iterable[str]) -> None:
+        """Restore validated successful task IDs before a resumed run starts."""
+        if self.events or self._jobs or self._succeeded or self._failed or self._cancelled:
+            raise RuntimeError("dispatch state can only be restored before execution")
+        known = {entry.task_id: entry for entry in self._plan.entries}
+        requested = {str(task_id) for task_id in task_ids}
+        unknown = requested - set(known)
+        if unknown:
+            raise ValueError("cannot restore unknown task IDs: " + ", ".join(sorted(unknown)))
+        restored: set[str] = set()
+        for entry in self._plan.entries:
+            if entry.task_id not in requested:
+                continue
+            if not set(entry.dependencies).issubset(restored):
+                raise ValueError(
+                    f"cannot restore {entry.task_id}: dependencies are not restored")
+            restored.add(entry.task_id)
+        self._succeeded.update(restored)
+
     def step(self) -> bool:
         """One dispatch iteration: reconcile -> block -> submit.
 
