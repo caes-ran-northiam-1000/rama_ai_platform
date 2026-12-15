@@ -95,7 +95,7 @@ test('documents: Studio UI create → open → export links', async ({ page }) =
   } catch { /* no onboarding */ }
 
   await page.goto('/studio')
-  await page.getByRole('tab', { name: 'Documents' }).click()
+  await page.getByRole('tab', { name: 'Create' }).click()
   await page.getByLabel('New document title').fill('UI proof doc')
   await page.getByLabel('Initial content').fill('Hello from **Studio**')
   await page.getByRole('button', { name: 'New document' }).click()
