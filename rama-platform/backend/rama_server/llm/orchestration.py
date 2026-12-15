@@ -77,6 +77,9 @@ class ModelRouteRequest:
     capabilities: frozenset[str] = frozenset({"text"})
     input_tokens: int = 0
     output_tokens: int = 1024
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     preferred_local: bool = False
     max_estimated_cost: float | None = None
     max_latency_ms: float | None = None
@@ -93,7 +96,9 @@ class ModelRouteRequest:
         unknown = normalized - MODEL_CAPABILITIES
         if unknown:
             raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
-        if self.input_tokens < 0 or self.output_tokens < 0:
+        if any(value < 0 for value in (self.input_tokens, self.output_tokens,
+                                       self.cached_input_tokens, self.cache_write_tokens,
+                                       self.reasoning_tokens)):
             raise ValueError("token estimates cannot be negative")
         if not 0.0 <= self.min_quality <= 1.0:
             raise ValueError("min_quality must be between 0 and 1")
@@ -112,6 +117,14 @@ class ModelProvider:
     max_output_tokens: int = 4096
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
+    cached_input_cost_per_1k: float | None = None
+    cache_write_cost_per_1k: float | None = None
+    reasoning_cost_per_1k: float | None = None
+    audio_input_cost_per_1k_units: float | None = None
+    audio_output_cost_per_1k_units: float | None = None
+    image_input_cost_per_unit: float | None = None
+    image_output_cost_per_unit: float | None = None
+    video_input_cost_per_second: float | None = None
     quality_score: float = 0.5
     expected_latency_ms: float = 1000.0
     is_local: bool = False
@@ -129,7 +142,11 @@ class ModelProvider:
         if self.context_window < 1 or self.max_output_tokens < 1:
             raise ValueError("context and output limits must be positive")
         configured_costs = [value for value in
-                            (self.input_cost_per_1k, self.output_cost_per_1k)
+                            (self.input_cost_per_1k, self.output_cost_per_1k,
+                             self.cached_input_cost_per_1k, self.cache_write_cost_per_1k,
+                             self.reasoning_cost_per_1k, self.audio_input_cost_per_1k_units,
+                             self.audio_output_cost_per_1k_units, self.image_input_cost_per_unit,
+                             self.image_output_cost_per_unit, self.video_input_cost_per_second)
                             if value is not None]
         if any(value < 0 for value in configured_costs) or self.expected_latency_ms < 0:
             raise ValueError("cost and latency estimates cannot be negative")
@@ -137,11 +154,34 @@ class ModelProvider:
             raise ValueError("quality_score must be between 0 and 1")
         object.__setattr__(self, "capabilities", normalized)
 
-    def estimated_cost(self, request: ModelRouteRequest) -> float | None:
-        if self.input_cost_per_1k is None or self.output_cost_per_1k is None:
+    def estimated_cost(self, request: ModelRouteRequest, *,
+                       usage: Usage | None = None) -> float | None:
+        """Estimate cost only when every used billing dimension is priced."""
+        input_tokens = usage.input_tokens if usage else request.input_tokens
+        output_tokens = usage.output_tokens if usage else request.output_tokens
+        cached = usage.cached_input_tokens if usage else request.cached_input_tokens
+        cache_write = usage.cache_write_tokens if usage else request.cache_write_tokens
+        reasoning = usage.reasoning_tokens if usage else request.reasoning_tokens
+        media = ({"audio_input_units": usage.audio_input_units,
+                  "audio_output_units": usage.audio_output_units,
+                  "image_input_units": usage.image_input_units,
+                  "image_output_units": usage.image_output_units,
+                  "video_input_seconds": usage.video_input_seconds}
+                 if usage else {})
+        rates = ((input_tokens, self.input_cost_per_1k, 1000.0),
+                 (output_tokens, self.output_cost_per_1k, 1000.0),
+                 (cached, self.cached_input_cost_per_1k, 1000.0),
+                 (cache_write, self.cache_write_cost_per_1k, 1000.0),
+                 (reasoning, self.reasoning_cost_per_1k or self.output_cost_per_1k, 1000.0),
+                 (media.get("audio_input_units", 0), self.audio_input_cost_per_1k_units, 1000.0),
+                 (media.get("audio_output_units", 0), self.audio_output_cost_per_1k_units, 1000.0),
+                 (media.get("image_input_units", 0), self.image_input_cost_per_unit, 1.0),
+                 (media.get("image_output_units", 0), self.image_output_cost_per_unit, 1.0),
+                 (media.get("video_input_seconds", 0), self.video_input_cost_per_second, 1.0))
+        if any(quantity and rate is None for quantity, rate, _scale in rates):
             return None
-        return ((request.input_tokens * self.input_cost_per_1k)
-                + (request.output_tokens * self.output_cost_per_1k)) / 1000.0
+        return sum(float(quantity) * float(rate) / scale
+                   for quantity, rate, scale in rates if quantity and rate is not None)
 
 
 @dataclass
@@ -158,6 +198,9 @@ class _ProviderHealth:
     latency_samples_ms: list[float] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     estimated_cost: float = 0.0
     unpriced_usage_records: int = 0
 
@@ -215,6 +258,9 @@ class ModelProviderRegistry:
                 "latency_sample_count": len(samples),
                 "input_tokens": state.input_tokens,
                 "output_tokens": state.output_tokens,
+                "cached_input_tokens": state.cached_input_tokens,
+                "cache_write_tokens": state.cache_write_tokens,
+                "reasoning_tokens": state.reasoning_tokens,
                 "estimated_cost": round(state.estimated_cost, 8),
                 "unpriced_usage_records": state.unpriced_usage_records,
                 "last_error": state.last_error,
@@ -242,13 +288,18 @@ class ModelProviderRegistry:
                 del state.latency_samples_ms[:-256]
 
     def record_usage(self, provider_id: str, input_tokens: int,
-                     output_tokens: int, estimated_cost: float | None) -> None:
+                     output_tokens: int, estimated_cost: float | None, *,
+                     cached_input_tokens: int = 0, cache_write_tokens: int = 0,
+                     reasoning_tokens: int = 0) -> None:
         with self._lock:
             state = self._health.get(provider_id)
             if state is None:
                 return
             state.input_tokens += max(0, int(input_tokens))
             state.output_tokens += max(0, int(output_tokens))
+            state.cached_input_tokens += max(0, int(cached_input_tokens))
+            state.cache_write_tokens += max(0, int(cache_write_tokens))
+            state.reasoning_tokens += max(0, int(reasoning_tokens))
             if estimated_cost is None:
                 state.unpriced_usage_records += 1
             else:
@@ -492,17 +543,20 @@ class ModelRouter:
                         if actual_cost is not None:
                             cost_source = event.cost_source or "provider_reported"
                         else:
-                            actual_cost = provider.estimated_cost(ModelRouteRequest(
-                                input_tokens=event.input_tokens,
-                                output_tokens=event.output_tokens,
-                            ))
+                            actual_cost = provider.estimated_cost(
+                                ModelRouteRequest(input_tokens=event.input_tokens,
+                                                  output_tokens=event.output_tokens),
+                                usage=event)
                             cost_source = "configured_rate" if actual_cost is not None else "unpriced"
                         event = replace(
                             event, estimated_cost=actual_cost,
                             cost_source=cost_source)
                         self.registry.record_usage(
                             provider.provider_id, event.input_tokens,
-                            event.output_tokens, actual_cost)
+                            event.output_tokens, actual_cost,
+                            cached_input_tokens=event.cached_input_tokens,
+                            cache_write_tokens=event.cache_write_tokens,
+                            reasoning_tokens=event.reasoning_tokens)
                     emitted = True
                     if isinstance(event, Completed):
                         self.registry.record_success(
