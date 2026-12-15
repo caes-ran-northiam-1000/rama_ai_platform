@@ -1006,6 +1006,13 @@ def make_v5_task_handler(
 
         agent_id = parsed["agent_id"]
         task_id = parsed["task_id"]
+        # Preserve mission inbox correlation before stripping it from the
+        # execution context. It is routing metadata, never delegation authority.
+        mission_inbox_parent_id = (
+            parsed.get("parent_task_id")
+            if parsed.get("parent_task_id") == parsed.get("mission_id")
+            else None
+        )
 
         # -- persisted-grant validation (Plan 14 closeout WP-F/G) ---------
         # Delegated tasks prove their payload grant matches the
@@ -1134,10 +1141,9 @@ def make_v5_task_handler(
             # authority. Root mission tasks have no parent task in their
             # AgentTaskContext, but their handoffs still belong to the
             # enclosing mission's inbox.
-            if (parsed["parent_task_id"] == parsed["mission_id"]
-                    and not handoff.parent_task_id):
+            if mission_inbox_parent_id and not handoff.parent_task_id:
                 handoff = replace(
-                    handoff, parent_task_id=parsed["mission_id"])
+                    handoff, parent_task_id=mission_inbox_parent_id)
         except AgentCancelled as exc:
             _mark_task_cancelled(supervisor, agent_id, task_id,
                                  reason=str(exc))
