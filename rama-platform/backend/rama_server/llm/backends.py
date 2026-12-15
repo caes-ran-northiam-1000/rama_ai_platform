@@ -501,8 +501,6 @@ class OpenAICompatBackend(ModelBackend):
         self, audio: bytes, filename: str, media_type: str,
     ) -> tuple[str, str]:
         """Upload audio using Google's resumable Files API; return URI and file name."""
-        import json
-
         root = self.base_url.removesuffix("/").removesuffix("/v1beta")
         start = await self.client.post(
             f"{root}/upload/v1beta/files",
@@ -522,10 +520,18 @@ class OpenAICompatBackend(ModelBackend):
         upload_url = start.headers.get("x-goog-upload-url")
         if not upload_url:
             raise BackendError("Gemini Files API did not return a resumable upload URL.")
+        upload_target = urlparse(upload_url)
+        root_host = (urlparse(root).hostname or "").lower()
+        upload_host = (upload_target.hostname or "").lower()
+        if (upload_target.scheme != "https" or not upload_host
+                or not (upload_host == root_host
+                        or upload_host.endswith(".googleapis.com"))):
+            raise BackendError("Gemini Files API returned an untrusted upload URL.")
+        # The resumable URL is an upload capability. Do not forward the API
+        # key to it; Google's upload step is authorized by the URL itself.
         uploaded = await self.client.post(
             upload_url,
             headers={
-                "x-goog-api-key": self.api_key,
                 "X-Goog-Upload-Offset": "0",
                 "X-Goog-Upload-Command": "upload, finalize",
                 "Content-Length": str(len(audio)),
@@ -1067,8 +1073,6 @@ class NativeProviderBackend(ModelBackend):
         language: str | None = None,
     ) -> dict[str, Any]:
         """Transcribe audio using Gemini's native Interactions audio input."""
-        import base64
-
         if self.name != "gemini":
             raise BackendError("Native audio transcription is currently supported only by Gemini.")
         if not audio:
