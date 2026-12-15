@@ -401,6 +401,8 @@ class ModelRouter:
                     if chunk:
                         emitted = True
                         yield chunk
+                if last_error is not None:
+                    continue
                 return
             except Exception as exc:
                 last_error = exc
