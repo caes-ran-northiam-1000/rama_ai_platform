@@ -430,3 +430,28 @@ def test_provider_registry_accumulates_normalized_usage():
         "cache_read_tokens": 40, "cache_write_tokens": 10,
         "reasoning_tokens": 5, "estimated_cost": 0.012, "reports": 1,
     }
+
+def test_stream_events_records_usage_once_from_usage_event_or_completion():
+    from rama_server.llm.contracts import AdapterRequest, Completed, Usage
+
+    registry = ModelProviderRegistry()
+    provider = candidate("usage-stream")
+    async def stream_events(_request):
+        yield Usage(input_tokens=12, output_tokens=4, cache_read_tokens=3)
+        yield Completed(usage=Usage(input_tokens=12, output_tokens=4, cache_read_tokens=3))
+    provider.backend.stream_events = stream_events
+    registry.register(provider)
+    router = ModelRouter(registry)
+
+    async def collect():
+        request = AdapterRequest(messages=[ChatMessage("user", "hi")],
+                                 params=GenParams())
+        return [event async for event in router.stream_events(
+            ModelRouteRequest(), request, threading.Event())]
+
+    asyncio.run(collect())
+    usage = registry.health("usage-stream")["usage"]
+    assert usage["input_tokens"] == 12
+    assert usage["output_tokens"] == 4
+    assert usage["cache_read_tokens"] == 3
+    assert usage["reports"] == 1
