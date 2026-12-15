@@ -301,6 +301,10 @@ class ModelRouter:
         eligible: list[ModelProvider] = []
         for provider in self.registry.providers():
             health = self.registry.health(provider.provider_id)
+            if health.get("lifecycle") in {
+                "initializing", "closing", "closed", "failed"
+            }:
+                continue
             if provider.provider_id in request.excluded:
                 continue
             if health["state"] == "open" and (health.get("retry_at_monotonic") or 0) > now:
