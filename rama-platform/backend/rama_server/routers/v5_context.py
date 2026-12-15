@@ -439,6 +439,7 @@ async def context_memory_lines_async(
     conversation_id: str | None = None,
     project_id: str | None = None,
     session_id: str | None = None,
+    query: str | None = None,
     limit: int = 10,
     max_tokens: int = 1200,
 ) -> list[str]:
@@ -457,7 +458,7 @@ async def context_memory_lines_async(
         result = await context_orchestrator(request).orchestrate_async(
             actor, memory_enabled=True, session_id=session_id,
             conversation_id=conversation_id, project_id=scoped_pid,
-            query=None, max_items=max(1, int(limit)),
+            query=query, max_items=max(1, int(limit)),
             max_tokens=max_tokens, embedder=embedder if callable(embedder) else None,
         )
         return [line[2:] if line.startswith("- ") else line
