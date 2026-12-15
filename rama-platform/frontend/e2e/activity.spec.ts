@@ -3,7 +3,6 @@
 import { test, expect } from '@playwright/test'
 
 const USER = { username: 'e2e-user', password: 'e2e-pass-123' }
-const BASE = process.env.RAMA_E2E_BASE_URL ?? 'http://127.0.0.1:8899'
 
 async function uiLogin(page: any) {
   await page.goto('/')
