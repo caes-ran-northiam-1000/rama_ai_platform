@@ -90,8 +90,10 @@ async def save_provider_credential(body: ProviderCredentialBody, request: Reques
             await request.app.state.models.warm_profile(
                 str(profile["profile_id"]), body.provider, config)
         except BackendError as exc:
-            # Save remains successful; the profile appears as cold in chat and
-            # reports a useful load error if selected.
+            # The credential has already rotated in the vault. Do not leave
+            # an old client holding the previous secret if rebuilding with
+            # the new key failed; force a clean reload on the next attempt.
+            await request.app.state.models.remove_profile(str(profile["profile_id"]))
             saved_result.setdefault("warm_errors", []).append(str(exc))
     return saved_result
 
