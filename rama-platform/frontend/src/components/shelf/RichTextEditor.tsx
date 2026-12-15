@@ -42,6 +42,8 @@ interface RichTextEditorProps {
   onCancel?: () => void
   editing?: boolean
   editorLabel?: string
+  /** Render only the document canvas without toolbar, preview, or context controls. */
+  canvasOnly?: boolean
 }
 
 const WIKI_RE = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g
@@ -74,7 +76,7 @@ const WikiLinkDecorations = Extension.create({
   },
 })
 
-export default function RichTextEditor({ content, onChange, contentFormat = 'html', placeholder = 'Start writing...', autoFocus = false, readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, collapsibleToolbar = false, contextTitle, contextItems, activeContextNoteId, onContextSelect, onEdit, onCancel, editing = false, editorLabel }: RichTextEditorProps) {
+export default function RichTextEditor({ content, onChange, contentFormat = 'html', placeholder = 'Start writing...', autoFocus = false, readOnly = false, onWikiLink, defaultPreview = false, onToggleExpand, expanded = false, onSave, saving = false, collapsibleToolbar = false, contextTitle, contextItems, activeContextNoteId, onContextSelect, onEdit, onCancel, editing = false, editorLabel, canvasOnly = false }: RichTextEditorProps) {
   const [preview, setPreview] = useState(defaultPreview)
   const [toolbarExpanded, setToolbarExpanded] = useState(!collapsibleToolbar)
   const [contextSidebarWidth, setContextSidebarWidth] = useState(() => {
@@ -234,11 +236,11 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
   if (!editor) return null
 
   return (
-    <div className="shelf-editor-wrapper" onClick={handleClick}
+    <div className={`shelf-editor-wrapper${canvasOnly ? ' is-canvas-only' : ''}`} onClick={handleClick}
       onErrorCapture={event => {
         if (event.target instanceof HTMLImageElement) setImageError(`Could not display image: ${event.target.alt || 'unsupported or damaged image'}.`)
       }}>
-      {!preview && <div className={`shelf-editor-toolbar${collapsibleToolbar ? ' is-collapsible' : ''}${toolbarExpanded ? ' is-toolbar-expanded' : ' is-toolbar-collapsed'}`}>
+      {!preview && !canvasOnly && <div className={`shelf-editor-toolbar${collapsibleToolbar ? ' is-collapsible' : ''}${toolbarExpanded ? ' is-toolbar-expanded' : ' is-toolbar-collapsed'}`}>
         {!preview && !readOnly && (<>
           <div className="toolbar-group toolbar-group-headings" role="group" aria-label="Headings">
             <button type="button"
@@ -487,14 +489,14 @@ export default function RichTextEditor({ content, onChange, contentFormat = 'htm
             onClick={onSave} disabled={saving} aria-label="Save and reindex" title="Save and reindex">{saving ? '…' : '✓'}</button>}
         </div>}
       </div>}
-      {preview && <div className="shelf-editor-preview-actions" aria-label="Preview controls">
+      {preview && !canvasOnly && <div className="shelf-editor-preview-actions" aria-label="Preview controls">
         {onSave && expanded && <button type="button" className="shelf-editor-save-button" onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>}
         <button type="button" className="toolbar-btn" onClick={() => setPreview(false)} aria-label="Back to editor" title="Back to editor"><Icon name="edit-mark" size={14} /></button>
         {onToggleExpand && <button type="button" className="toolbar-btn" onClick={onToggleExpand} aria-label={expanded ? 'Exit full-page editor' : 'Expand editor to full page'} title={expanded ? 'Exit full-page editor' : 'Expand editor to full page'}>{expanded ? '⊡' : '⛶'}</button>}
       </div>}
       {imageError && <p role="alert" className="shelf-image-error">{imageError}</p>}
 
-      <div ref={contextLayout} className={`shelf-editor-context-layout${contextItems ? ' has-context-sidebar' : ''}`}
+      <div ref={contextLayout} className={`shelf-editor-context-layout${contextItems && !canvasOnly ? ' has-context-sidebar' : ''}`}
         style={contextItems ? { gridTemplateColumns: `minmax(0, 1fr) 8px minmax(0, min(${contextSidebarWidth}px, 60%))` } : undefined}>
         <div className="shelf-editor-main-content">
           {preview ? (

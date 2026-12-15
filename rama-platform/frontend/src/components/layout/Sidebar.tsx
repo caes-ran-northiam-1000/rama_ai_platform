@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import type { ChatThread, View } from '../../types'
 import ConvPalette from '../common/ConvPalette'
@@ -106,7 +107,9 @@ export default function Sidebar() {
     } catch { return 320 }
   })
   const [paletteFor, setPaletteFor] = useState<ChatThread | null>(null)
+  const [brandIntroKey, setBrandIntroKey] = useState<number | null>(null)
   const recentDrag = useRef<{ y: number; height: number } | null>(null)
+  const brandIntroSequence = useRef(0)
   const needle = q.trim().toLowerCase()
   const collapsed = !st.sidebarOpen
   const groups = useMemo(() => navGroupsFor(st.user), [st.user])
@@ -123,6 +126,28 @@ export default function Sidebar() {
 
   const closeOnMobile = () => { if (isMobile()) a.setSidebar(false) }
   const go = (view: View) => { a.setView(view); closeOnMobile() }
+  const playBrandIntro = () => {
+    setBrandIntroKey(++brandIntroSequence.current)
+    go('home')
+  }
+  const stopBrandIntro = () => {
+    setBrandIntroKey(null)
+  }
+  useEffect(() => {
+    if (brandIntroKey === null) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || (!event.target.closest('.brand-home') && !event.target.closest('.rama-brand-intro-close'))) stopBrandIntro()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') stopBrandIntro()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [brandIntroKey])
   const onRecentResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -243,11 +268,12 @@ export default function Sidebar() {
 
   // ---------- primary navigation ----------
   return (
+    <>
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${recentExpanded ? 'recent-open' : ''}`} aria-label="Primary navigation" style={sidebarStyle} {...inertProps(collapsed)}>
       {resizer}
       <div className="sidebar-inner">
         <div className="sidebar-head">
-          <button className="brand brand-home" onClick={() => go('home')} aria-label="Rama home">
+          <button className="brand brand-home" onClick={playBrandIntro} aria-label="Play Rama animation and go home">
             <img className="brand-mark" src="/rama_logo.svg" alt="" />
             <span className="brand-caption">Rama by Ran.</span>
           </button>
@@ -334,5 +360,17 @@ export default function Sidebar() {
       </div>
       {paletteFor && <ConvPalette thread={paletteFor} onClose={() => setPaletteFor(null)} />}
     </aside>
+    {brandIntroKey !== null && createPortal((
+        <div
+          key={brandIntroKey}
+          className="rama-brand-intro"
+          role="status"
+          aria-label="Playing Rama animation"
+        >
+          <img className="rama-brand-intro-mark" src="/rama_animation.svg" alt="Rama eye animation" />
+          <button type="button" className="rama-brand-intro-close" onClick={stopBrandIntro}>Close</button>
+        </div>
+      ), document.body)}
+    </>
   )
 }

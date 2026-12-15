@@ -71,7 +71,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
     const sources: Item[] = st.sources.map(s => ({
       id: `s-${s.id}`, label: s.title, group: 'Sources', icon: 'sources' as const,
-      preview: 'Open Sources to inspect this item.',
+      sub: s.publisher || s.type,
+      preview: s.content?.trim() || s.excerpt?.trim() || 'Open the Rama library to inspect this source.',
       run: () => a.setView('sources'),
     }))
 
@@ -188,8 +189,13 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
           <div className="command-preview" aria-live="polite">
             {current
-              ? <><strong>{current.label}</strong><p>{(current.preview ?? current.sub ?? 'No preview available.').slice(0, 2000)}</p></>
-              : <p className="muted">Select a result to preview it here.</p>}
+              ? <>
+                  <span className="command-preview-group">{current.group}</span>
+                  <strong>{current.label}</strong>
+                  {current.sub && <small>{current.sub}</small>}
+                  <p>{(current.preview ?? current.sub ?? 'No preview available.').slice(0, 4000)}</p>
+                </>
+              : <p className="muted">Search the workspace, then select a result to preview it here.</p>}
           </div>
         </div>
 

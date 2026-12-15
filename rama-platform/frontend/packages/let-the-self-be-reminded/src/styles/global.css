@@ -138,6 +138,16 @@
   color: var(--text);
 }
 
+.lsbr-root .sidebar-toggle-mark {
+  display: block;
+  color: currentColor;
+  font-family: var(--font-ui);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.08em;
+}
+
 .lsbr-root .icon-btn--sm {
   width: 28px;
   height: 28px;

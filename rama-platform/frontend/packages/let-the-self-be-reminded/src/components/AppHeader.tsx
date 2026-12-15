@@ -1,4 +1,4 @@
-import { Check, Menu, Moon, Search, Sun } from 'lucide-react';
+import { Check, Moon, Search, Sun } from 'lucide-react';
 
 interface AppHeaderProps {
   onToggleSidebar: () => void;
@@ -16,7 +16,7 @@ export function AppHeader({ onToggleSidebar, onSearch, theme, onToggleTheme }: A
         aria-label="Toggle sidebar"
         aria-keyshortcuts="["
       >
-        <Menu size={20} aria-hidden="true" />
+        <span className="sidebar-toggle-mark" aria-hidden="true">//</span>
       </button>
 
       <div className="brand">

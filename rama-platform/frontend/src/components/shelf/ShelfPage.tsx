@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   saveShelfNoteRevision,
   shelfNotes,
@@ -306,12 +307,23 @@ export default function ShelfPage() {
   const [folders, setFolders] = useState<ShelfFolder[]>([])
   const [collections, setCollections] = useState<ShelfCollection[]>([])
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false)
+  const [showAllNotesOpen, setShowAllNotesOpen] = useState(false)
+  const [showAllNotesQuery, setShowAllNotesQuery] = useState('')
+  const [showAllFolderFilter, setShowAllFolderFilter] = useState('')
+  const [showAllStatusFilter, setShowAllStatusFilter] = useState('')
+  const [showAllSort, setShowAllSort] = useState<'title' | 'updated' | 'created'>('updated')
+  const [showAllNotesSelection, setShowAllNotesSelection] = useState<Set<string>>(new Set())
+  const [showAllPreviewNoteId, setShowAllPreviewNoteId] = useState<string | null>(null)
+  const [showAllPreviewNote, setShowAllPreviewNote] = useState<ShelfNote | null>(null)
   const [collectionDialogMode, setCollectionDialogMode] = useState<'create' | 'edit' | 'rename'>('create')
   const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null)
   const [collectionName, setCollectionName] = useState('')
   const [collectionSelection, setCollectionSelection] = useState<Set<string>>(new Set())
+  const [collectionPreviewNoteId, setCollectionPreviewNoteId] = useState<string | null>(null)
+  const [collectionPreviewNote, setCollectionPreviewNote] = useState<ShelfNote | null>(null)
   const [collectionExpandedFolders, setCollectionExpandedFolders] = useState<Set<string>>(new Set())
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
+  const [movingFolderNoteId, setMovingFolderNoteId] = useState<string | null>(null)
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [editorContext, setEditorContext] = useState<{ kind: 'collection'; id: string } | { kind: 'folder'; id: string | null } | null>(null)
   const [selected, setSelected] = useState<ShelfNote | null>(null)
@@ -343,6 +355,56 @@ export default function ShelfPage() {
   const [aiResult, setAiResult] = useState<string | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [queued, setQueued] = useState(0)
+
+  useEffect(() => {
+    if (!collectionDialogOpen && !showAllNotesOpen) return
+    const body = document.body
+    const root = document.documentElement
+    const previousBodyOverflow = body.style.overflow
+    const previousRootOverflow = root.style.overflow
+    body.style.overflow = 'hidden'
+    root.style.overflow = 'hidden'
+    return () => {
+      body.style.overflow = previousBodyOverflow
+      root.style.overflow = previousRootOverflow
+    }
+  }, [collectionDialogOpen, showAllNotesOpen])
+
+  useEffect(() => {
+    if (!showAllNotesOpen || !showAllPreviewNoteId) {
+      setShowAllPreviewNote(null)
+      return
+    }
+    let cancelled = false
+    const listed = (allNotes ?? notes ?? []).find(note => note.note_id === showAllPreviewNoteId)
+    if (listed?.body) setShowAllPreviewNote(listed)
+    else setShowAllPreviewNote(null)
+    void shelfNotes.get(showAllPreviewNoteId).then(result => {
+      if (!cancelled) {
+        if (result.ok) setShowAllPreviewNote(result.value)
+        else setActionErr(errText(result.kind, 'Could not load note preview.', result.message))
+      }
+    })
+    return () => { cancelled = true }
+  }, [showAllNotesOpen, showAllPreviewNoteId, allNotes, notes])
+
+  useEffect(() => {
+    if (!collectionDialogOpen || !collectionPreviewNoteId || collectionDialogMode === 'rename') {
+      setCollectionPreviewNote(null)
+      return
+    }
+    let cancelled = false
+    const listed = (allNotes ?? notes ?? []).find(note => note.note_id === collectionPreviewNoteId)
+    if (listed?.body) setCollectionPreviewNote(listed)
+    else setCollectionPreviewNote(null)
+    void shelfNotes.get(collectionPreviewNoteId).then(result => {
+      if (!cancelled) {
+        if (result.ok) setCollectionPreviewNote(result.value)
+        else setActionErr(errText(result.kind, 'Could not load this note preview.', result.message))
+      }
+    })
+    return () => { cancelled = true }
+  }, [collectionDialogOpen, collectionDialogMode, collectionPreviewNoteId, allNotes, notes])
 
   const patchEdit = useCallback((patch: Partial<EditState>) => {
     setEdit(prev => prev ? { ...prev, ...patch } : prev)
@@ -472,18 +534,47 @@ export default function ShelfPage() {
   }, [refreshDetail])
 
   const openCollection = useCallback(async (collection: ShelfCollection) => {
-    const memberIds = new Set(collection.notes.map(note => note.note_id))
-    const available = (allNotes ?? notes ?? []).filter(note => memberIds.has(note.note_id))
-    const ordered = collection.notes.map(member => available.find(note => note.note_id === member.note_id)).filter((note): note is ShelfNote => !!note)
-    let first = ordered[0]
-    if (!first && collection.notes[0]) {
-      const result = await shelfNotes.get(collection.notes[0].note_id)
-      if (result.ok) first = result.value
+    setNotice(null)
+    setActionErr(null)
+    setConflict(false)
+    if (collection.notes.length === 0) {
+      setActionErr('This collection has no notes to open.')
+      return
     }
-    if (!first) { setActionErr('This collection has no available notes.'); return }
-    setEditorExpanded(true)
-    await select(first, true)
+
+    // Set the editor context before fetching the note. The editor and its
+    // collection sidebar then mount together instead of racing the detail load.
     setEditorContext({ kind: 'collection', id: collection.collection_id })
+    setEditorExpanded(true)
+    setRevisions(null)
+    setReferences(null)
+    setBacklinks(null)
+    setShowGraph(false)
+    setGraph(null)
+
+    const firstId = collection.notes[0].note_id
+    const cached = [...(allNotes ?? []), ...(notes ?? [])]
+      .find(note => note.note_id === firstId)
+    if (cached) {
+      setSelected(cached)
+      setEdit(null)
+      setIsDirty(false)
+    } else {
+      setSelected(null)
+      setEdit(null)
+      setIsDirty(false)
+    }
+
+    // Always load the canonical note by id. The shelf list may be filtered,
+    // paginated, or stale, while collection membership is authoritative.
+    const result = await shelfNotes.get(firstId)
+    if (!result.ok) {
+      setSelected(null)
+      setEdit(null)
+      setActionErr(errText(result.kind, 'Could not open the first note in this collection.', result.message))
+      return
+    }
+    await select(result.value, true)
   }, [allNotes, notes, select])
 
   const createCollection = async () => {
@@ -503,6 +594,7 @@ export default function ShelfPage() {
     setEditingCollectionId(collection.collection_id)
     setCollectionName(collection.name)
     setCollectionSelection(new Set(collection.notes.map(note => note.note_id)))
+    setCollectionPreviewNoteId(collection.notes[0]?.note_id ?? null)
     if (mode === 'edit') setCollectionExpandedFolders(new Set(folders.map(folder => folder.folder_id)))
     setCollectionDialogOpen(true)
   }
@@ -549,7 +641,7 @@ export default function ShelfPage() {
   // (backlinks, graph nodes, wiki-links can point anywhere).
   const openNoteId = useCallback(async (id: string, preserveContext = false) => {
     const found = notes?.find(n => n.note_id === id)
-    if (found) { void select(found, preserveContext); return }
+    if (found) { await select(found, preserveContext); return }
     const res = await shelfNotes.get(id)
     if (res.ok) {
       setNotice(null); setActionErr(null); setConflict(false)
@@ -1027,6 +1119,57 @@ export default function ShelfPage() {
     }
   }
 
+  const moveShowAllNoteToFolder = async (note: ShelfNote, folderId: string | null) => {
+    if ((note.folder_id ?? null) === folderId || movingFolderNoteId) return
+    const previousFolderId = note.folder_id ?? null
+    const updateFolder = (item: ShelfNote, nextFolder: string | null) =>
+      item.note_id === note.note_id ? { ...item, folder_id: nextFolder, sort_order: 0 } : item
+    setMovingFolderNoteId(note.note_id)
+    setNotice(null)
+    setActionErr(null)
+    setNotes(current => current?.map(item => updateFolder(item, folderId)) ?? current)
+    setAllNotes(current => current?.map(item => updateFolder(item, folderId)) ?? current)
+    setShowAllPreviewNote(current => current?.note_id === note.note_id
+      ? { ...current, folder_id: folderId, sort_order: 0 } : current)
+    setSelected(current => current?.note_id === note.note_id
+      ? { ...current, folder_id: folderId, sort_order: 0 } : current)
+    const result = await shelfNotes.moveNoteToFolder(note.note_id, folderId, 0)
+    setMovingFolderNoteId(null)
+    if (!result.ok) {
+      setNotes(current => current?.map(item => updateFolder(item, previousFolderId)) ?? current)
+      setAllNotes(current => current?.map(item => updateFolder(item, previousFolderId)) ?? current)
+      setShowAllPreviewNote(current => current?.note_id === note.note_id
+        ? { ...current, folder_id: previousFolderId } : current)
+      setSelected(current => current?.note_id === note.note_id
+        ? { ...current, folder_id: previousFolderId } : current)
+      setActionErr(errText(result.kind, 'Could not move the note.', result.message))
+      return
+    }
+    setShowAllPreviewNote(current => current?.note_id === note.note_id
+      ? { ...current, ...result.value, body: current.body } : current)
+    setSelected(current => current?.note_id === note.note_id
+      ? { ...current, ...result.value, body: current.body } : current)
+    setNotice(folderId
+      ? `Moved “${note.title}” to ${folders.find(folder => folder.folder_id === folderId)?.name ?? 'folder'}.`
+      : `Moved “${note.title}” to No folder.`)
+    await Promise.all([load(), loadAllNotes()])
+  }
+
+  const moveSelectedShowAllNotes = async (folderId: string | null) => {
+    if (!showAllNotesSelection.size || movingFolderNoteId) return
+    setBusy('show-all-folder-move')
+    let failures = 0
+    for (const id of showAllNotesSelection) {
+      const result = await shelfNotes.moveNoteToFolder(id, folderId, 0)
+      if (!result.ok) failures++
+    }
+    setBusy(null)
+    setShowAllNotesSelection(new Set())
+    await Promise.all([load(), loadAllNotes()])
+    if (failures) setActionErr(`Could not move ${failures} selected note(s).`)
+    else setNotice(`Moved selected notes to ${folderId ? folders.find(folder => folder.folder_id === folderId)?.name ?? 'folder' : 'No folder'}.`)
+  }
+
   // manual ordering: swap sort_order with the adjacent note in view
   const reorder = async (note: ShelfNote, dir: -1 | 1) => {
     const idx = visible.findIndex(n => n.note_id === note.note_id)
@@ -1125,6 +1268,18 @@ export default function ShelfPage() {
     return next
   })
   const collectionNotes = allNotes ?? notes ?? []
+  const showAllVisible = collectionNotes.filter(note => {
+    const query = showAllNotesQuery.trim().toLocaleLowerCase()
+    const matchesQuery = !query || note.title.toLocaleLowerCase().includes(query)
+      || (note.body ?? '').replace(/<[^>]*>/g, ' ').toLocaleLowerCase().includes(query)
+    const matchesFolder = showAllFolderFilter === '__root__'
+      ? !note.folder_id : !showAllFolderFilter || note.folder_id === showAllFolderFilter
+    return matchesQuery && matchesFolder && (!showAllStatusFilter || note.status === showAllStatusFilter)
+  }).sort((left, right) => showAllSort === 'title'
+    ? left.title.localeCompare(right.title)
+    : showAllSort === 'created'
+      ? right.created_at - left.created_at
+      : right.updated_at - left.updated_at)
   const renderCollectionFolder = (folder: ShelfFolder, depth = 0): ReactNode => {
     const isOpen = collectionExpandedFolders.has(folder.folder_id)
     const folderNotes = collectionNotes.filter(note => note.folder_id === folder.folder_id)
@@ -1139,39 +1294,48 @@ export default function ShelfPage() {
           return next
         })}>{isOpen ? '▾' : '▸'} {folder.name}</button>
       {isOpen && <div className="shelf-collection-folder-contents">
-        {folderNotes.map(note => <label className="shelf-collection-choice" key={note.note_id}>
+        {folderNotes.map(note => <div className={`shelf-collection-choice${collectionPreviewNoteId === note.note_id ? ' is-previewed' : ''}`} key={note.note_id}>
           <input type="checkbox" checked={collectionSelection.has(note.note_id)}
             onChange={() => toggleCollectionNote(note.note_id)} />
-          <span><strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small></span>
-        </label>)}
+          <button type="button" className="shelf-collection-choice-preview" onClick={() => setCollectionPreviewNoteId(note.note_id)}
+            aria-label={`Preview ${note.title}`} aria-pressed={collectionPreviewNoteId === note.note_id}>
+            <strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small>
+          </button>
+        </div>)}
         {childFolders.map(child => renderCollectionFolder(child, depth + 1))}
       </div>}
     </div>
   }
 
   return <div className={`page sources-page${editorExpanded ? ' shelf-editor-workspace-mode' : ''}`}>
-    <header className="page-header-row shelf-page-header">
-      <div className="shelf-header-copy">
-        <span className="eyebrow">Personal knowledge</span>
-        <h1 className="page-title">Shelf</h1>
-        <p className="page-sub">Notes, personal context and insights.</p>
+    <section className="shelf-welcome-banner" aria-label="Rama Shelf introduction">
+      <div className="shelf-welcome-heading">
+        <h1><span aria-hidden="true">✦</span> Rama’s Shelf</h1>
+        <p>Knowledge, notes, Personal context, Insights and You.</p>
       </div>
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div className="shelf-welcome-quotes">
+        <blockquote>“The self is infinite. And Rama affirms. And so we bring to you Rama’s Shelf, so you are allowed enough space for your Self.”</blockquote>
+        <blockquote>“Knowledge is the purest Grace.”</blockquote>
+        <cite>— Ran Northiam</cite>
+      </div>
+      <div className="shelf-welcome-actions">
+        <div className="shelf-welcome-action-buttons">
         <input ref={importRef} type="file" accept=".md,text/markdown" multiple
           style={{ display: 'none' }}
           onChange={e => { void importFiles(e.target.files); e.target.value = '' }} />
         <button className="btn" disabled={busy === 'import'}
           onClick={() => importRef.current?.click()}
           title="Import Markdown / Obsidian-export .md files">
-          {busy === 'import' ? 'Importing…' : 'Import .md'}</button>
+          {busy === 'import' ? 'Importing…' : 'Import'}</button>
         <button className="btn" onClick={() => void bulkExport()}
-          title="Download all notes as JSON">Export all</button>
+          title="Download all notes as a JSON file">Export all as JSON</button>
         <button className="btn" onClick={() => void load()}
           disabled={busy === 'refresh'}>
-          {busy === 'refresh' ? 'Refreshing…' : 'Refresh'}
+          {busy === 'refresh' ? 'Refreshing…' : <><span aria-hidden="true">↻</span> Refresh</>}
         </button>
+        </div>
       </div>
-    </header>
+    </section>
 
     {queued > 0 && <div className="notice" role="status">
       Offline — {queued} change(s) queued, will sync when you reconnect.
@@ -1191,7 +1355,7 @@ export default function ShelfPage() {
           Reload latest</button></>}
     </div>}
 
-    <div className="src-tabs" role="tablist" aria-label="Shelf views">
+    <div className="src-tabs shelf-view-tabs" role="tablist" aria-label="Shelf views">
       <button role="tab" aria-selected={view === 'notes'}
         className={view === 'notes' ? 'active' : ''}
         onClick={() => setView('notes')}>Knowledge notes</button>
@@ -1401,10 +1565,12 @@ export default function ShelfPage() {
         <div className="sources-list-panel shelf-notes-pane">
           <div className="shelf-notes-pane-header">
             <h3 className="panel-title-sm">Notes</h3>
-            <button type="button" className="text-button"
-              onClick={() => titleRef.current?.focus()}>
-              New note
-            </button>
+            <div className="shelf-notes-header-actions">
+              <button type="button" className="text-button"
+                onClick={() => titleRef.current?.focus()}>New note</button>
+              <button type="button" className="text-button"
+                onClick={() => { setShowAllNotesSelection(new Set()); setShowAllNotesQuery(''); setShowAllPreviewNoteId(collectionNotes[0]?.note_id ?? null); setShowAllNotesOpen(true) }}>Show all</button>
+            </div>
           </div>
     {notes === null && !listErr && <p className="muted">Loading notes…</p>}
     {notes !== null && visible.length === 0 && !listErr &&
@@ -1548,7 +1714,7 @@ export default function ShelfPage() {
             <p className="muted">Group notes into focused workspaces and open a collection to move between its notes.</p>
           </div>
           <button type="button" className="btn shelf-new-collection-trigger"
-            onClick={() => { setCollectionDialogMode('create'); setEditingCollectionId(null); setCollectionName(''); setCollectionSelection(new Set()); setCollectionDialogOpen(true) }}>
+            onClick={() => { setCollectionDialogMode('create'); setEditingCollectionId(null); setCollectionName(''); setCollectionSelection(new Set()); setCollectionPreviewNoteId(null); setCollectionDialogOpen(true) }}>
             + New collection
           </button>
         </div>
@@ -1558,6 +1724,12 @@ export default function ShelfPage() {
             ? <p className="muted shelf-collections-empty">Collections you create will appear here.</p>
             : <div className="shelf-collections-list">{collections.map(collection => <article className="shelf-collection-card" key={collection.collection_id}>
               <header><h4>{collection.name}</h4>
+                <button type="button" className="text-button shelf-collection-open-button"
+                  disabled={collection.notes.length === 0}
+                  onClick={() => void openCollection(collection)}
+                  aria-label={`Open ${collection.name} in Editor`}>
+                  Open in Editor <Icon name="arrow-right" size={14} />
+                </button>
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger asChild>
                     <button type="button" className="shelf-folder-menu-trigger shelf-collection-menu-trigger"
@@ -1570,9 +1742,6 @@ export default function ShelfPage() {
                       aria-label={`${collection.name} options`}>
                       <DropdownMenu.Item onSelect={() => openCollectionDialog(collection, 'rename')}>
                         <Icon name="edit" size={15} /><span>Rename</span>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={collection.notes.length === 0} onSelect={() => void openCollection(collection)}>
-                        <Icon name="arrow-right" size={15} /><span>Open in Editor</span>
                       </DropdownMenu.Item>
                       <DropdownMenu.Separator className="menu-sep" />
                       <DropdownMenu.Item onSelect={() => openCollectionDialog(collection, 'edit')}>
@@ -1594,6 +1763,101 @@ export default function ShelfPage() {
         </section>
       </div>
 
+      {showAllNotesOpen && createPortal(<div className="shelf-collection-dialog-backdrop shelf-all-notes-backdrop" role="presentation"
+        onMouseDown={event => { if (event.target === event.currentTarget) setShowAllNotesOpen(false) }}>
+        <section className="shelf-collection-dialog shelf-all-notes-dialog" role="dialog" aria-modal="true" aria-labelledby="shelf-all-notes-title">
+          <header><div><span className="eyebrow">Shelf</span><h2 id="shelf-all-notes-title">All notes</h2></div>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={() => setShowAllNotesOpen(false)}>×</button></header>
+          <div className="shelf-all-notes-controls">
+            <input className="input" type="search" value={showAllNotesQuery}
+              onChange={event => setShowAllNotesQuery(event.target.value)}
+              placeholder="Search all notes…" aria-label="Search all notes" />
+            <select className="input" value={showAllFolderFilter} onChange={event => setShowAllFolderFilter(event.target.value)} aria-label="Filter notes by folder">
+              <option value="">All folders</option><option value="__root__">No folder</option>
+              {flatFolders.map(folder => <option key={folder.folder_id} value={folder.folder_id}>{'— '.repeat(folderDepth(folder, folders))}{folder.name}</option>)}
+            </select>
+            <select className="input" value={showAllStatusFilter} onChange={event => setShowAllStatusFilter(event.target.value)} aria-label="Filter notes by status">
+              <option value="">All statuses</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
+            </select>
+            <select className="input" value={showAllSort} onChange={event => setShowAllSort(event.target.value as typeof showAllSort)} aria-label="Sort notes">
+              <option value="updated">Recently updated</option><option value="created">Recently created</option><option value="title">Title</option>
+            </select>
+            <button type="button" className="btn" onClick={() => setShowAllNotesSelection(new Set(showAllVisible.map(note => note.note_id)))}>Select all shown</button>
+            <button type="button" className="btn" onClick={() => setShowAllNotesSelection(new Set())}>Clear selection</button>
+            <select className="input" value="" disabled={!showAllNotesSelection.size || !!busy}
+              onChange={event => { if (event.target.value) void moveSelectedShowAllNotes(event.target.value === '__root__' ? null : event.target.value) }}
+              aria-label="Move selected notes to folder">
+              <option value="">Move selected to…</option><option value="__root__">No folder</option>
+              {flatFolders.map(folder => <option key={folder.folder_id} value={folder.folder_id}>{'— '.repeat(folderDepth(folder, folders))}{folder.name}</option>)}
+            </select>
+            <button type="button" className="btn danger" disabled={!showAllNotesSelection.size || !!busy}
+              onClick={() => a.requestConfirm({
+                title: `Delete ${showAllNotesSelection.size} note(s)?`,
+                detail: 'This permanently removes the notes and all revisions.',
+                confirmLabel: 'Delete notes', destructive: true,
+                run: async () => {
+                  setBusy('bulk-delete')
+                  for (const id of showAllNotesSelection) await shelfNotes.remove(id)
+                  setBusy(null); setShowAllNotesSelection(new Set()); setShowAllNotesOpen(false)
+                  if (selected && showAllNotesSelection.has(selected.note_id)) { setSelected(null); setEdit(null); setIsDirty(false) }
+                  await load()
+                  await Promise.all([loadAllNotes(), loadCollections()])
+                },
+              })}>Delete selected</button>
+          </div>
+          <div className="shelf-all-notes-workspace">
+            <div className="shelf-all-notes-list">
+              {showAllVisible.map(note => <div className={`shelf-all-note-row${showAllPreviewNoteId === note.note_id ? ' is-active' : ''}`} key={note.note_id}>
+                <input type="checkbox" checked={showAllNotesSelection.has(note.note_id)}
+                  onChange={() => setShowAllNotesSelection(current => {
+                    const next = new Set(current)
+                    if (next.has(note.note_id)) next.delete(note.note_id); else next.add(note.note_id)
+                    return next
+                  })} aria-label={`Select ${note.title}`} />
+                <button type="button" className="shelf-all-note-select"
+                  onClick={() => setShowAllPreviewNoteId(note.note_id)} aria-pressed={showAllPreviewNoteId === note.note_id}>
+                  <strong>{note.title}</strong><span>{note.scope} · {note.status} · rev {note.current_revision}</span>
+                  <small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 180) || 'Click to preview this note.'}</small>
+                </button>
+                <ShelfFolderPicker noteTitle={note.title} folderId={note.folder_id} folders={flatFolders}
+                  disabled={movingFolderNoteId === note.note_id || !!busy}
+                  onMove={folderId => void moveShowAllNoteToFolder(note, folderId)} />
+                {movingFolderNoteId === note.note_id && <span className="shelf-note-folder-saving" role="status">Saving…</span>}
+              </div>)}
+              {showAllVisible.length === 0 && <p className="muted">No notes match this search.</p>}
+            </div>
+            <aside className="shelf-all-notes-preview" aria-label="Note preview">
+              {(() => {
+                const note = collectionNotes.find(item => item.note_id === showAllPreviewNoteId)
+                const fullNote = showAllPreviewNote?.note_id === showAllPreviewNoteId ? showAllPreviewNote : null
+                return note ? <>
+                  <header><strong>{note.title}</strong><span>{note.status}</span></header>
+                  {fullNote ? <RichTextEditor key={`show-all-preview-${note.note_id}`} canvasOnly readOnly defaultPreview
+                    content={fullNote.body ?? ''} onChange={() => undefined} editorLabel={`Preview of ${note.title}`} />
+                    : <div className="shelf-collection-preview-empty"><strong>Loading preview…</strong><span className="muted">Fetching the full note.</span></div>}
+                </> : <div className="shelf-collection-preview-empty">
+                  <strong>Select a note.</strong><span className="muted">Click a note title to preview it here.</span>
+                </div>
+              })()}
+            </aside>
+          </div>
+          <footer className="shelf-all-notes-footer"><span className="muted">{showAllNotesSelection.size} selected · {showAllVisible.length} shown of {collectionNotes.length}</span>
+            <div className="shelf-all-notes-footer-actions">
+              <button type="button" className="btn primary" disabled={!showAllPreviewNoteId || !showAllPreviewNote}
+                onClick={async () => {
+                  if (!showAllPreviewNoteId) return
+                  await openNoteId(showAllPreviewNoteId)
+                  setShowAllNotesOpen(false)
+                  setEditorExpanded(true)
+                }}>
+                Open in Editor <Icon name="arrow-right" size={14} />
+              </button>
+              <button type="button" className="btn" onClick={() => setShowAllNotesOpen(false)}>Done</button>
+            </div>
+          </footer>
+        </section>
+      </div>, document.body)}
+
       {collectionDialogOpen && <div className="shelf-collection-dialog-backdrop" role="presentation"
         onMouseDown={event => { if (event.target === event.currentTarget) setCollectionDialogOpen(false) }}>
         <section className="shelf-collection-dialog" role="dialog" aria-modal="true" aria-labelledby="shelf-collection-dialog-title">
@@ -1609,14 +1873,36 @@ export default function ShelfPage() {
             {rootFolders.map(folder => renderCollectionFolder(folder))}
             <div className="shelf-collection-folder">
               <strong className="shelf-collection-root-label">Uncategorized notes</strong>
-              {collectionNotes.filter(note => !note.folder_id).map(note => <label className="shelf-collection-choice" key={note.note_id}>
+              {collectionNotes.filter(note => !note.folder_id).map(note => <div className={`shelf-collection-choice${collectionPreviewNoteId === note.note_id ? ' is-previewed' : ''}`} key={note.note_id}>
                 <input type="checkbox" checked={collectionSelection.has(note.note_id)}
                   onChange={() => toggleCollectionNote(note.note_id)} />
-                <span><strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small></span>
-              </label>)}
+                <button type="button" className="shelf-collection-choice-preview" onClick={() => setCollectionPreviewNoteId(note.note_id)}
+                  aria-label={`Preview ${note.title}`} aria-pressed={collectionPreviewNoteId === note.note_id}>
+                  <strong>{note.title}</strong><small>{note.body?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 100) || note.status}</small>
+                </button>
+              </div>)}
             </div>
             {collectionNotes.length === 0 && <p className="muted">No notes are available to add.</p>}
           </div>}
+          {collectionDialogMode !== 'rename' && <aside className="shelf-collection-selection-preview" aria-label="Selected note preview">
+            {(() => {
+              const note = collectionNotes.find(item => item.note_id === collectionPreviewNoteId)
+              const fullNote = collectionPreviewNote?.note_id === collectionPreviewNoteId
+                ? collectionPreviewNote : null
+              return note && fullNote ? <>
+                <header><strong>{note.title}</strong><span className="muted">Preview</span></header>
+                <RichTextEditor key={`collection-preview-${note.note_id}`} canvasOnly
+                  readOnly defaultPreview content={fullNote.body ?? ''} onChange={() => undefined}
+                  editorLabel={`Preview of ${note.title}`} />
+              </> : note ? <div className="shelf-collection-preview-empty">
+                <strong>Loading preview…</strong>
+                <span className="muted">Fetching the full note content.</span>
+              </div> : <div className="shelf-collection-preview-empty">
+                <strong>Choose a note to preview it.</strong>
+                <span className="muted">Click a note’s title or text. Use its checkbox to add or remove it from the collection.</span>
+              </div>
+            })()}
+          </aside>}
           <footer>{collectionDialogMode !== 'rename' && <span className="muted">{collectionSelection.size} note(s) selected</span>}
             <button type="button" className="btn primary"
               disabled={!collectionName.trim() || (collectionDialogMode === 'create' && collectionSelection.size === 0) || busy === 'collection-create' || busy === 'collection-update'}
@@ -1878,4 +2164,31 @@ function folderDepth(f: ShelfFolder, all: ShelfFolder[]): number {
     d++
   }
   return d
+}
+
+function ShelfFolderPicker({ noteTitle, folderId, folders, disabled, onMove }: {
+  noteTitle: string
+  folderId: string | null | undefined
+  folders: ShelfFolder[]
+  disabled?: boolean
+  onMove: (folderId: string | null) => void
+}) {
+  const selectedFolder = folders.find(folder => folder.folder_id === folderId)
+  return <DropdownMenu.Root>
+    <DropdownMenu.Trigger asChild>
+      <button type="button" className="shelf-note-folder-pill" aria-label={`Folder for ${noteTitle}`} disabled={disabled}>
+        <span>{selectedFolder?.name ?? 'No folder'}</span><Icon name="chevron-down" size={14} />
+      </button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content className="shelf-folder-picker-content" align="start" sideOffset={5}>
+        <DropdownMenu.RadioGroup value={folderId ?? '__root__'} onValueChange={value => onMove(value === '__root__' ? null : value)}>
+          <DropdownMenu.RadioItem className="shelf-folder-picker-item" value="__root__">No folder</DropdownMenu.RadioItem>
+          {folders.map(folder => <DropdownMenu.RadioItem className="shelf-folder-picker-item" key={folder.folder_id} value={folder.folder_id}>
+            {'— '.repeat(folderDepth(folder, folders))}{folder.name}
+          </DropdownMenu.RadioItem>)}
+        </DropdownMenu.RadioGroup>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
 }

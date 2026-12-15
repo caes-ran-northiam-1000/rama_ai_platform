@@ -13,3 +13,105 @@
   min-width: 0;
   min-height: 0;
 }
+
+.rama-reminders-workspace .lsbr-root { --column-width: 480px; }
+
+/* Keep the task canvas aligned with Rama's white workspace surface while
+   giving each reminder list a soft blue backdrop for visual separation. */
+.rama-reminders-workspace .lsbr-root[data-theme='light'] {
+  --accent-soft: #f0f5ff;
+  --reminder-notice-bg: #f5f8ff;
+  --reminder-notice-border: #e1eafb;
+}
+
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .app-body,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .board,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .board__track {
+  background: #fff;
+}
+
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .column,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .column__header {
+  background: #eaf0ff;
+}
+
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .column {
+  border-color: #d7e2fa;
+}
+
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .reminder:hover,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .reminder:focus-within,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .reminder[data-highlighted='true'],
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .column[data-over='true'],
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .search-result:hover,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .search-result:focus-visible {
+  background: var(--accent-soft);
+}
+
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .offline-banner,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .sync-banner,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .toast,
+.rama-reminders-workspace .lsbr-root[data-theme='light'] .board__hint {
+  background: var(--reminder-notice-bg);
+  border-color: var(--reminder-notice-border);
+}
+
+/* Give reminder notes a full-width text row and group their controls beneath. */
+.rama-reminders-workspace .lsbr-root .reminder {
+  display: grid;
+  grid-template-columns: 24px 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 8px;
+}
+.rama-reminders-workspace .lsbr-root .reminder__check { display: contents; }
+.rama-reminders-workspace .lsbr-root .reminder__text { grid-column: 1 / -1; grid-row: 1; }
+.rama-reminders-workspace .lsbr-root .reminder__checkbox { grid-column: 1; grid-row: 2; margin-top: 4px; }
+.rama-reminders-workspace .lsbr-root .reminder__handle { grid-column: 2; grid-row: 2; margin: 0; align-self: center; }
+.rama-reminders-workspace .lsbr-root .reminder__actions {
+  grid-column: 4;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+}
+.rama-reminders-workspace .lsbr-root .reminder__edit { grid-column: 1 / -1; }
+
+/* Present list navigation as Rama's familiar bottom-emerging workspace panel. */
+.rama-reminders-workspace .lsbr-root .app-body { overflow: hidden; }
+.rama-reminders-workspace .lsbr-root .sidebar[data-open='true'] {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(70vh, 760px);
+  max-height: 100%;
+  padding: 18px clamp(18px, 4vw, 48px) max(18px, env(safe-area-inset-bottom));
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-right: 0;
+  border-radius: 24px 24px 0 0;
+  corner-shape: squircle;
+  box-shadow: 0 -18px 60px rgb(15 23 42 / 20%);
+  animation: reminders-sidebar-rise 220ms cubic-bezier(.2,.8,.2,1) both;
+}
+.rama-reminders-workspace .lsbr-root .scrim {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgb(15 23 42 / 42%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+@keyframes reminders-sidebar-rise {
+  from { transform: translateY(36px); opacity: .85; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (max-width: 639px) {
+  .rama-reminders-workspace .lsbr-root .sidebar[data-open='true'] {
+    height: min(70vh, 760px);
+    padding: 14px 14px max(14px, env(safe-area-inset-bottom));
+  }
+}

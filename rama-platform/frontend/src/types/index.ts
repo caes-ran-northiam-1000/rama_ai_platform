@@ -1,4 +1,4 @@
-export type View = 'home' | 'chat' | 'projects' | 'files' | 'sources' | 'research' | 'missions' | 'workflows' | 'activity' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'search' | 'eval' | 'models' | 'pastetome' | 'presentations' | 'let-the-self-be-reminded'
+export type View = 'home' | 'chat' | 'projects' | 'files' | 'sources' | 'research' | 'missions' | 'workflows' | 'activity' | 'shelf' | 'artifacts' | 'compute' | 'engineering' | 'settings' | 'account' | 'studio' | 'ops' | 'admin' | 'eval' | 'models' | 'pastetome' | 'presentations' | 'let-the-self-be-reminded'
 export type Role = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'complete' | 'streaming' | 'error'
 export type ThemeName = 'paris' | 'graphite' | 'midnight' | 'blue'

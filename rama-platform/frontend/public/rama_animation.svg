@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 160 96" width="800" height="480" xmlns:c2pa="http://c2pa.org/manifest">
   <style>
     .stroke { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-    .glow { filter: drop-shadow(0 0 3px rgba(120,190,255,.0)); animation: glow 2.4s ease-in-out 3.2s 1 forwards; }
+    .glow { filter: drop-shadow(0 0 2px rgba(120,190,255,.18)); }
 
     .arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.1s cubic-bezier(.65,0,.35,1) .5s forwards; }
 
@@ -17,8 +17,12 @@
     @keyframes pop   { to { transform: scale(1); opacity: 1; } }
     @keyframes slideL{ to { opacity: 1; transform: translateX(0); } }
     @keyframes slideR{ to { opacity: 1; transform: translateX(0); } }
-    @keyframes glow  { 0%,100% { filter: drop-shadow(0 0 1px rgba(120,190,255,0)); }
-                       50%     { filter: drop-shadow(0 0 7px rgba(120,190,255,.9)); } }
+    @media (prefers-reduced-motion: reduce) {
+      .glow { filter: drop-shadow(0 0 3px rgba(120,190,255,.35)); }
+      .arc { animation: none; stroke-dashoffset: 0; }
+      .pupil { animation: none; transform: scale(1); opacity: 1; }
+      .l, .r { animation: none; opacity: 1; transform: translateX(0); }
+    }
   </style>
 
 
