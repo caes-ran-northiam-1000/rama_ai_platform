@@ -70,8 +70,10 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   const tryDelete = async () => {
     await item.hover()
     await page.locator(`button[aria-label="Options for ${conversationTitle}"]`).click()
-    page.once('dialog', (d) => void d.accept())
     await page.locator('.conv-palette .command-item', { hasText: 'Delete chat' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toBeVisible({ timeout: 10_000 })
+    await dialog.getByRole('button', { name: 'Delete chat', exact: true }).click()
   }
 
   // server delete fails -> thread must remain

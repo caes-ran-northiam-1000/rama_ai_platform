@@ -116,10 +116,12 @@ test('Journey A — personal mission lifecycle through the real UI', async ({ pa
   // cancel through the UI if still active
   const cancelBtn = page.getByRole('button', { name: 'Cancel mission' })
   if (await cancelBtn.isVisible().catch(() => false)) {
+    // The detail panel disables actions while its latest persisted state loads.
+    await expect(cancelBtn).toBeEnabled({ timeout: 30_000 })
     await cancelBtn.click()
     const dialog = page.getByRole('alertdialog')
     const confirm = dialog.getByRole('button', { name: 'Cancel mission', exact: true })
-    await expect(dialog).toBeVisible({ timeout: 10_000 })
+    await expect(dialog).toBeVisible({ timeout: 15_000 })
     await expect(confirm).toBeVisible()
     const [cancellation] = await Promise.all([
       page.waitForResponse(response =>
