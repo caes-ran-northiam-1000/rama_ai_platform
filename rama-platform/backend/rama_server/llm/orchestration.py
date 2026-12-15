@@ -105,6 +105,12 @@ class ModelRouteRequest:
         object.__setattr__(self, "strategy", normalize_routing_policy(self.strategy))
         object.__setattr__(self, "capabilities", normalized)
 
+    @property
+    def context_tokens(self) -> int:
+        """All prompt and completion tokens that consume the model context."""
+        return (self.input_tokens + self.cached_input_tokens
+                + self.cache_write_tokens + self.output_tokens)
+
 
 @dataclass(frozen=True)
 class ModelProvider:
@@ -362,7 +368,7 @@ class ModelRouter:
                 continue
             if not request.capabilities.issubset(provider.capabilities):
                 continue
-            if request.input_tokens + request.output_tokens > provider.context_window:
+            if request.context_tokens > provider.context_window:
                 continue
             if request.output_tokens > provider.max_output_tokens:
                 continue

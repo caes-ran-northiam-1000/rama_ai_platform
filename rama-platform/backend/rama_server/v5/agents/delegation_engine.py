@@ -37,6 +37,7 @@ changing this module — same posture as ``supervisor.AgentStateStore``.
 from __future__ import annotations
 
 import hashlib
+import threading
 import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
@@ -103,16 +104,24 @@ class InMemoryDelegationStore:
 
     def __init__(self) -> None:
         self._rows: dict[str, dict[str, Any]] = {}
+        self._lock = threading.RLock()
 
     def get(self, task_id: str) -> Mapping[str, Any] | None:
-        row = self._rows.get(task_id)
-        return dict(row) if row is not None else None
+        with self._lock:
+            row = self._rows.get(task_id)
+            return dict(row) if row is not None else None
 
     def put(self, record: Mapping[str, Any]) -> None:
-        self._rows[str(record["task_id"])] = dict(record)
+        self.put_many((record,))
+
+    def put_many(self, records: Iterable[Mapping[str, Any]]) -> None:
+        prepared = [(str(record["task_id"]), dict(record)) for record in records]
+        with self._lock:
+            self._rows.update(prepared)
 
     def all(self) -> Iterable[Mapping[str, Any]]:
-        return [dict(r) for r in self._rows.values()]
+        with self._lock:
+            return [dict(r) for r in self._rows.values()]
 
 
 # ------------------------------------------------------------------ nodes
@@ -751,10 +760,18 @@ class DelegationEngine:
             authorized_resources=tuple(child_resources),
             request_fingerprint=request_fp,
         )
-        self._store.put(child_node.to_record())
-        self._store.put(
-            replace(parent_node, children=parent_node.children + (new_task_id,)).to_record()
+        updated_parent = replace(
+            parent_node, children=parent_node.children + (new_task_id,)
         )
+        records = (child_node.to_record(), updated_parent.to_record())
+        batch_put = getattr(self._store, "put_many", None)
+        if callable(batch_put):
+            # Built-in stores atomically persist both ends of the delegation edge.
+            batch_put(records)
+        else:
+            # Retain compatibility with external stores implementing get/put/all.
+            for record in records:
+                self._store.put(record)
 
         self._emit(
             EVENT_GRANTED,

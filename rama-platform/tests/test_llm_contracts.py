@@ -840,6 +840,27 @@ def test_llamacpp_local_engine_streaming_regression():
     asyncio.run(scenario())
 
 
+def test_router_context_window_counts_cached_and_cache_write_tokens():
+    from rama_server.llm.backends import EchoBackend
+    from rama_server.llm.orchestration import (
+        ModelProvider, ModelProviderRegistry, ModelRouter,
+    )
+
+    registry = ModelProviderRegistry()
+    registry.register(ModelProvider(
+        "too-small", EchoBackend(), context_window=104, max_output_tokens=20,
+    ))
+    registry.register(ModelProvider(
+        "fits", EchoBackend(), context_window=105, max_output_tokens=20,
+    ))
+    request = ModelRouteRequest(
+        input_tokens=60, cached_input_tokens=30, cache_write_tokens=5,
+        output_tokens=10,
+    )
+    assert request.context_tokens == 105
+    assert [provider.provider_id for provider in ModelRouter(registry).candidates(request)] == ["fits"]
+
+
 def test_provider_cost_estimates_require_rates_and_use_actual_usage_tokens():
     from rama_server.llm.backends import EchoBackend
     from rama_server.llm.orchestration import (

@@ -522,6 +522,25 @@ def v4_memory_create(body: MemoryCreate, request: Request,
     return item
 
 
+@router.get("/api/v4/memory/search")
+@v4http.v4_api
+def v4_memory_search(request: Request,
+                     q: str = Query(min_length=1, max_length=500),
+                     scope: str | None = Query(default=None,
+                                                pattern="^(personal|project|org|session)$"),
+                     include_pending: bool = Query(default=False),
+                     org_id: str | None = Query(default=None, max_length=200),
+                     project_id: str | None = Query(default=None, max_length=200),
+                     limit: int = Query(default=20, ge=1, le=100),
+                     p: Principal = Auth) -> dict:
+    """Rank memories visible to the authenticated actor."""
+    actor = _memory_actor(request, p, org_id=org_id, project_id=project_id)
+    items = v4http.memory_service(request).search(
+        actor, q, scope=scope, include_pending=include_pending, limit=limit,
+    )
+    return {"items": items, "count": len(items)}
+
+
 @router.get("/api/v4/memory/{memory_id}")
 @v4http.v4_api
 def v4_memory_get(memory_id: str, request: Request,
