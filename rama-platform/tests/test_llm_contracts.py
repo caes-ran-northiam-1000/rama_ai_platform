@@ -97,7 +97,7 @@ def test_openai_compatible_native_tool_and_structured_output_events():
             self.payload = None
         async def post(self, path, json):
             self.payload = json
-            return Response()
+            return Response(path)
 
     backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
     backend.model = "test-model"
@@ -553,7 +553,12 @@ def test_openai_compatible_media_operations_validate_and_normalize_responses():
         content = b"mp3-data"
         text = ""
 
+        def __init__(self, path):
+            self.path = path
+
         def json(self):
+            if self.path == "/images/generations":
+                return {"data": [{"url": "https://images.example/test.png"}]}
             return {"text": "recognized speech"}
 
     class Client:
@@ -576,7 +581,7 @@ def test_openai_compatible_media_operations_validate_and_normalize_responses():
         image = await backend.generate_image("A mountain landscape", n=2)
         assert transcript["text"] == "recognized speech"
         assert audio == b"mp3-data" and media_type == "audio/mpeg"
-        assert image["data"] == [{"text": "recognized speech"}]
+        assert image["data"] == [{"url": "https://images.example/test.png"}]
         assert backend.client.calls[0][0] == "/audio/transcriptions"
         assert backend.client.calls[0][1]["files"]["file"][0] == "clip.wav"
         assert backend.client.calls[1][0] == "/audio/speech"
