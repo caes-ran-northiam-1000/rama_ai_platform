@@ -1035,8 +1035,8 @@ class NativeProviderBackend(ModelBackend):
             raise BackendError("Native speech synthesis is currently supported only by Gemini.")
         if not text.strip():
             raise BackendError("Speech synthesis requires non-empty text.")
-        if not 0.25 <= speed <= 4.0:
-            raise BackendError("Speech speed must be between 0.25 and 4.0.")
+        if speed != 1.0:
+            raise BackendError("Gemini native speech synthesis does not expose a speed control.")
         if response_format not in {"auto", "wav", "pcm"}:
             raise BackendError("Gemini speech synthesis supports WAV or PCM output.")
         voices = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"}
