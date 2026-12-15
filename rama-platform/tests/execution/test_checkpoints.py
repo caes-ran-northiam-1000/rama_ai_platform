@@ -87,6 +87,7 @@ def test_to_dict_roundtrips_through_create_fields():
 
 def test_sqlite_checkpoint_append_allocates_unique_sequences_concurrently(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
+    from rama_server.v5.execution.checkpoints import SQLiteCheckpointStore
 
     store = SQLiteCheckpointStore(tmp_path / "concurrent-checkpoints.sqlite3")
     try:
