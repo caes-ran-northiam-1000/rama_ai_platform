@@ -75,6 +75,14 @@ class ImageGenerationBody(BaseModel):
     profile_id: str | None = Field(default=None, max_length=80)
 
 
+def _check_media_rate_limit(request: Request, user_id: str) -> None:
+    settings = request.app.state.settings
+    if not request.app.state.limiter.check(
+        f"v1:{user_id}", settings.api_rate_per_minute
+    ):
+        raise HTTPException(429, "Rate limit exceeded.")
+
+
 def _media_profile(request: Request, user_id: str, profile_id: str | None):
     """Return a request-scoped model profile after enforcing ownership."""
     if profile_id is not None:
@@ -233,6 +241,7 @@ async def audio_transcriptions(
     p: Principal = Depends(chat_dep),
 ) -> dict:
     """Transcribe an uploaded audio file using the selected provider profile."""
+    _check_media_rate_limit(request, p.user_id)
     payload = await file.read()
     if not payload:
         raise HTTPException(400, "Audio file is empty.")
@@ -258,6 +267,7 @@ async def audio_speech(
     p: Principal = Depends(chat_dep),
 ) -> Response:
     """Synthesize speech with an audio-capable selected provider profile."""
+    _check_media_rate_limit(request, p.user_id)
     async with _media_profile(request, p.user_id, body.profile_id):
         backend = request.app.state.models.current_backend
         synthesize = getattr(backend, "synthesize_speech", None)
@@ -279,6 +289,7 @@ async def image_generations(
     p: Principal = Depends(chat_dep),
 ) -> dict:
     """Generate images with an image-capable selected provider profile."""
+    _check_media_rate_limit(request, p.user_id)
     async with _media_profile(request, p.user_id, body.profile_id):
         backend = request.app.state.models.current_backend
         generate = getattr(backend, "generate_image", None)
