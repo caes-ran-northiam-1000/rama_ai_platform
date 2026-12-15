@@ -95,3 +95,33 @@ def test_sqlite_store_file_is_private(tmp_path):
     mode = stat.S_IMODE(os.stat(db).st_mode)
     assert mode == 0o600
     store.close()
+
+
+def test_delegation_store_put_many_is_atomic_on_invalid_batch(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    store = SqliteDelegationStore(tmp_path / "delegations.sqlite3")
+    with pytest.raises(ValueError, match="task_id"):
+        store.put_many((
+            {"task_id": "child", "parent_task_id": "parent"},
+            {"parent_task_id": "missing-task-id"},
+        ))
+    assert store.get("child") is None
+    store.close()
+
+
+def test_delegation_store_put_many_persists_graph_records_together(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    db = tmp_path / "delegations.sqlite3"
+    store = SqliteDelegationStore(db)
+    store.put_many((
+        {"task_id": "child", "parent_task_id": "parent"},
+        {"task_id": "parent", "children": ["child"]},
+    ))
+    store.close()
+
+    reopened = SqliteDelegationStore(db)
+    assert reopened.get("child")["parent_task_id"] == "parent"
+    assert reopened.get("parent")["children"] == ["child"]
+    reopened.close()
