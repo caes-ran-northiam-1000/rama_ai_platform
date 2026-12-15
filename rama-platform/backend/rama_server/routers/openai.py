@@ -84,12 +84,19 @@ def _check_media_rate_limit(request: Request, user_id: str) -> None:
 
 
 def _media_profile(request: Request, user_id: str, profile_id: str | None):
-    """Return a request-scoped model profile after enforcing ownership."""
+    """Resolve the caller's default profile and enforce ownership before routing."""
+    profiles = request.app.state.platform.list_profiles()
+    if profile_id is None:
+        default = next((profile for profile in profiles
+                        if str(profile.get("owner_id")) == user_id
+                        and profile.get("is_default")), None)
+        if default is not None:
+            profile_id = str(default["profile_id"])
     if profile_id is not None:
         owned = any(
             str(profile.get("profile_id")) == profile_id
             and str(profile.get("owner_id")) == user_id
-            for profile in request.app.state.platform.list_profiles()
+            for profile in profiles
         )
         if not owned:
             raise HTTPException(404, "Model profile not found.")
