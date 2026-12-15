@@ -175,12 +175,72 @@ async def backend_events(
     yield Completed()
 
 
+def _validate_schema_definition(schema: Mapping[str, Any], path: str = "$") -> None:
+    """Validate the schema itself before using it to validate untrusted output.
+
+    In particular, malformed or unsupported constraints must not be hidden
+    inside optional properties that happen not to appear in a model response.
+    """
+    supported = {"type", "properties", "required", "additionalProperties",
+                 "items", "enum", "minimum", "maximum", "minLength", "maxLength",
+                 "minItems", "maxItems", "description", "title"}
+    if not isinstance(schema, Mapping):
+        raise BackendError(f"Invalid JSON Schema object at {path}")
+    unknown = set(schema) - supported
+    if unknown:
+        raise BackendError(
+            f"Unsupported JSON Schema keywords at {path}: {', '.join(sorted(unknown))}"
+        )
+    expected = schema.get("type")
+    if expected not in {"object", "array", "string", "integer", "number", "boolean", "null"}:
+        raise BackendError(f"Unsupported or missing JSON Schema type at {path}")
+    for key in ("minimum", "maximum"):
+        if key in schema:
+            value = schema[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise BackendError(f"Invalid {key} constraint at {path}")
+            if not __import__("math").isfinite(value):
+                raise BackendError(f"Invalid {key} constraint at {path}")
+    for key in ("minLength", "maxLength", "minItems", "maxItems"):
+        if key in schema and (type(schema[key]) is not int or schema[key] < 0):
+            raise BackendError(f"Invalid {key} constraint at {path}")
+    for low, high in (("minimum", "maximum"), ("minLength", "maxLength"),
+                      ("minItems", "maxItems")):
+        if low in schema and high in schema and schema[low] > schema[high]:
+            raise BackendError(f"{low} exceeds {high} at {path}")
+    if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
+        raise BackendError(f"Invalid enum constraint at {path}")
+    if expected == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, Mapping) or not isinstance(required, list):
+            raise BackendError(f"Invalid object schema at {path}")
+        if any(not isinstance(key, str) for key in properties):
+            raise BackendError(f"Invalid property name at {path}")
+        if any(not isinstance(key, str) for key in required):
+            raise BackendError(f"Invalid required field at {path}")
+        if len(required) != len(set(required)):
+            raise BackendError(f"Duplicate required field at {path}")
+        missing_schemas = set(required) - set(properties)
+        if missing_schemas:
+            raise BackendError(
+                f"Required fields lack property schemas at {path}: {', '.join(sorted(missing_schemas))}"
+            )
+        if not isinstance(schema.get("additionalProperties", True), bool):
+            raise BackendError(f"additionalProperties must be boolean at {path}")
+        for key, child in properties.items():
+            _validate_schema_definition(child, f"{path}.{key}")
+    elif expected == "array" and "items" in schema:
+        _validate_schema_definition(schema["items"], f"{path}[]")
+
+
 def parse_structured_output(raw_text: str, spec: StructuredOutputSpec) -> StructuredOutput:
     """Parse JSON and validate the supported JSON Schema vocabulary.
 
     The validator intentionally fails closed for unsupported schema keywords;
     it never silently treats unvalidated JSON as schema-conformant.
     """
+    _validate_schema_definition(spec.schema)
     try:
         value = json.loads(raw_text)
     except (TypeError, json.JSONDecodeError) as exc:
@@ -246,6 +306,7 @@ def validate_tool_call(call: ToolCall, tools: Sequence[ToolDefinition]) -> ToolD
     tool = next((item for item in tools if item.name == call.name), None)
     if tool is None:
         raise BackendError(f"Provider requested undeclared tool '{call.name}'")
+    _validate_schema_definition(tool.parameters, f"tool.{tool.name}")
     _validate_schema(dict(call.arguments), tool.parameters, f"tool.{tool.name}")
     if not call.call_id.strip():
         raise BackendError("Tool call id cannot be empty")
