@@ -59,6 +59,7 @@ test('activity feed renders server rows and recovers from a failed refresh', asy
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 })
   await page.unroute('**/api/v5/activity?*')
+  await mockActivity(page)
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 15_000 })
