@@ -191,9 +191,17 @@ class OllamaBackend(ModelBackend):
 
         if request.cancellation is not None and request.cancellation.is_set():
             return
-        if not request.tools and request.response_format is None:
-            async for chunk in self.stream(request.messages, request.params,
-                                           request.cancellation):
+        text_only = all(
+            part.type == "text"
+            for message in request.messages
+            if isinstance(message.content, list)
+            for part in message.content
+        )
+        if not request.tools and request.response_format is None and text_only:
+            async for chunk in self.stream(
+                request.messages, request.params,
+                request.cancellation or threading.Event()
+            ):
                 if request.cancellation is not None and request.cancellation.is_set():
                     return
                 if chunk:
@@ -389,8 +397,10 @@ class OpenAICompatBackend(ModelBackend):
         if request.cancellation is not None and request.cancellation.is_set():
             return
         if not request.tools and request.response_format is None:
-            async for chunk in self.stream(request.messages, request.params,
-                                           request.cancellation):
+            async for chunk in self.stream(
+                request.messages, request.params,
+                request.cancellation or threading.Event()
+            ):
                 if request.cancellation is not None and request.cancellation.is_set():
                     return
                 if chunk:
