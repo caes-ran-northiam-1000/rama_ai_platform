@@ -448,3 +448,21 @@ def test_no_events_without_target(engine, monkeypatch):
     ctx = register_root(engine)  # engine fixture has event_target=None
     engine.delegate(ctx, child_request(), child_task_id="t-quiet")
     assert calls == []
+
+
+def test_sqlite_backed_engine_persists_parent_child_edge_across_restart(tmp_path):
+    from rama_server.v5.agents.delegation_store_sqlite import SqliteDelegationStore
+
+    db = tmp_path / "delegation-graph.sqlite3"
+    store = SqliteDelegationStore(db)
+    first = DelegationEngine(make_catalog(), store=store)
+    ctx = register_root(first)
+    first.delegate(ctx, child_request(), child_task_id="durable-child")
+    store.close()
+
+    reopened = SqliteDelegationStore(db)
+    recovered = DelegationEngine(make_catalog(), store=reopened)
+    assert recovered.node("task-root").children == ("durable-child",)
+    assert recovered.node("durable-child").parent_task_id == "task-root"
+    assert recovered.children("task-root")[0].task_id == "durable-child"
+    reopened.close()
