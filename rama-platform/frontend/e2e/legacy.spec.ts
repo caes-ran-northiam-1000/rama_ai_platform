@@ -43,6 +43,7 @@ test('legacy conversation renders via markdown fallback', async ({ page, request
   } catch { }
   await chatsBtn.click()
   await expect(page.locator('textarea[aria-label="Message"]')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: /Conversations/ }).click()
 
   // Resolve the actual persisted thread and open it by its canonical ID.
   const conversations = await request.get('/api/conversations')

@@ -9,10 +9,10 @@ export function listZip(zip: Uint8Array, limits: ArchiveLimits = LIMITS): ListRe
   const rejected: string[] = [];
   let truncated = false;
 
-  const unzip = new Unzip((file) => {
-      // Directory listing only needs central/local header metadata. Terminate each
-      // stream before it can inflate an entry, including unrequested ZIP bombs.
-      try {
+  const unzip = new Unzip((file: UnzipFile) => {
+    // Directory listing only needs central/local header metadata. Terminate each
+    // stream before it can inflate an entry, including unrequested ZIP bombs.
+    try {
       if (entries.length + rejected.length >= limits.maxEntries) {
         truncated = true;
         return;
@@ -37,9 +37,9 @@ export function listZip(zip: Uint8Array, limits: ArchiveLimits = LIMITS): ListRe
         compressedSize: file.size ?? 0,
         modified: !file.mtime || Number.isNaN(file.mtime.getTime()) ? null : file.mtime.toISOString(),
       });
-      } finally {
-        file.terminate();
-      }
+    } finally {
+      file.terminate();
+    }
   });
   unzip.push(zip, true);
 

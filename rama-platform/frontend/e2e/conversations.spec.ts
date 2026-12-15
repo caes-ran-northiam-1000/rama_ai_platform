@@ -53,12 +53,14 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
   await page.keyboard.press('Enter')
   await expect(page.locator('article.message.assistant').last())
     .toHaveAttribute('aria-label', 'Rama replied', { timeout: 90_000 })
-  // Rehydrate the server-persisted conversation list after the stream commit.
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Chats', exact: true }).first())
-    .toBeVisible({ timeout: 30_000 })
   const title = 'RG-I.1-C1 delete probe.'
-  const conversationResponse = await page.context().request.get('/api/conversations')
+  await expect.poll(async () => {
+    const response = await page.context().request.get(`${BASE}/api/conversations`)
+    if (!response.ok()) return false
+    const conversations = await response.json()
+    return conversations.some((row: { title?: string }) => row.title === title)
+  }, { timeout: 30_000 }).toBe(true)
+  const conversationResponse = await page.context().request.get(`${BASE}/api/conversations`)
   expect(conversationResponse.ok()).toBeTruthy()
   const conversations = await conversationResponse.json()
   const conversation = conversations.find((row: any) =>
@@ -66,6 +68,9 @@ test('failed persisted-thread delete keeps the thread; success removes it', asyn
     ?? conversations[0]
   expect(conversation?.id).toBeTruthy()
   const conversationTitle = String(conversation.title || title)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Chats', exact: true }).first())
+    .toBeVisible({ timeout: 30_000 })
   // Recent conversations are deliberately collapsed by default.
   await page.locator('.sidebar-recent-toggle').click()
   const item = page.locator('.chat-item', { hasText: conversationTitle }).first()

@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from rama_server.app import create_app
 from rama_server.settings import load_settings
+
+
+@pytest.fixture
+def healthy_disk_usage(monkeypatch):
+    usage = SimpleNamespace(total=1_000_000, used=500_000, free=500_000)
+    monkeypatch.setattr(
+        "rama_server.sydney.integration.shutil.disk_usage",
+        lambda _path: usage,
+    )
 
 
 def make_settings(tmp_path: Path, **server):

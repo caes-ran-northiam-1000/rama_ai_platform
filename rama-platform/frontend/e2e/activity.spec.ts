@@ -52,16 +52,17 @@ test('activity feed renders server rows and recovers from a failed refresh', asy
   await expect(page.getByRole('heading', { name: 'Activity & jobs' })).toBeVisible()
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 30_000 })
 
+  const activityError = page.locator('.activity-center .notice.error')
   await page.route('**/api/v5/activity?*', route =>
     route.request().method() === 'GET'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"activity probe failed"}' })
       : route.continue())
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 })
+  await expect(activityError).toContainText(/activity probe failed|could not/i, { timeout: 15_000 })
   await page.unroute('**/api/v5/activity?*')
   await mockActivity(page)
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await expect(page.locator('.activity-center [role="alert"]')).toHaveCount(0, { timeout: 15_000 })
+  await expect(activityError).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 15_000 })
 })
 
@@ -89,12 +90,13 @@ test('activity feed retains last known rows while refresh errors are surfaced', 
   await gotoActivity(page)
   await expect(page.locator('.activity-feed-row').first()).toBeVisible({ timeout: 30_000 })
   const before = await page.locator('.activity-feed-row').count()
+  const activityError = page.locator('.activity-center .notice.error')
   await page.route('**/api/v5/activity?*', route =>
     route.request().method() === 'GET'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"temporary failure"}' })
       : route.continue())
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 })
+  await expect(activityError).toContainText(/temporary failure|could not/i, { timeout: 15_000 })
   expect(await page.locator('.activity-feed-row').count()).toBe(before)
   await page.unroute('**/api/v5/activity?*')
 })

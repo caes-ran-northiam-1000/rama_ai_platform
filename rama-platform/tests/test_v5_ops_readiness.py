@@ -37,7 +37,7 @@ def make_settings(tmp_path: Path, flags: dict | None = None):
 
 
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, healthy_disk_usage):
     return create_app(make_settings(tmp_path),
                       frontend_dist=tmp_path / "nodist")
 
