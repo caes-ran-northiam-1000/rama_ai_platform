@@ -1012,7 +1012,12 @@ class NativeProviderBackend(ModelBackend):
             usage = body.get("usageMetadata") or {}
             if usage:
                 input_tokens = int(usage.get("promptTokenCount") or 0)
-                output_tokens = int(usage.get("candidatesTokenCount") or 0)
+                # Gemini bills thinking tokens at the output rate. Keep them
+                # in the common output bucket until usage dimensions are split.
+                output_tokens = (
+                    int(usage.get("candidatesTokenCount") or 0)
+                    + int(usage.get("thoughtsTokenCount") or 0)
+                )
                 yield Usage(
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
