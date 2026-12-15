@@ -348,3 +348,19 @@ def test_consolidate_duplicates_preserves_survivor_and_audit_history(svc):
     assert survivor["status"] == "active"
     assert duplicate["status"] == "superseded"
     assert duplicate["superseded_by"] == newer["context_id"]
+
+def test_semantic_ranker_recovers_synonym_candidates_without_lexical_overlap(tmp_path):
+    service = ContextService(
+        tmp_path / "semantic-synonyms.sqlite3",
+        semantic_ranker=lambda query, items: {
+            item["context_id"]: (0.9 if "automobile" in item["content"] else 0.1)
+            for item in items
+        },
+    )
+    actor = _actor()
+    service.create(actor, "The automobile requires regular maintenance", kind="fact")
+    service.create(actor, "A bicycle has two wheels", kind="fact")
+    result = service.retrieve(actor, query="car")
+    assert result["count"] == 2
+    assert "automobile" in result["items"][0]["content"]
+    assert result["retrieval"]["semantic"] is True
