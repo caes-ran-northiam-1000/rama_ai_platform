@@ -256,7 +256,11 @@ class OllamaBackend(ModelBackend):
             payload["format"] = dict(request.response_format.schema)
 
         try:
-            response = await self.client.post("/api/chat", json=payload)
+            response = await _post_with_cancellation(
+                self.client, "/api/chat", cancellation=request.cancellation,
+                json=payload)
+            if response is None:
+                return
             if response.is_error:
                 raise BackendError(
                     f"Ollama HTTP {response.status_code}: {response.text[:500]}")
@@ -443,7 +447,11 @@ class OpenAICompatBackend(ModelBackend):
                 },
             }
         try:
-            response = await self.client.post("/chat/completions", json=payload)
+            response = await _post_with_cancellation(
+                self.client, "/chat/completions",
+                cancellation=request.cancellation, json=payload)
+            if response is None:
+                return
             if response.status_code >= 400:
                 raise BackendError(
                     f"OpenAI-compatible HTTP {response.status_code}: {response.text[:500]}")
