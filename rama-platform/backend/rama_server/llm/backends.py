@@ -965,6 +965,187 @@ class NativeProviderBackend(ModelBackend):
         await self.client.aclose()
 
 
+    async def transcribe_audio(
+        self, audio: bytes, *, filename: str = "audio.wav",
+        media_type: str = "audio/wav", model: str = "whisper-1",
+        language: str | None = None,
+    ) -> dict[str, Any]:
+        """Transcribe audio with Gemini's native audio-understanding input."""
+        import base64
+
+        if self.name != "gemini":
+            raise BackendError("Native audio transcription is currently supported only by Gemini.")
+        if not audio:
+            raise BackendError("Audio transcription requires a non-empty file.")
+        if not media_type.startswith("audio/"):
+            raise BackendError("Audio transcription requires an audio media type.")
+        prompt = "Transcribe the supplied audio accurately. Return only the transcript."
+        if language:
+            prompt += f" The spoken language is {language}."
+        gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                       else f"{self.base_url}/v1beta")
+        payload = {
+            "contents": [{
+                "role": "user",
+                "parts": [
+                    {"text": prompt},
+                    {"inlineData": {
+                        "mimeType": media_type,
+                        "data": base64.b64encode(audio).decode("ascii"),
+                    }},
+                ],
+            }],
+            "generationConfig": {"temperature": 0},
+        }
+        try:
+            response = await self.client.post(
+                f"{gemini_base}/models/{self.model}:generateContent",
+                headers={"x-goog-api-key": self.api_key}, json=payload)
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Gemini audio transcription HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            candidates = body.get("candidates") or []
+            parts = ((candidates[0].get("content") or {}).get("parts") or []
+                     if candidates else [])
+            transcript = " ".join(
+                str(part.get("text") or "").strip() for part in parts
+                if part.get("text")
+            ).strip()
+            if not transcript:
+                raise BackendError("Gemini returned no audio transcript.")
+            return {"text": transcript, "model": self.model,
+                    "usage": body.get("usageMetadata") or {}}
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Gemini audio transcription request failed: {exc}") from exc
+
+    async def synthesize_speech(
+        self, text: str, *, model: str = "tts-1",
+        voice: str = "alloy", response_format: str = "auto",
+        speed: float = 1.0,
+    ) -> tuple[bytes, str]:
+        """Generate speech through Gemini native audio response modality."""
+        import base64
+        import io
+        import wave
+
+        if self.name != "gemini":
+            raise BackendError("Native speech synthesis is currently supported only by Gemini.")
+        if not text.strip():
+            raise BackendError("Speech synthesis requires non-empty text.")
+        if not 0.25 <= speed <= 4.0:
+            raise BackendError("Speech speed must be between 0.25 and 4.0.")
+        if response_format not in {"auto", "wav", "pcm"}:
+            raise BackendError("Gemini speech synthesis supports WAV or PCM output.")
+        voices = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"}
+        selected_voice = "Kore" if voice == "alloy" else voice
+        if selected_voice not in voices:
+            raise BackendError("Unsupported Gemini prebuilt speech voice.")
+        gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                       else f"{self.base_url}/v1beta")
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {"voiceName": selected_voice}
+                    }
+                },
+            },
+        }
+        try:
+            response = await self.client.post(
+                f"{gemini_base}/models/{self.model}:generateContent",
+                headers={"x-goog-api-key": self.api_key}, json=payload)
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Gemini speech synthesis HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            candidates = body.get("candidates") or []
+            parts = ((candidates[0].get("content") or {}).get("parts") or []
+                     if candidates else [])
+            audio_part = next((part.get("inlineData") or part.get("inline_data")
+                               for part in parts
+                               if part.get("inlineData") or part.get("inline_data")), None)
+            if not isinstance(audio_part, dict) or not audio_part.get("data"):
+                raise BackendError("Gemini returned no generated audio.")
+            pcm = base64.b64decode(audio_part["data"], validate=True)
+            mime = str(audio_part.get("mimeType") or audio_part.get("mime_type") or "")
+            if not mime.startswith("audio/") or not pcm:
+                raise BackendError("Gemini returned an invalid audio payload.")
+            if response_format == "pcm":
+                return pcm, "audio/L16;rate=24000"
+            output = io.BytesIO()
+            with wave.open(output, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(24000)
+                wav.writeframes(pcm)
+            return output.getvalue(), "audio/wav"
+        except (ValueError, wave.Error) as exc:
+            raise BackendError(f"Gemini returned malformed audio data: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Gemini speech synthesis request failed: {exc}") from exc
+
+    async def generate_image(
+        self, prompt: str, *, model: str = "gpt-image-1",
+        size: str = "1024x1024", n: int = 1,
+    ) -> dict[str, Any]:
+        """Generate images with Gemini's native IMAGE response modality."""
+        import base64
+
+        if self.name != "gemini":
+            raise BackendError("Native image generation is currently supported only by Gemini.")
+        if not prompt.strip():
+            raise BackendError("Image generation requires a non-empty prompt.")
+        if size not in {"256x256", "512x512", "1024x1024", "1536x1024", "1024x1536"}:
+            raise BackendError("Unsupported image size.")
+        if not 1 <= n <= 4:
+            raise BackendError("Image generation count must be between 1 and 4.")
+        aspect_ratio = {
+            "256x256": "1:1", "512x512": "1:1", "1024x1024": "1:1",
+            "1536x1024": "3:2", "1024x1536": "2:3",
+        }[size]
+        gemini_base = (self.base_url if self.base_url.endswith("/v1beta")
+                       else f"{self.base_url}/v1beta")
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseModalities": ["TEXT", "IMAGE"],
+                "candidateCount": n,
+                "imageConfig": {"aspectRatio": aspect_ratio},
+            },
+        }
+        try:
+            response = await self.client.post(
+                f"{gemini_base}/models/{self.model}:generateContent",
+                headers={"x-goog-api-key": self.api_key}, json=payload)
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Gemini image generation HTTP {response.status_code}: {response.text[:500]}")
+            body = response.json()
+            images = []
+            for candidate in body.get("candidates") or []:
+                for part in (candidate.get("content") or {}).get("parts") or []:
+                    image_data = part.get("inlineData") or part.get("inline_data")
+                    if isinstance(image_data, dict) and image_data.get("data"):
+                        raw = base64.b64decode(image_data["data"], validate=True)
+                        images.append({
+                            "b64_json": base64.b64encode(raw).decode("ascii"),
+                            "mime_type": image_data.get("mimeType") or image_data.get("mime_type")
+                                         or "image/png",
+                        })
+            if not images:
+                raise BackendError("Gemini returned no generated images.")
+            return {"created": int(__import__("time").time()), "data": images,
+                    "model": self.model}
+        except (ValueError, TypeError) as exc:
+            raise BackendError(f"Gemini returned malformed image data: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Gemini image generation request failed: {exc}") from exc
+
+
 # ---------------------------------------------------------------------------
 # llama.cpp (in-process GGUF)
 # ---------------------------------------------------------------------------
