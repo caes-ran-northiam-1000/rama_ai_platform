@@ -1004,7 +1004,11 @@ class ContextService:
         with self._lock, self.connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM context_items WHERE owner_id=? AND status=? "
-                "ORDER BY updated_at DESC LIMIT ?",
+                # Stable tie-breaking matters when multiple writes happen in
+                # the same timestamp resolution (seconds). Preserve insertion
+                # order so equal-ranked duplicates never change survivor
+                # nondeterministically between SQLite query plans.
+                "ORDER BY updated_at DESC, rowid ASC LIMIT ?",
                 (uid, ItemStatus.ACTIVE.value, limit),
             ).fetchall()
             groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
