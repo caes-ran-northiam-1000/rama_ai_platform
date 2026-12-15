@@ -756,8 +756,11 @@ class DelegationEngine:
         # The child row and parent->child edge are one graph mutation.
         # Durable stores expose put_many() so both records commit together;
         # retain the protocol-compatible fallback for custom/in-memory stores.
+        put_delegation = getattr(self._store, "put_delegation", None)
         put_many = getattr(self._store, "put_many", None)
-        if callable(put_many):
+        if callable(put_delegation):
+            put_delegation(child_node.to_record(), updated_parent.to_record())
+        elif callable(put_many):
             put_many((child_node.to_record(), updated_parent.to_record()))
         else:
             self._store.put(child_node.to_record())
