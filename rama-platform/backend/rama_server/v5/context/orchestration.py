@@ -32,7 +32,6 @@ Contract:
 from __future__ import annotations
 
 import math
-import inspect
 from typing import Any
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 
