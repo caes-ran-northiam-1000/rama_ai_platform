@@ -615,3 +615,49 @@ def test_media_capabilities_are_limited_to_adapters_with_media_operations():
     assert adapter_supports(openai, "image-gen")
     assert not adapter_supports(ollama, "audio-out")
     assert not adapter_supports(ollama, "image-gen")
+
+
+@pytest.mark.parametrize("backend_name", ["ollama", "openai"])
+def test_native_tool_or_schema_http_requests_are_cancelled(backend_name):
+    from rama_server.llm.backends import OllamaBackend, OpenAICompatBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, StructuredOutputSpec
+
+    class Client:
+        cancelled = False
+
+        async def post(self, *_args, **_kwargs):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.cancelled = True
+
+    backend = (OllamaBackend.__new__(OllamaBackend)
+               if backend_name == "ollama"
+               else OpenAICompatBackend.__new__(OpenAICompatBackend))
+    backend.model = "test-model"
+    backend.client = Client()
+    if backend_name == "ollama":
+        backend.base_url = "http://localhost:11434"
+        backend.keep_alive = -1
+    cancellation = threading.Event()
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "return json")],
+        params=GenParams(),
+        response_format=StructuredOutputSpec(schema={
+            "type": "object", "properties": {"ok": {"type": "boolean"}},
+            "required": ["ok"],
+        }),
+        cancellation=cancellation)
+
+    async def scenario():
+        async def collect():
+            return [event async for event in backend.stream_events(request)]
+        task = asyncio.create_task(collect())
+        await asyncio.sleep(0.02)
+        cancellation.set()
+        result = await asyncio.wait_for(task, timeout=0.5)
+        assert result == []
+        assert backend.client.cancelled
+
+    asyncio.run(scenario())
