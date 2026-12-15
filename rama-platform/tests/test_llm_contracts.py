@@ -882,3 +882,139 @@ def test_provider_reported_cost_takes_precedence_over_configured_rates():
         assert usage.cost_source == "provider_reported"
         assert registry.health("reported")["estimated_cost"] == 0.006
     asyncio.run(scenario())
+
+
+def test_model_profile_rotation_isolation_and_removal(monkeypatch, tmp_path):
+    from rama_server.llm import manager as manager_module
+    from rama_server.llm.manager import ModelManager
+
+    created = []
+    class FakeBackend:
+        name = "openai"
+        supports_embeddings = False
+        is_local = False
+        def __init__(self, key):
+            self.key = key
+            self.closed = False
+        def info(self):
+            return {"backend": self.name, "model": "profile-model", "loaded": True}
+        async def health(self):
+            return {"ok": True}
+        async def stream(self, *_args):
+            if False:
+                yield ""
+        async def close(self):
+            self.closed = True
+
+    def fake_build(_kind, config, *_args):
+        backend = FakeBackend(config["api_key"])
+        created.append(backend)
+        return backend
+
+    monkeypatch.setattr(manager_module, "build_backend", fake_build)
+    manager = ModelManager(tmp_path, [])
+
+    async def scenario():
+        try:
+            await manager.warm_profile("profile-a", "openai", {
+                "api_key": "old-key", "model": "profile-model",
+                "base_url": "https://provider.test",
+            })
+            first = manager._profile_backends["profile-a"]
+            await manager.warm_profile("profile-a", "openai", {
+                "api_key": "rotated-key", "model": "profile-model",
+                "base_url": "https://provider.test",
+            })
+            rotated = manager._profile_backends["profile-a"]
+            assert first.closed is True
+            assert rotated.key == "rotated-key"
+
+            await manager.warm_profile("profile-b", "openai", {
+                "api_key": "other-user-key", "model": "profile-model",
+                "base_url": "https://provider.test",
+            })
+            isolated = manager._profile_backends["profile-b"]
+            assert isolated is not rotated
+
+            async with manager.route_profile("profile-a"):
+                assert manager.current_backend is rotated
+            async with manager.route_profile("profile-b"):
+                assert manager.current_backend is isolated
+
+            await manager.remove_profile("profile-a")
+            assert rotated.closed is True
+            assert manager.provider_registry.get("profile-a") is None
+            assert not manager.profile_loaded("profile-a")
+            with pytest.raises(BackendError, match="not warm"):
+                async with manager.route_profile("profile-a"):
+                    pass
+        finally:
+            await manager.close()
+
+    asyncio.run(scenario())
+
+
+def test_credential_rotation_failure_unloads_old_profile_and_removal_is_owner_scoped():
+    from types import SimpleNamespace
+    from rama_server.llm.base import BackendError
+    from rama_server.routers.models import (
+        ProviderCredentialBody, remove_provider_credential,
+        save_provider_credential,
+    )
+
+    class Platform:
+        def __init__(self):
+            self.saved = None
+        def save_provider_credential(self, user_id, provider, base_url, encrypted, suffix):
+            self.saved = (user_id, provider, base_url, encrypted, suffix)
+            return {"saved": True}
+        def delete_provider_credential(self, user_id, provider):
+            return True
+        def list_profiles(self):
+            return [
+                {"profile_id": "mine", "owner_id": "user-1", "backend": "openai",
+                 "config": {"model": "gpt-test"}},
+                {"profile_id": "theirs", "owner_id": "user-2", "backend": "openai",
+                 "config": {"model": "gpt-test"}},
+                {"profile_id": "other-provider", "owner_id": "user-1", "backend": "gemini",
+                 "config": {"model": "gemini-test"}},
+            ]
+
+    class Models:
+        def __init__(self):
+            self.removed = []
+        async def warm_profile(self, *_args):
+            raise BackendError("new credential rejected")
+        async def remove_profile(self, profile_id):
+            self.removed.append(profile_id)
+
+    platform = Platform()
+    models = Models()
+    state = SimpleNamespace(
+        platform=platform,
+        models=models,
+        settings=SimpleNamespace(
+            allowed_model_hosts=["*"], secret_key="test-secret-key"),
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    principal = SimpleNamespace(user_id="user-1")
+
+    async def scenario():
+        result = await save_provider_credential(
+            ProviderCredentialBody(
+                provider="openai", base_url="https://api.openai.com/v1",
+                api_key="  rotated-secret  "),
+            request, principal)
+        assert result["saved"] is True
+        assert result["warm_errors"] == ["new credential rejected"]
+        assert platform.saved[0] == "user-1"
+        assert platform.saved[1] == "openai"
+        assert platform.saved[4] == "cret"
+        assert models.removed == ["mine"]
+
+        removed = await remove_provider_credential("openai", request, principal)
+        assert removed == {
+            "removed": True, "provider": "openai", "unloaded_profiles": 1}
+        assert models.removed == ["mine", "mine"]
+
+    asyncio.run(scenario())
