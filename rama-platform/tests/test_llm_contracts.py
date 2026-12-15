@@ -603,3 +603,15 @@ def test_openai_compatible_media_operations_reject_invalid_inputs():
             await backend.generate_image("a cat", n=5)
 
     asyncio.run(scenario())
+
+
+def test_media_capabilities_are_limited_to_adapters_with_media_operations():
+    from rama_server.llm.capabilities import adapter_supports
+
+    openai = {"backend": "openai"}
+    ollama = {"backend": "ollama"}
+    assert adapter_supports(openai, "audio-in")
+    assert adapter_supports(openai, "audio-out")
+    assert adapter_supports(openai, "image-gen")
+    assert not adapter_supports(ollama, "audio-out")
+    assert not adapter_supports(ollama, "image-gen")
