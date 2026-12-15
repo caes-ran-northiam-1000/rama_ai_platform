@@ -7,6 +7,7 @@ protocol encoding.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import threading
 import time
@@ -59,10 +60,16 @@ class ModelRouteRequest:
         unknown = normalized - MODEL_CAPABILITIES
         if unknown:
             raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
-        if self.input_tokens < 0 or self.output_tokens < 0:
-            raise ValueError("token estimates cannot be negative")
-        if not 0.0 <= self.min_quality <= 1.0:
-            raise ValueError("min_quality must be between 0 and 1")
+        for name, value in (("input_tokens", self.input_tokens),
+                            ("output_tokens", self.output_tokens)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if isinstance(self.min_quality, bool) or not isinstance(self.min_quality, (int, float)) or not math.isfinite(self.min_quality) or not 0.0 <= self.min_quality <= 1.0:
+            raise ValueError("min_quality must be finite and between 0 and 1")
+        for name, value in (("max_estimated_cost", self.max_estimated_cost),
+                            ("max_latency_ms", self.max_latency_ms)):
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0):
+                raise ValueError(f"{name} must be a finite non-negative number")
         object.__setattr__(self, "strategy", normalize_routing_policy(self.strategy))
         object.__setattr__(self, "capabilities", normalized)
 
@@ -92,13 +99,19 @@ class ModelProvider:
         unknown = normalized - MODEL_CAPABILITIES
         if unknown:
             raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
-        if self.context_window < 1 or self.max_output_tokens < 1:
-            raise ValueError("context and output limits must be positive")
-        if min(self.input_cost_per_1k, self.output_cost_per_1k,
-               self.expected_latency_ms) < 0:
-            raise ValueError("cost and latency estimates cannot be negative")
-        if not 0.0 <= self.quality_score <= 1.0:
-            raise ValueError("quality_score must be between 0 and 1")
+        for name, value in (("context_window", self.context_window),
+                            ("max_output_tokens", self.max_output_tokens),
+                            ("priority", self.priority)):
+            minimum = 1 if name != "priority" else 0
+            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                raise ValueError(f"{name} must be an integer >= {minimum}")
+        for name, value in (("input_cost_per_1k", self.input_cost_per_1k),
+                            ("output_cost_per_1k", self.output_cost_per_1k),
+                            ("expected_latency_ms", self.expected_latency_ms)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be a finite non-negative number")
+        if isinstance(self.quality_score, bool) or not isinstance(self.quality_score, (int, float)) or not math.isfinite(self.quality_score) or not 0.0 <= self.quality_score <= 1.0:
+            raise ValueError("quality_score must be finite and between 0 and 1")
         object.__setattr__(self, "capabilities", normalized)
 
     def estimated_cost(self, request: ModelRouteRequest) -> float:
@@ -245,7 +258,7 @@ class ModelRouter:
                 continue
             if provider.quality_score < request.min_quality:
                 continue
-            observed_latency = health.get("latency_ema_ms") or provider.expected_latency_ms
+            observed_latency = (provider.expected_latency_ms if health.get("latency_ema_ms") is None else health["latency_ema_ms"])
             if request.max_latency_ms is not None and observed_latency > request.max_latency_ms:
                 continue
             if request.max_estimated_cost is not None and provider.estimated_cost(request) > request.max_estimated_cost:
