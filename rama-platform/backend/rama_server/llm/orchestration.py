@@ -17,7 +17,7 @@ from typing import Any
 
 from .base import BackendError, ChatMessage, GenParams, ModelBackend
 from .contracts import (AdapterRequest, Completed, ProviderError, ProviderEvent,
-                        ToolCall, backend_events, validate_tool_call)
+                        ToolCall, Usage, backend_events, validate_tool_call)
 from .capabilities import MODEL_CAPABILITIES
 from .contracts import normalize_routing_policy
 
@@ -131,6 +131,13 @@ class _ProviderHealth:
     last_failure_at: float | None = None
     open_until: float = 0.0
     lifecycle: str = "registered"
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
+    estimated_cost: float = 0.0
+    usage_reports: int = 0
 
 
 class ModelProviderRegistry:
@@ -180,6 +187,15 @@ class ModelProviderRegistry:
                 "last_success_at": state.last_success_at,
                 "last_failure_at": state.last_failure_at,
                 "retry_at_monotonic": state.open_until if status == "open" else None,
+                "usage": {
+                    "input_tokens": state.input_tokens,
+                    "output_tokens": state.output_tokens,
+                    "cache_read_tokens": state.cache_read_tokens,
+                    "cache_write_tokens": state.cache_write_tokens,
+                    "reasoning_tokens": state.reasoning_tokens,
+                    "estimated_cost": state.estimated_cost,
+                    "reports": state.usage_reports,
+                },
             }
 
     def record_success(self, provider_id: str, latency_ms: float) -> None:
@@ -196,6 +212,21 @@ class ModelProviderRegistry:
             state.latency_ema_ms = (latency if state.latency_ema_ms is None else
                                     self.latency_alpha * latency
                                     + (1 - self.latency_alpha) * state.latency_ema_ms)
+
+    def record_usage(self, provider_id: str, usage: Usage) -> None:
+        """Accumulate normalized provider token and cost accounting."""
+        with self._lock:
+            state = self._health.get(provider_id)
+            if state is None:
+                return
+            state.input_tokens += usage.input_tokens
+            state.output_tokens += usage.output_tokens
+            state.cache_read_tokens += usage.cache_read_tokens
+            state.cache_write_tokens += usage.cache_write_tokens
+            state.reasoning_tokens += usage.reasoning_tokens
+            if usage.estimated_cost is not None:
+                state.estimated_cost += float(usage.estimated_cost)
+            state.usage_reports += 1
 
     def record_failure(self, provider_id: str, error: BaseException) -> None:
         with self._lock:
@@ -395,6 +426,8 @@ class ModelRouter:
                     try:
                         chunk = await asyncio.wait_for(iterator.__anext__(), timeout=remaining)
                     except StopAsyncIteration:
+                        if pending_usage is not None:
+                            self.registry.record_usage(provider.provider_id, pending_usage)
                         self.registry.record_success(provider.provider_id,
                                                       (time.perf_counter() - started) * 1000)
                         return
@@ -440,6 +473,7 @@ class ModelRouter:
             attempted.add(provider.provider_id)
             started = time.perf_counter()
             emitted = False
+            pending_usage: Usage | None = None
             backend = provider.backend
             native = getattr(backend, "stream_events", None)
             routed_params = replace(
@@ -471,7 +505,12 @@ class ModelRouter:
                         return
                     if isinstance(event, ToolCall):
                         validate_tool_call(event, adapter_request.tools)
+                    if isinstance(event, Usage):
+                        pending_usage = event
                     if isinstance(event, Completed):
+                        final_usage = event.usage or pending_usage
+                        if final_usage is not None:
+                            self.registry.record_usage(provider.provider_id, final_usage)
                         self.registry.record_success(
                             provider.provider_id, (time.perf_counter() - started) * 1000)
                         yield event
