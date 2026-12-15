@@ -5,6 +5,13 @@ import type { VideoNote } from "./notesModel";
 import type { VideoNotesApi } from "./videoNotesApi";
 
 const LEGACY = (id: string) => `rama.video-notes.${id}`;
+const legacyStorage = new Map<string, string>();
+const localStorageMock = {
+  clear: () => legacyStorage.clear(),
+  getItem: (key: string) => legacyStorage.get(key) ?? null,
+  removeItem: (key: string) => { legacyStorage.delete(key); },
+  setItem: (key: string, value: string) => { legacyStorage.set(key, value); },
+};
 
 function memoryApi(initial: VideoNote[] = []) {
   const store = [...initial];
@@ -25,7 +32,8 @@ function memoryApi(initial: VideoNote[] = []) {
 }
 
 beforeEach(() => {
-  localStorage.clear();
+  vi.stubGlobal("localStorage", localStorageMock);
+  localStorageMock.clear();
 });
 
 describe("useVideoNotes", () => {

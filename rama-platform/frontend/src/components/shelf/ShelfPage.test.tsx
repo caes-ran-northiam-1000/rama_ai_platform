@@ -5,6 +5,7 @@ import type { ShelfNote, ShelfNoteRevision } from '../../lib/shelf/notes'
 
 const mocks = vi.hoisted(() => ({
   shelfNotes: {
+    listCollections: vi.fn(), createCollection: vi.fn(), updateCollection: vi.fn(),
     list: vi.fn(), get: vi.fn(), revisions: vi.fn(), create: vi.fn(),
     update: vi.fn(), transition: vi.fn(), restore: vi.fn(),
     promote: vi.fn(), revoke: vi.fn(), remove: vi.fn(),
@@ -56,6 +57,7 @@ const REVS: ShelfNoteRevision[] = [
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
+  api.listCollections.mockResolvedValue({ ok: true, value: [] })
   api.list.mockResolvedValue({ ok: true,
     value: { items: [NOTE], count: 1, schema_version: 'v5.shelf_notes/1' } })
   api.get.mockResolvedValue({ ok: true, value: NOTE })

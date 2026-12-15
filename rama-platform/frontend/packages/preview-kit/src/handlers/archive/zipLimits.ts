@@ -1,4 +1,4 @@
-import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync, type UnzipFile } from "fflate";
+import { Unzip, UnzipInflate, UnzipPassThrough, type UnzipFile } from "fflate";
 import { ArchiveLimitError, checkPath, checkSizes, LIMITS, type ArchiveLimits } from "./safety";
 import { isWanted } from "./selection";
 import type { ArchiveEntry, ExtractedFile, ExtractResult, ListResult } from "./types";
@@ -9,35 +9,37 @@ export function listZip(zip: Uint8Array, limits: ArchiveLimits = LIMITS): ListRe
   const rejected: string[] = [];
   let truncated = false;
 
-  unzipSync(zip, {
-    filter: (file) => {
+  const unzip = new Unzip((file: UnzipFile) => {
+    try {
       if (entries.length + rejected.length >= limits.maxEntries) {
         truncated = true;
-        return false;
+        return;
       }
       const path = checkPath(file.name);
       if (!path.ok) {
         rejected.push(`${file.name} (${path.reason})`);
-        return false;
+        return;
       }
       const isDirectory = file.name.endsWith("/");
       if (!isDirectory) {
-        const sizes = checkSizes(file.originalSize, file.size, limits);
+        const sizes = checkSizes(file.originalSize ?? 0, file.size ?? 0, limits);
         if (!sizes.ok) {
           rejected.push(`${path.path} (${sizes.reason})`);
-          return false;
+          return;
         }
       }
       entries.push({
         path: path.path,
         isDirectory,
-        size: file.originalSize,
-        compressedSize: file.size,
-        modified: null,
+        size: file.originalSize ?? 0,
+        compressedSize: file.size ?? 0,
+        modified: !file.mtime || Number.isNaN(file.mtime.getTime()) ? null : file.mtime.toISOString(),
       });
-      return false;
-    },
+    } finally {
+      file.terminate();
+    }
   });
+  unzip.push(zip, true);
 
   return { entries, rejected, truncated };
 }

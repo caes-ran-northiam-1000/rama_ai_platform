@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { isAbortError } from "../../../lib/api/http";
+import { isAbortError } from "../../../lib/api/client";
 import { notesReducer, parseLegacyNotes, planMigration, type VideoNote } from "./notesModel";
 import { videoNotesApi, type VideoNotesApi } from "./videoNotesApi";
 

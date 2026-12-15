@@ -53,7 +53,7 @@ def syd_factory(tmp_path):
 
 
 @pytest.fixture
-def syd_client(syd_factory):
+def syd_client(syd_factory, healthy_disk_usage):
     with TestClient(syd_factory()) as c:
         yield c
 

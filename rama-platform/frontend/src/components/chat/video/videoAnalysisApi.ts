@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requestJson } from "../../../lib/api/http";
+import { requestJson } from "../../../lib/api/client";
 
 /**
  * Background video analysis. The server runs frame extraction and transcription as a job,
