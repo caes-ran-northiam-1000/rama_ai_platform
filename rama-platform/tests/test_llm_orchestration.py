@@ -57,9 +57,12 @@ def candidate(name: str, *, capabilities=frozenset({"text"}),
 def test_registry_replaces_and_unregisters_provider():
     registry = ModelProviderRegistry()
     registry.register(candidate("local", local=True))
+    assert registry.health("local")["state"] == "unknown"
     replacement = candidate("local", quality=0.9)
     registry.register(replacement)
     assert registry.get("local") is replacement
+    registry.record_success("local", 12.0)
+    assert registry.health("local")["state"] == "healthy"
     registry.unregister("local")
     assert registry.get("local") is None
     assert registry.health("local")["state"] == "unregistered"
