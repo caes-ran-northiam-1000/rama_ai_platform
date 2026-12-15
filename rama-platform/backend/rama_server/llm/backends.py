@@ -486,10 +486,19 @@ class OpenAICompatBackend(ModelBackend):
                 )
             usage = body.get("usage") or {}
             if usage:
+                prompt_details = usage.get("prompt_tokens_details") or {}
+                completion_details = usage.get("completion_tokens_details") or {}
+                cached_tokens = int(prompt_details.get("cached_tokens") or 0)
+                reasoning_tokens = int(completion_details.get("reasoning_tokens") or 0)
+                prompt_tokens = int(usage.get("prompt_tokens") or 0)
+                completion_tokens = int(usage.get("completion_tokens") or 0)
                 yield Usage(
-                    input_tokens=int(usage.get("prompt_tokens") or 0),
-                    output_tokens=int(usage.get("completion_tokens") or 0),
-                    total_tokens=int(usage.get("total_tokens") or 0),
+                    input_tokens=max(0, prompt_tokens - cached_tokens),
+                    cached_input_tokens=cached_tokens,
+                    output_tokens=max(0, completion_tokens - reasoning_tokens),
+                    reasoning_tokens=reasoning_tokens,
+                    total_tokens=int(usage.get("total_tokens") or prompt_tokens + completion_tokens),
+                    provider_metadata=dict(usage),
                 )
             if request.cancellation is None or not request.cancellation.is_set():
                 yield Completed(finish_reason=str(choices[0].get("finish_reason") or "stop"))
@@ -936,9 +945,16 @@ class NativeProviderBackend(ModelBackend):
                 if usage:
                     input_tokens = int(usage.get("input_tokens") or 0)
                     output_tokens = int(usage.get("output_tokens") or 0)
-                    yield Usage(input_tokens=input_tokens,
-                                output_tokens=output_tokens,
-                                total_tokens=input_tokens + output_tokens)
+                    cached_input = int(usage.get("cache_read_input_tokens") or 0)
+                    cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+                    yield Usage(
+                        input_tokens=input_tokens,
+                        cached_input_tokens=cached_input,
+                        cache_write_tokens=cache_write,
+                        output_tokens=output_tokens,
+                        total_tokens=input_tokens + cached_input + cache_write + output_tokens,
+                        provider_metadata=dict(usage),
+                    )
                 if cancel is None or not cancel.is_set():
                     yield Completed(finish_reason=str(body.get("stop_reason") or "stop"))
                 return
@@ -1017,18 +1033,19 @@ class NativeProviderBackend(ModelBackend):
                     )
             usage = body.get("usageMetadata") or {}
             if usage:
-                input_tokens = int(usage.get("promptTokenCount") or 0)
-                # Gemini bills thinking tokens at the output rate. Keep them
-                # in the common output bucket until usage dimensions are split.
-                output_tokens = (
-                    int(usage.get("candidatesTokenCount") or 0)
-                    + int(usage.get("thoughtsTokenCount") or 0)
-                )
+                prompt_total = int(usage.get("promptTokenCount") or 0)
+                cached_input = int(usage.get("cachedContentTokenCount") or 0)
+                input_tokens = max(0, prompt_total - cached_input)
+                output_tokens = int(usage.get("candidatesTokenCount") or 0)
+                reasoning_tokens = int(usage.get("thoughtsTokenCount") or 0)
                 yield Usage(
                     input_tokens=input_tokens,
+                    cached_input_tokens=cached_input,
                     output_tokens=output_tokens,
+                    reasoning_tokens=reasoning_tokens,
                     total_tokens=int(usage.get("totalTokenCount")
-                                     or input_tokens + output_tokens),
+                                     or prompt_total + output_tokens + reasoning_tokens),
+                    provider_metadata=dict(usage),
                 )
             if cancel is None or not cancel.is_set():
                 yield Completed(
