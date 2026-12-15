@@ -95,6 +95,8 @@ Known gaps (honest, not faked)
 from __future__ import annotations
 
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -407,29 +409,36 @@ class AgentJobRuntime:
 
     # ---------------------------------------------------- orchestrator API
 
-    def execute_pending(self) -> int:
-        """Run every ``queued`` job through the worker adapter.
+    def execute_pending(self, *, max_workers: int = 1) -> int:
+        """Run queued jobs, optionally fanning out across worker threads.
 
-        Returns the number of jobs executed (attempted). Jobs cancelled
-        while queued settle ``cancelled`` without invoking the worker.
+        ``max_workers=1`` preserves deterministic legacy execution. Values
+        above one execute independent ready jobs concurrently; dependency
+        gating still occurs before each execution wave.
         """
-        executed = 0
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+            raise ValueError("max_workers must be a positive integer")
+        ready: list[_AgentJob] = []
         for job_id in list(self._order):
             job = self._jobs[job_id]
             if job.state != "queued":
-                continue  # settled by cancel() or a prior pass
+                continue
             if self._cancel_all or job.token.cancelled():
-                self._settle(
-                    job, "cancelled",
-                    error="cancelled before execution",
-                    failure_class="cancelled",
-                )
+                self._settle(job, "cancelled", error="cancelled before execution", failure_class="cancelled")
                 continue
             job.state = "running"
             job.attempts += 1
-            executed += 1
-            self._execute(job)
-        return executed
+            ready.append(job)
+        if not ready:
+            return 0
+        if max_workers == 1 or len(ready) == 1:
+            for job in ready:
+                self._execute(job)
+            return len(ready)
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(ready)),
+                                thread_name_prefix="rama-agent") as pool:
+            list(pool.map(self._execute, ready))
+        return len(ready)
 
     def request_cancel_all(self) -> None:
         """Mark the runtime cancelled: queued jobs never execute."""
@@ -757,6 +766,7 @@ class MissionOrchestrator:
         approval_verifier: ApprovalVerifier | None = None,
         on_event: Callable | None = None,
         on_outcome: Callable[[TaskOutcome], None] | None = None,
+        concurrent_workers: int = 1,
         checkpoint_store: Any | None = None,
         resume_from_checkpoints: bool = False,
     ) -> None:
@@ -771,6 +781,9 @@ class MissionOrchestrator:
         self._clock = clock
         self._timed_out = False
 
+        if isinstance(concurrent_workers, bool) or not isinstance(concurrent_workers, int) or concurrent_workers < 1:
+            raise ValueError("concurrent_workers must be a positive integer")
+        self._concurrent_workers = concurrent_workers
         self._checkpoint_store = checkpoint_store
 
         def persist_outcome(outcome: TaskOutcome) -> None:
@@ -886,7 +899,7 @@ class MissionOrchestrator:
         manually from tests.
         """
         active = self._dispatch.step()
-        self.runtime.execute_pending()
+        self.runtime.execute_pending(max_workers=self._concurrent_workers)
         return active or self.runtime.has_queued()
 
     def run(self, *, timeout: float | None = None) -> OrchestrationReport:
