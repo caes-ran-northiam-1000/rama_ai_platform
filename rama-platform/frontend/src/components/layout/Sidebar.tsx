@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import type { ChatThread, View } from '../../types'
 import ConvPalette from '../common/ConvPalette'
+import RamaBreatherQuote from './RamaBreatherQuote'
 import Icon from '../common/Icon'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { isSurfaceVisible, navGroupsFor, surfaceForView } from '../../lib/navigation/routes'
@@ -367,7 +368,10 @@ export default function Sidebar() {
           role="status"
           aria-label="Playing Rama animation"
         >
-          <img className="rama-brand-intro-mark" src="/rama_animation.svg" alt="Rama eye animation" />
+          <div className="rama-breather-content">
+            <img className="rama-brand-intro-mark" src="/rama_animation.svg" alt="Rama eye animation" />
+            <RamaBreatherQuote />
+          </div>
           <button type="button" className="rama-brand-intro-close" onClick={stopBrandIntro}>Close</button>
         </div>
       ), document.body)}

@@ -1,0 +1,882 @@
+[
+  {
+    "id": "marcus-aurelius",
+    "text": "You control your own mind, not outside events—realize that and you find real strength.",
+    "author": "Marcus Aurelius",
+    "source": "Meditations · Roman Stoic philosophy",
+    "note": "It separates what you can shape—judgment, effort, response—from what you cannot: weather, headlines, and other people's choices.",
+    "paraphrase": false
+  },
+  {
+    "id": "miyamoto-musashi",
+    "text": "Accept things as they are, without lingering resentment or complaint.",
+    "author": "Miyamoto Musashi",
+    "source": "Dokkōdō · 17th-century Japan",
+    "note": "Written near the end of his life, it frames discipline as clarity and self-possession rather than constant struggle.",
+    "paraphrase": false
+  },
+  {
+    "id": "ursula-k-le-guin",
+    "text": "A destination helps guide the way, yet the journey itself is what matters in the end.",
+    "author": "Ursula K. Le Guin",
+    "source": "The Left Hand of Darkness · speculative fiction",
+    "note": "In a story of slow travel and shifting alliances, progress depends on how you walk together, not only on reaching a prize.",
+    "paraphrase": false
+  },
+  {
+    "id": "akira-kurosawa",
+    "text": "An artist's job is to look closely at reality and never look away.",
+    "author": "Akira Kurosawa",
+    "source": "Cinema · Something Like an Autobiography",
+    "note": "It treats craft not as decoration, but as honest attention to human flaws and quiet truths.",
+    "paraphrase": false
+  },
+  {
+    "id": "william-shakespeare",
+    "text": "There is more in reality and human experience than neat categories or ordinary philosophy can account for.",
+    "author": "William Shakespeare",
+    "source": "Hamlet · English drama",
+    "note": "It pushes back against tidy explanations when life gets strange or overwhelming.",
+    "paraphrase": true
+  },
+  {
+    "id": "toni-morrison",
+    "text": "Real freedom begins when you stop performing for an outside gaze and claim responsibility for your own inner life.",
+    "author": "Toni Morrison",
+    "source": "Beloved · literary essays",
+    "note": "It shifts the focus from external approval to self-definition.",
+    "paraphrase": true
+  },
+  {
+    "id": "marie-curie",
+    "text": "Pay less attention to who people are and more attention to what ideas and facts actually are.",
+    "author": "Marie Curie",
+    "source": "Physics and chemistry",
+    "note": "It captures the scientific habit of testing claims against evidence rather than status.",
+    "paraphrase": true
+  },
+  {
+    "id": "hayao-miyazaki",
+    "text": "Once something truly happens to you, you never really forget it, even if you cannot recall every detail right away.",
+    "author": "Hayao Miyazaki",
+    "source": "Spirited Away · Japanese cinema",
+    "note": "Formative experiences stay embedded in memory and shape who we become.",
+    "paraphrase": true
+  },
+  {
+    "id": "epictetus",
+    "text": "People are troubled not by events themselves, but by the stories and judgments they attach to those events.",
+    "author": "Epictetus",
+    "source": "Discourses · Greek Stoicism",
+    "note": "A slight shift in interpretation can turn an unmanageable crisis into a solvable problem.",
+    "paraphrase": true
+  },
+  {
+    "id": "jane-austen",
+    "text": "Pride and prejudice distort how we read other people until patience and honesty clear the view.",
+    "author": "Jane Austen",
+    "source": "Pride and Prejudice · English fiction",
+    "note": "It remains a sharp mirror for everyday misunderstandings caused by vanity and quick assumptions.",
+    "paraphrase": true
+  },
+  {
+    "id": "socrates",
+    "text": "A wise beginning is to notice how much remains unknown.",
+    "author": "Socrates",
+    "source": "Greek philosophy · Socratic inquiry",
+    "note": "Intellectual humility keeps curiosity alive and makes room for correction.",
+    "paraphrase": true
+  },
+  {
+    "id": "plato",
+    "text": "The mind changes when it turns toward what is true.",
+    "author": "Plato",
+    "source": "Republic · Greek philosophy",
+    "note": "Attention can redirect a life toward clearer understanding.",
+    "paraphrase": true
+  },
+  {
+    "id": "aristotle",
+    "text": "Character grows through the actions we practice every day.",
+    "author": "Aristotle",
+    "source": "Nicomachean Ethics · Greek philosophy",
+    "note": "Repeated choices gradually become the habits we call character.",
+    "paraphrase": true
+  },
+  {
+    "id": "diogenes",
+    "text": "Need less, and more of life becomes available to you.",
+    "author": "Diogenes",
+    "source": "Cynic philosophy · ancient Greece",
+    "note": "Simplicity can loosen the hold of status and possession.",
+    "paraphrase": true
+  },
+  {
+    "id": "epicurus",
+    "text": "A quiet friendship can make an ordinary life feel abundant.",
+    "author": "Epicurus",
+    "source": "Epicurean philosophy · ancient Greece",
+    "note": "Friendship is a deep source of security and joy.",
+    "paraphrase": true
+  },
+  {
+    "id": "seneca",
+    "text": "Time is easier to waste when we assume there will always be more.",
+    "author": "Seneca",
+    "source": "On the Shortness of Life · Roman Stoicism",
+    "note": "Remembering that time is finite helps us spend it deliberately.",
+    "paraphrase": true
+  },
+  {
+    "id": "cicero",
+    "text": "Learning keeps the mind young by giving it new questions.",
+    "author": "Cicero",
+    "source": "Roman rhetoric and philosophy",
+    "note": "Curiosity renews understanding at every age.",
+    "paraphrase": true
+  },
+  {
+    "id": "heraclitus",
+    "text": "Change is not an interruption of life; it is one of its conditions.",
+    "author": "Heraclitus",
+    "source": "Fragments · ancient Greek philosophy",
+    "note": "Accepting change can make adaptation feel less like defeat.",
+    "paraphrase": true
+  },
+  {
+    "id": "zhuangzi",
+    "text": "A wider view can make a fixed certainty look small.",
+    "author": "Zhuangzi",
+    "source": "Zhuangzi · Daoist philosophy",
+    "note": "Perspective softens rigid judgments and invites possibility.",
+    "paraphrase": true
+  },
+  {
+    "id": "laozi",
+    "text": "Gentleness can move what force only makes resist.",
+    "author": "Laozi",
+    "source": "Dao De Jing · Daoist philosophy",
+    "note": "Patient, flexible action often outlasts pressure.",
+    "paraphrase": true
+  },
+  {
+    "id": "confucius",
+    "text": "Respect becomes real through the care shown in ordinary conduct.",
+    "author": "Confucius",
+    "source": "Analects · Confucian thought",
+    "note": "Values matter most when they shape everyday treatment of others.",
+    "paraphrase": true
+  },
+  {
+    "id": "mencius",
+    "text": "A generous impulse grows stronger when we choose to protect it.",
+    "author": "Mencius",
+    "source": "Mencius · Confucian thought",
+    "note": "Moral development depends on tending our better instincts.",
+    "paraphrase": true
+  },
+  {
+    "id": "buddha",
+    "text": "Notice a thought without letting it become your whole world.",
+    "author": "The Buddha",
+    "source": "Buddhist teachings · mindfulness",
+    "note": "Awareness creates space between experience and reaction.",
+    "paraphrase": true
+  },
+  {
+    "id": "nagarjuna",
+    "text": "Things make sense through their relationships, not in isolation.",
+    "author": "Nagarjuna",
+    "source": "Madhyamaka Buddhist philosophy",
+    "note": "Interdependence encourages humility about simple explanations.",
+    "paraphrase": true
+  },
+  {
+    "id": "dogen",
+    "text": "The practice is not separate from the life it is shaping.",
+    "author": "Dōgen",
+    "source": "Shōbōgenzō · Zen Buddhism",
+    "note": "The way we practice is already part of the outcome.",
+    "paraphrase": true
+  },
+  {
+    "id": "bashō",
+    "text": "Walk slowly enough for the small world to come into view.",
+    "author": "Matsuo Bashō",
+    "source": "Haiku and travel writing · Edo Japan",
+    "note": "Attention turns familiar surroundings into fresh discovery.",
+    "paraphrase": true
+  },
+  {
+    "id": "tagore",
+    "text": "Let your work carry light beyond the room where it began.",
+    "author": "Rabindranath Tagore",
+    "source": "Literature and education · Bengal",
+    "note": "Creative effort can serve people beyond its maker.",
+    "paraphrase": true
+  },
+  {
+    "id": "kabir",
+    "text": "Look for the truth in lived experience, not only in ceremony.",
+    "author": "Kabir",
+    "source": "Bhakti poetry · North India",
+    "note": "Direct compassion and awareness can matter more than outward display.",
+    "paraphrase": true
+  },
+  {
+    "id": "rumi",
+    "text": "A difficult opening can become the place where understanding enters.",
+    "author": "Jalāl al-Dīn Rumi",
+    "source": "Sufi poetry · reflection",
+    "note": "Pain can change us, though it need not be romanticized.",
+    "paraphrase": true
+  },
+  {
+    "id": "hafez",
+    "text": "Keep a little room in the heart for delight and surprise.",
+    "author": "Hafez",
+    "source": "Persian lyric poetry · Shiraz",
+    "note": "Wonder and joy can coexist with uncertainty.",
+    "paraphrase": true
+  },
+  {
+    "id": "mirabai",
+    "text": "Choose the path that keeps your devotion honest and alive.",
+    "author": "Mirabai",
+    "source": "Bhakti poetry · Rajasthan",
+    "note": "Integrity may mean following conviction despite convention.",
+    "paraphrase": true
+  },
+  {
+    "id": "guru-nanak",
+    "text": "Let honest work and generosity travel together.",
+    "author": "Guru Nanak",
+    "source": "Sikh teachings · Punjab",
+    "note": "Work gains meaning when paired with care for the community.",
+    "paraphrase": true
+  },
+  {
+    "id": "thich-nhat-hanh",
+    "text": "Return to this breath; this moment is where life meets you.",
+    "author": "Thích Nhất Hạnh",
+    "source": "Engaged Buddhism · mindfulness",
+    "note": "Present-moment attention can steady a busy mind.",
+    "paraphrase": true
+  },
+  {
+    "id": "gandhi",
+    "text": "Make your principles visible in the way you treat people.",
+    "author": "Mahatma Gandhi",
+    "source": "Nonviolent action · reflection",
+    "note": "A value becomes credible when it is practiced.",
+    "paraphrase": true
+  },
+  {
+    "id": "martin-luther-king",
+    "text": "Hope asks us to take the next just step before the whole road is clear.",
+    "author": "Martin Luther King Jr.",
+    "source": "Civil rights movement · reflection",
+    "note": "Courage often begins under incomplete certainty.",
+    "paraphrase": true
+  },
+  {
+    "id": "mandela",
+    "text": "Patience and persistence can turn an impossible horizon into a shared destination.",
+    "author": "Nelson Mandela",
+    "source": "Anti-apartheid movement · reflection",
+    "note": "Collective purpose can sustain a long struggle.",
+    "paraphrase": true
+  },
+  {
+    "id": "eleanor-roosevelt",
+    "text": "Use your voice in ways that widen another person’s sense of possibility.",
+    "author": "Eleanor Roosevelt",
+    "source": "Human rights advocacy · reflection",
+    "note": "Encouragement helps others claim agency and dignity.",
+    "paraphrase": true
+  },
+  {
+    "id": "wangari-maathai",
+    "text": "Care for the land is also care for the people who depend on it.",
+    "author": "Wangari Maathai",
+    "source": "Green Belt Movement · reflection",
+    "note": "Environmental care and community well-being are connected.",
+    "paraphrase": true
+  },
+  {
+    "id": "malala-yousafzai",
+    "text": "One learning opportunity can change the choices a whole life can make.",
+    "author": "Malala Yousafzai",
+    "source": "Education advocacy · reflection",
+    "note": "Education expands agency and future options.",
+    "paraphrase": true
+  },
+  {
+    "id": "vaclav-havel",
+    "text": "Small acts of honesty can keep a larger hope alive.",
+    "author": "Václav Havel",
+    "source": "Civic life and dissent · reflection",
+    "note": "Integrity matters even when immediate outcomes are uncertain.",
+    "paraphrase": true
+  },
+  {
+    "id": "abraham-lincoln",
+    "text": "When the room grows divided, listen for the human concern underneath.",
+    "author": "Abraham Lincoln",
+    "source": "Public leadership · reflection",
+    "note": "Understanding motives can make disagreement more constructive.",
+    "paraphrase": true
+  },
+  {
+    "id": "susan-b-anthony",
+    "text": "A fair society must make room for every person’s full participation.",
+    "author": "Susan B. Anthony",
+    "source": "Women’s suffrage · reflection",
+    "note": "Equality requires civic voice and decision-making.",
+    "paraphrase": true
+  },
+  {
+    "id": "sojourner-truth",
+    "text": "Let lived truth challenge the rules that deny someone’s humanity.",
+    "author": "Sojourner Truth",
+    "source": "Abolition and women’s rights · reflection",
+    "note": "Experience can expose the gap between ideals and justice.",
+    "paraphrase": true
+  },
+  {
+    "id": "frederick-douglass",
+    "text": "Knowledge can help a person recognize the boundaries built around them.",
+    "author": "Frederick Douglass",
+    "source": "Narrative of the Life · abolitionist writing",
+    "note": "Learning can clarify injustice and strengthen resistance.",
+    "paraphrase": true
+  },
+  {
+    "id": "mary-wollstonecraft",
+    "text": "Reason belongs to everyone who is expected to live with the consequences.",
+    "author": "Mary Wollstonecraft",
+    "source": "A Vindication of the Rights of Woman · reflection",
+    "note": "Those affected by decisions deserve tools to reason and participate.",
+    "paraphrase": true
+  },
+  {
+    "id": "w-e-b-du-bois",
+    "text": "A society must be judged by whose inner lives it allows to flourish.",
+    "author": "W. E. B. Du Bois",
+    "source": "The Souls of Black Folk · reflection",
+    "note": "Human dignity is more than public status or statistics.",
+    "paraphrase": true
+  },
+  {
+    "id": "albert-camus",
+    "text": "Even in an absurd world, our response can carry care and meaning.",
+    "author": "Albert Camus",
+    "source": "The Myth of Sisyphus · existential thought",
+    "note": "Meaning can be made through lucid, compassionate action.",
+    "paraphrase": true
+  },
+  {
+    "id": "jane-austen-growth",
+    "text": "Self-knowledge begins when pride stops editing the evidence.",
+    "author": "Jane Austen",
+    "source": "Pride and Prejudice · literary reflection",
+    "note": "Honest reflection helps us revise first impressions.",
+    "paraphrase": true
+  },
+  {
+    "id": "charles-dickens",
+    "text": "A small kindness can alter the weather of someone’s day.",
+    "author": "Charles Dickens",
+    "source": "Victorian literature · reflection",
+    "note": "Ordinary generosity can change a difficult day.",
+    "paraphrase": true
+  },
+  {
+    "id": "virginia-woolf",
+    "text": "A mind needs quiet space in which its own thoughts can become audible.",
+    "author": "Virginia Woolf",
+    "source": "A Room of One’s Own · reflection",
+    "note": "Time and privacy support creative independence.",
+    "paraphrase": true
+  },
+  {
+    "id": "james-baldwin",
+    "text": "Tell the truth about the world, even when it asks you to change.",
+    "author": "James Baldwin",
+    "source": "Essays and fiction · reflection",
+    "note": "Honest observation can challenge social assumptions and the self.",
+    "paraphrase": true
+  },
+  {
+    "id": "octavia-butler",
+    "text": "Change is easier to meet when we practice becoming adaptable.",
+    "author": "Octavia E. Butler",
+    "source": "Parable of the Sower · reflection",
+    "note": "Adaptability is a form of preparation.",
+    "paraphrase": true
+  },
+  {
+    "id": "emily-dickinson",
+    "text": "A small image can open a door into an immense feeling.",
+    "author": "Emily Dickinson",
+    "source": "Poetry · reflection",
+    "note": "Attention to particulars can reveal emotional depth.",
+    "paraphrase": true
+  },
+  {
+    "id": "walt-whitman",
+    "text": "Make room in yourself for contradiction and still keep moving.",
+    "author": "Walt Whitman",
+    "source": "Leaves of Grass · reflection",
+    "note": "A complex self need not fit one tidy description.",
+    "paraphrase": true
+  },
+  {
+    "id": "mary-oliver",
+    "text": "Look carefully at what is alive around you before the day disappears.",
+    "author": "Mary Oliver",
+    "source": "Poetry and essays · reflection",
+    "note": "Attention to nature restores presence and gratitude.",
+    "paraphrase": true
+  },
+  {
+    "id": "rilke",
+    "text": "Live the question long enough for a more honest answer to grow.",
+    "author": "Rainer Maria Rilke",
+    "source": "Letters to a Young Poet · reflection",
+    "note": "Some understanding comes through patient experience.",
+    "paraphrase": true
+  },
+  {
+    "id": "neruda",
+    "text": "Wonder can make the ordinary world feel newly inhabited.",
+    "author": "Pablo Neruda",
+    "source": "Odes and poetry · reflection",
+    "note": "Fresh attention renews our relationship with familiar things.",
+    "paraphrase": true
+  },
+  {
+    "id": "borges",
+    "text": "A library is a map of paths the mind has not walked yet.",
+    "author": "Jorge Luis Borges",
+    "source": "Fiction and essays · reflection",
+    "note": "Books create routes between imagination, memory, and knowledge.",
+    "paraphrase": true
+  },
+  {
+    "id": "dostoevsky",
+    "text": "Compassion begins when another person stops being an abstraction.",
+    "author": "Fyodor Dostoevsky",
+    "source": "Fiction · reflection",
+    "note": "Seeing people in their complexity can soften judgment.",
+    "paraphrase": true
+  },
+  {
+    "id": "tolstoy",
+    "text": "The scale of a good life is often found in its closest relationships.",
+    "author": "Leo Tolstoy",
+    "source": "Fiction and moral writing · reflection",
+    "note": "Care in our closest circles is a meaningful measure of life.",
+    "paraphrase": true
+  },
+  {
+    "id": "chekhov",
+    "text": "A truthful detail can say more than a grand explanation.",
+    "author": "Anton Chekhov",
+    "source": "Drama and short fiction · reflection",
+    "note": "Specific observation often carries emotional force.",
+    "paraphrase": true
+  },
+  {
+    "id": "shakespeare-time",
+    "text": "A pause before answering can change the scene that follows.",
+    "author": "William Shakespeare",
+    "source": "Drama · reflection",
+    "note": "Deliberation can keep a moment of emotion from deciding everything.",
+    "paraphrase": true
+  },
+  {
+    "id": "maya-angelou",
+    "text": "People may forget the details and still remember how you made them feel.",
+    "author": "Maya Angelou",
+    "source": "Poetry and memoir · reflection",
+    "note": "Emotional impact is part of how we treat one another.",
+    "paraphrase": true
+  },
+  {
+    "id": "miyazaki-memory",
+    "text": "What matters can remain with us even when its edges grow indistinct.",
+    "author": "Hayao Miyazaki",
+    "source": "Animation · reflection",
+    "note": "Memory preserves the shape of an experience, even without every detail.",
+    "paraphrase": true
+  },
+  {
+    "id": "kurosawa-craft",
+    "text": "The camera becomes wiser when the filmmaker keeps looking at people.",
+    "author": "Akira Kurosawa",
+    "source": "Cinema · reflection on observation",
+    "note": "Art deepens through attention to human behavior.",
+    "paraphrase": true
+  },
+  {
+    "id": "georgia-okeeffe",
+    "text": "Look long enough and familiar shapes begin to disclose their own scale.",
+    "author": "Georgia O’Keeffe",
+    "source": "Painting · reflection",
+    "note": "Close observation can make ordinary subjects feel expansive.",
+    "paraphrase": true
+  },
+  {
+    "id": "leonardo-da-vinci",
+    "text": "Curiosity connects the workshop to every other room in the world.",
+    "author": "Leonardo da Vinci",
+    "source": "Notebooks and art · reflection",
+    "note": "Creative insight often comes from crossing fields.",
+    "paraphrase": true
+  },
+  {
+    "id": "beethoven",
+    "text": "A difficult passage can become music through patient return.",
+    "author": "Ludwig van Beethoven",
+    "source": "Composition · reflection",
+    "note": "Practice can transform friction into expression.",
+    "paraphrase": true
+  },
+  {
+    "id": "feynman",
+    "text": "If an idea resists a simple explanation, keep working to understand it.",
+    "author": "Richard Feynman",
+    "source": "Physics teaching · reflection",
+    "note": "Clear explanation is a useful test of understanding.",
+    "paraphrase": true
+  },
+  {
+    "id": "curie-curiosity",
+    "text": "Follow the evidence patiently, especially when the result is unfamiliar.",
+    "author": "Marie Curie",
+    "source": "Scientific research · reflection",
+    "note": "Careful inquiry stays open to surprising results.",
+    "paraphrase": true
+  },
+  {
+    "id": "einstein-imagination",
+    "text": "Imagination helps us ask questions that measurement can later examine.",
+    "author": "Albert Einstein",
+    "source": "Physics · reflection",
+    "note": "Discovery needs both creative hypotheses and disciplined testing.",
+    "paraphrase": true
+  },
+  {
+    "id": "newton-humility",
+    "text": "Every answer can reveal a farther shore of questions.",
+    "author": "Isaac Newton",
+    "source": "Natural philosophy · reflection",
+    "note": "Knowledge expands by making the unknown more visible.",
+    "paraphrase": true
+  },
+  {
+    "id": "darwin-observation",
+    "text": "Small differences deserve attention; over time they can change the whole picture.",
+    "author": "Charles Darwin",
+    "source": "On the Origin of Species · reflection",
+    "note": "Long-term change can emerge from modest variations.",
+    "paraphrase": true
+  },
+  {
+    "id": "ada-lovelace",
+    "text": "A machine’s possibilities depend partly on the imagination of its makers.",
+    "author": "Ada Lovelace",
+    "source": "Computing history · reflection",
+    "note": "Tools can extend ideas beyond their first intended tasks.",
+    "paraphrase": true
+  },
+  {
+    "id": "ramanujan",
+    "text": "Patterns can appear before we know how to explain why they are there.",
+    "author": "Srinivasa Ramanujan",
+    "source": "Mathematics · reflection",
+    "note": "Intuition can point toward discoveries that later need proof.",
+    "paraphrase": true
+  },
+  {
+    "id": "katherine-johnson",
+    "text": "Careful calculation gives bold journeys a dependable path.",
+    "author": "Katherine Johnson",
+    "source": "Mathematics and spaceflight · reflection",
+    "note": "Precision can make ambitious collective work safer and possible.",
+    "paraphrase": true
+  },
+  {
+    "id": "galileo",
+    "text": "A claim becomes stronger when it survives a patient look through the lens.",
+    "author": "Galileo Galilei",
+    "source": "Astronomy · reflection",
+    "note": "Observation can challenge assumptions inherited from authority.",
+    "paraphrase": true
+  },
+  {
+    "id": "faraday",
+    "text": "A simple experiment can make an invisible force easier to understand.",
+    "author": "Michael Faraday",
+    "source": "Electromagnetism · reflection",
+    "note": "Good demonstrations turn abstract ideas into observable relationships.",
+    "paraphrase": true
+  },
+  {
+    "id": "rachel-carson",
+    "text": "What we do to the living world eventually becomes part of our own story.",
+    "author": "Rachel Carson",
+    "source": "Silent Spring · reflection",
+    "note": "Ecological health and human well-being are inseparable.",
+    "paraphrase": true
+  },
+  {
+    "id": "jane-goodall",
+    "text": "Patient attention can reveal lives we once overlooked.",
+    "author": "Jane Goodall",
+    "source": "Primatology and conservation · reflection",
+    "note": "Respectful observation helps us recognize complexity in other species.",
+    "paraphrase": true
+  },
+  {
+    "id": "carl-sagan",
+    "text": "The universe becomes more wondrous, not less, when we learn how it works.",
+    "author": "Carl Sagan",
+    "source": "Cosmos · reflection",
+    "note": "Explanation and wonder can strengthen one another.",
+    "paraphrase": true
+  },
+  {
+    "id": "alan-turing",
+    "text": "A new question can reveal capacities hidden by an old definition.",
+    "author": "Alan Turing",
+    "source": "Computing and logic · reflection",
+    "note": "Reframing can uncover paths that were not visible before.",
+    "paraphrase": true
+  },
+  {
+    "id": "claude-shannon",
+    "text": "Clear signals depend on knowing what counts as noise.",
+    "author": "Claude Shannon",
+    "source": "Information theory · reflection",
+    "note": "Useful communication requires attention to context and uncertainty.",
+    "paraphrase": true
+  },
+  {
+    "id": "hedy-lamarr",
+    "text": "An idea can travel far beyond the role others first imagine for you.",
+    "author": "Hedy Lamarr",
+    "source": "Invention and cinema · reflection",
+    "note": "People can contribute across fields and beyond narrow expectations.",
+    "paraphrase": true
+  },
+  {
+    "id": "grace-hopper",
+    "text": "A stubborn problem may need a new language before it needs more effort.",
+    "author": "Grace Hopper",
+    "source": "Computing · reflection",
+    "note": "Changing the tools or terms can make a problem tractable.",
+    "paraphrase": true
+  },
+  {
+    "id": "jane-jacobs",
+    "text": "A city learns from the daily care and knowledge of the people who use it.",
+    "author": "Jane Jacobs",
+    "source": "The Death and Life of Great American Cities · reflection",
+    "note": "Local experience is valuable evidence in shaping shared places.",
+    "paraphrase": true
+  },
+  {
+    "id": "florence-nightingale",
+    "text": "Good care joins close observation with the courage to improve conditions.",
+    "author": "Florence Nightingale",
+    "source": "Nursing and public health · reflection",
+    "note": "Compassion becomes more effective with evidence and action.",
+    "paraphrase": true
+  },
+  {
+    "id": "louis-pasteur",
+    "text": "Preparation gives discovery somewhere useful to land.",
+    "author": "Louis Pasteur",
+    "source": "Microbiology · reflection",
+    "note": "Readiness helps turn unexpected observations into advances.",
+    "paraphrase": true
+  },
+  {
+    "id": "rosalind-franklin",
+    "text": "Careful images can make hidden structures available to shared reasoning.",
+    "author": "Rosalind Franklin",
+    "source": "Molecular biology · reflection",
+    "note": "Measurement can reveal what direct sight cannot.",
+    "paraphrase": true
+  },
+  {
+    "id": "archimedes",
+    "text": "A change of viewpoint can make a heavy problem easier to lift.",
+    "author": "Archimedes",
+    "source": "Mathematics and mechanics · reflection",
+    "note": "A new frame can reveal leverage where force alone seemed necessary.",
+    "paraphrase": true
+  },
+  {
+    "id": "euler",
+    "text": "Notation is a tool that lets thought travel farther with less strain.",
+    "author": "Leonhard Euler",
+    "source": "Mathematics · reflection",
+    "note": "Clear symbols make complex relationships easier to explore.",
+    "paraphrase": true
+  },
+  {
+    "id": "hypatia",
+    "text": "Teaching keeps knowledge alive by helping another mind make it its own.",
+    "author": "Hypatia",
+    "source": "Mathematics and philosophy · reflection",
+    "note": "Learning is renewed when ideas are understood, not merely repeated.",
+    "paraphrase": true
+  },
+  {
+    "id": "maryam-mirzakhani",
+    "text": "A difficult proof may reveal its shape only after many curious detours.",
+    "author": "Maryam Mirzakhani",
+    "source": "Mathematics · reflection",
+    "note": "Exploration and persistence belong in rigorous problem-solving.",
+    "paraphrase": true
+  },
+  {
+    "id": "carson-mccullers",
+    "text": "Loneliness softens when someone is willing to listen without rushing away.",
+    "author": "Carson McCullers",
+    "source": "The Heart Is a Lonely Hunter · reflection",
+    "note": "Attentive companionship can make difficult feelings less isolating.",
+    "paraphrase": true
+  },
+  {
+    "id": "bell-hooks",
+    "text": "Care is an action we practice, not only a feeling we claim.",
+    "author": "bell hooks",
+    "source": "All About Love · reflection",
+    "note": "Love becomes trustworthy through consistent choices and mutual respect.",
+    "paraphrase": true
+  },
+  {
+    "id": "paulo-freire",
+    "text": "People learn deeply when they can question and shape the world around them.",
+    "author": "Paulo Freire",
+    "source": "Pedagogy of the Oppressed · reflection",
+    "note": "Education can support agency rather than passive repetition.",
+    "paraphrase": true
+  },
+  {
+    "id": "wang-yangming",
+    "text": "Understanding is incomplete until it changes what we do.",
+    "author": "Wang Yangming",
+    "source": "Neo-Confucian philosophy · reflection",
+    "note": "Knowledge becomes meaningful through its connection with action.",
+    "paraphrase": true
+  },
+  {
+    "id": "ikkyu",
+    "text": "Do not confuse a polished appearance with a peaceful mind.",
+    "author": "Ikkyū Sōjun",
+    "source": "Zen poetry · reflection",
+    "note": "Inner steadiness is not guaranteed by outward performance.",
+    "paraphrase": true
+  },
+  {
+    "id": "sufi-wisdom",
+    "text": "The heart grows spacious when it can hold both longing and gratitude.",
+    "author": "Sufi poetic tradition",
+    "source": "Sufi poetry · original reflection",
+    "note": "A full emotional life can hold desire and appreciation together.",
+    "paraphrase": true
+  },
+  {
+    "id": "japanese-proverb",
+    "text": "Fall seven times; let the next movement be a return to standing.",
+    "author": "Japanese proverb",
+    "source": "Traditional proverb · resilience",
+    "note": "Recovery is a practice of beginning again after setbacks.",
+    "paraphrase": true
+  },
+  {
+    "id": "african-proverb",
+    "text": "A long road becomes possible when people carry it together.",
+    "author": "African communal wisdom",
+    "source": "Traditional proverb · community",
+    "note": "Shared effort makes demanding work sustainable.",
+    "paraphrase": true
+  },
+  {
+    "id": "south-asian-proverb",
+    "text": "A drop that keeps returning can shape even hard stone.",
+    "author": "South Asian proverb tradition",
+    "source": "Traditional proverb · persistence",
+    "note": "Patient consistency can outlast dramatic but brief effort.",
+    "paraphrase": true
+  },
+  {
+    "id": "arabic-proverb",
+    "text": "A kind word can open a door that argument keeps closed.",
+    "author": "Arabic proverb tradition",
+    "source": "Traditional proverb · communication",
+    "note": "Respectful speech can create room for cooperation.",
+    "paraphrase": true
+  },
+  {
+    "id": "dine-wisdom",
+    "text": "Walk in balance with the people, places, and living things around you.",
+    "author": "Diné teaching",
+    "source": "Traditional teaching · harmony and responsibility",
+    "note": "Well-being is connected to relationships and the land.",
+    "paraphrase": true
+  },
+  {
+    "id": "maori-whakatauki",
+    "text": "A person becomes stronger through the strength of the people beside them.",
+    "author": "Māori whakataukī tradition",
+    "source": "Traditional proverb · collective strength",
+    "note": "Community can extend what any one person can do.",
+    "paraphrase": true
+  },
+  {
+    "id": "yoruba-wisdom",
+    "text": "Wisdom listens before it chooses which voice to follow.",
+    "author": "Yorùbá proverb tradition",
+    "source": "Traditional proverb · discernment",
+    "note": "Listening helps distinguish insight from impulse.",
+    "paraphrase": true
+  },
+  {
+    "id": "chinese-proverb",
+    "text": "A journey is built from the steps someone is willing to begin.",
+    "author": "Chinese proverb tradition",
+    "source": "Traditional proverb · beginnings",
+    "note": "Large undertakings become manageable through first actions.",
+    "paraphrase": true
+  },
+  {
+    "id": "persian-proverb",
+    "text": "Patience is not stillness; it is care that keeps its direction.",
+    "author": "Persian proverb tradition",
+    "source": "Traditional proverb · patience",
+    "note": "Steadiness combines waiting with purposeful attention.",
+    "paraphrase": true
+  },
+  {
+    "id": "korean-wisdom",
+    "text": "A small lamp can help the next person find their footing.",
+    "author": "Korean proverb tradition",
+    "source": "Traditional proverb · generosity",
+    "note": "Useful help need not be grand to matter.",
+    "paraphrase": true
+  },
+  {
+    "id": "greek-proverb",
+    "text": "A good beginning deserves the support of a good continuation.",
+    "author": "Greek proverb tradition",
+    "source": "Traditional proverb · follow-through",
+    "note": "Starting well matters most when followed by steady care.",
+    "paraphrase": true
+  }
+]
