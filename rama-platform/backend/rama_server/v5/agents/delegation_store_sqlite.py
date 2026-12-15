@@ -61,15 +61,43 @@ class SqliteDelegationStore:
         return json.loads(row["record_json"])
 
     def put(self, record: Mapping[str, Any]) -> None:
-        task_id = str(record["task_id"])
-        payload = json.dumps(dict(record), sort_keys=True, default=str)
+        self.put_many((record,))
+
+    def put_many(self, records: Iterable[Mapping[str, Any]]) -> None:
+        """Atomically persist a related set of delegation graph records.
+
+        A child node and its updated parent edge form one logical graph
+        mutation. Preparing and committing the batch together prevents a
+        process crash or serialization failure from leaving an orphan
+        child or a parent edge pointing at a missing child.
+        """
+        prepared: list[tuple[str, str, str]] = []
+        now = _utcnow()
+        for record in records:
+            if not isinstance(record, Mapping):
+                raise TypeError("delegation records must be mappings")
+            task_id = record.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("delegation record task_id must be a non-empty string")
+            prepared.append((
+                task_id.strip(),
+                json.dumps(dict(record), sort_keys=True, default=str),
+                now,
+            ))
+        if not prepared:
+            return
         with self._lock:
-            self._conn.execute(
-                "INSERT OR REPLACE INTO v5_delegation_nodes"
-                " (task_id, record_json, updated_at) VALUES (?,?,?)",
-                (task_id, payload, _utcnow()),
-            )
-            self._conn.commit()
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO v5_delegation_nodes"
+                    " (task_id, record_json, updated_at) VALUES (?,?,?)",
+                    prepared,
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
 
     def all(self) -> Iterable[Mapping[str, Any]]:
         with self._lock:
