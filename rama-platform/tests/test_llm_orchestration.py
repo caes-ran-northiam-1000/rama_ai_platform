@@ -342,8 +342,16 @@ def test_route_request_rejects_non_finite_or_malformed_constraints(kwargs):
     {"input_cost_per_1k": float("nan")},
 ])
 def test_provider_rejects_invalid_routing_metadata(kwargs):
+    aliases = {
+        "context_window": "context",
+        "max_output_tokens": "output",
+        "quality_score": "quality",
+        "expected_latency_ms": "latency",
+        "input_cost_per_1k": "cost",
+    }
+    normalized = {aliases.get(key, key): value for key, value in kwargs.items()}
     with pytest.raises(ValueError):
-        candidate("invalid", **kwargs)
+        candidate("invalid", **normalized)
 
 
 def test_router_respects_zero_observed_latency_for_latency_constraint():
