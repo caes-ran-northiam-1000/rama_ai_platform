@@ -397,17 +397,29 @@ class ModelRouter:
                         return
                     if isinstance(event, ToolCall):
                         validate_tool_call(event, adapter_request.tools)
-                    emitted = True
                     if isinstance(event, Completed):
                         self.registry.record_success(
                             provider.provider_id, (time.perf_counter() - started) * 1000)
                         yield event
                         return
                     if isinstance(event, ProviderError):
-                        self.registry.record_failure(
-                            provider.provider_id, BackendError(event.message))
+                        error = BackendError(event.message)
+                        self.registry.record_failure(provider.provider_id, error)
+                        if event.retryable:
+                            if emitted:
+                                raise BackendError(
+                                    f"Provider {provider.provider_id} returned a retryable "
+                                    f"error after emitting an event: {event.message}") from error
+                            last_error = error
+                            if cancel.is_set() or attempt + 1 >= max(1, int(max_attempts)):
+                                raise BackendError(
+                                    f"Provider {provider.provider_id} could not complete "
+                                    f"the event request: {event.message}") from error
+                            await asyncio.sleep(0.1 * (2 ** attempt))
+                            break
                         yield event
                         return
+                    emitted = True
                     yield event
                 return
             except Exception as exc:
