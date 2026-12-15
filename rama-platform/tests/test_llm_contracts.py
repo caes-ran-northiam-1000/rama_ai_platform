@@ -854,7 +854,6 @@ def test_provider_cost_estimates_require_rates_and_use_actual_usage_tokens():
 
 
 def test_provider_reported_cost_takes_precedence_over_configured_rates():
-    from rama_server.llm.backends import EchoBackend
     from rama_server.llm.orchestration import ModelProvider, ModelProviderRegistry, ModelRouter
     from rama_server.llm.contracts import AdapterRequest, Usage
 
