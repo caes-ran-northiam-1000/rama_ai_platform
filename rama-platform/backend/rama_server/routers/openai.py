@@ -85,6 +85,8 @@ def _media_profile(request: Request, user_id: str, profile_id: str | None):
         )
         if not owned:
             raise HTTPException(404, "Model profile not found.")
+        if not request.app.state.models.profile_loaded(profile_id):
+            raise HTTPException(409, "Selected model profile is not warm yet.")
     return request.app.state.models.route_profile(profile_id)
 
 
