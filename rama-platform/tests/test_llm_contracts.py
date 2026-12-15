@@ -1161,3 +1161,129 @@ def test_local_adapters_do_not_claim_remote_native_tool_or_schema_support():
     for backend in ("echo", "llamacpp", "transformers", "rama"):
         assert not adapter_supports({"backend": backend}, "tool-use")
         assert not adapter_supports({"backend": backend}, "structured-output")
+
+
+def test_openai_native_structured_output_event_and_schema_payload():
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, StructuredOutput
+
+    class Response:
+        status_code = 200
+        is_error = False
+        text = ""
+        def json(self):
+            return {"choices": [{
+                "message": {"content": '{"answer":"42"}'},
+                "finish_reason": "stop",
+            }], "usage": {"prompt_tokens": 4, "completion_tokens": 2,
+                          "total_tokens": 6}}
+
+    class Client:
+        async def post(self, path, json):
+            self.path, self.payload = path, json
+            return Response()
+
+    backend = OpenAICompatBackend.__new__(OpenAICompatBackend)
+    backend.model, backend.base_url, backend.client = (
+        "test-model", "https://provider.test/v1", Client())
+    spec = StructuredOutputSpec(
+        name="answer", schema={"type": "object", "required": ["answer"],
+                               "properties": {"answer": {"type": "string"}}})
+    request = __import__(
+        "rama_server.llm.contracts", fromlist=["AdapterRequest"]
+    ).AdapterRequest(
+        messages=[ChatMessage("user", "answer")], params=GenParams(),
+        response_format=spec)
+    async def scenario():
+        events = [event async for event in backend.stream_events(request)]
+        assert any(isinstance(event, StructuredOutput)
+                   and event.value == {"answer": "42"} for event in events)
+        assert backend.client.payload["response_format"]["type"] == "json_schema"
+        assert backend.client.payload["response_format"]["json_schema"]["schema"]["type"] == "object"
+    asyncio.run(scenario())
+
+
+def test_anthropic_native_structured_output_event_and_schema_payload():
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest, StructuredOutput
+
+    class Response:
+        status_code = 200
+        is_error = False
+        text = ""
+        def json(self):
+            return {
+                "content": [{"type": "text", "text": '{"answer":"42"}'}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 2},
+            }
+
+    class Client:
+        async def post(self, path, json, headers):
+            self.path, self.payload, self.headers = path, json, headers
+            return Response()
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "anthropic", "claude-test"
+    backend.base_url, backend.api_key, backend.client = (
+        "https://api.anthropic.com", "test-key", Client())
+    spec = StructuredOutputSpec(
+        name="answer", schema={"type": "object", "required": ["answer"],
+                               "properties": {"answer": {"type": "string"}}})
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "answer")], params=GenParams(),
+        response_format=spec)
+    async def scenario():
+        events = [event async for event in backend.stream_events(request)]
+        assert any(isinstance(event, StructuredOutput)
+                   and event.value == {"answer": "42"} for event in events)
+        assert backend.client.payload["output_config"]["format"]["type"] == "json_schema"
+        assert backend.client.payload["output_config"]["format"]["schema"]["type"] == "object"
+    asyncio.run(scenario())
+
+
+def test_gemini_native_tool_call_event_and_required_mode_payload():
+    from rama_server.llm.backends import NativeProviderBackend
+    from rama_server.llm.base import GenParams
+    from rama_server.llm.contracts import AdapterRequest
+
+    class Response:
+        status_code = 200
+        is_error = False
+        text = ""
+        def json(self):
+            return {
+                "candidates": [{
+                    "content": {"parts": [{
+                        "functionCall": {"name": "lookup", "args": {"id": "G1"}}
+                    }]},
+                    "finishReason": "STOP",
+                }],
+                "usageMetadata": {"promptTokenCount": 6, "candidatesTokenCount": 2,
+                                  "totalTokenCount": 8},
+            }
+
+    class Client:
+        async def post(self, path, json, headers):
+            self.path, self.payload, self.headers = path, json, headers
+            return Response()
+
+    backend = NativeProviderBackend.__new__(NativeProviderBackend)
+    backend.name, backend.model = "gemini", "gemini-test"
+    backend.base_url, backend.api_key, backend.client = (
+        "https://generativelanguage.googleapis.com", "test-key", Client())
+    tool = ToolDefinition("lookup", "Find a record", {
+        "type": "object", "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+    })
+    request = AdapterRequest(
+        messages=[ChatMessage("user", "find G1")], params=GenParams(),
+        tools=[tool], tool_choice="required")
+    async def scenario():
+        events = [event async for event in backend.stream_events(request)]
+        assert any(isinstance(event, ToolCall)
+                   and event.name == "lookup"
+                   and event.arguments == {"id": "G1"} for event in events)
+        assert backend.client.payload["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
+    asyncio.run(scenario())
