@@ -110,8 +110,8 @@ class ModelProvider:
     capabilities: frozenset[str] = frozenset({"text"})
     context_window: int = 8192
     max_output_tokens: int = 4096
-    input_cost_per_1k: float = 0.0
-    output_cost_per_1k: float = 0.0
+    input_cost_per_1k: float | None = None
+    output_cost_per_1k: float | None = None
     quality_score: float = 0.5
     expected_latency_ms: float = 1000.0
     is_local: bool = False
@@ -128,14 +128,18 @@ class ModelProvider:
             raise ValueError(f"unknown model capabilities: {', '.join(sorted(unknown))}")
         if self.context_window < 1 or self.max_output_tokens < 1:
             raise ValueError("context and output limits must be positive")
-        if min(self.input_cost_per_1k, self.output_cost_per_1k,
-               self.expected_latency_ms) < 0:
+        configured_costs = [value for value in
+                            (self.input_cost_per_1k, self.output_cost_per_1k)
+                            if value is not None]
+        if any(value < 0 for value in configured_costs) or self.expected_latency_ms < 0:
             raise ValueError("cost and latency estimates cannot be negative")
         if not 0.0 <= self.quality_score <= 1.0:
             raise ValueError("quality_score must be between 0 and 1")
         object.__setattr__(self, "capabilities", normalized)
 
-    def estimated_cost(self, request: ModelRouteRequest) -> float:
+    def estimated_cost(self, request: ModelRouteRequest) -> float | None:
+        if self.input_cost_per_1k is None or self.output_cost_per_1k is None:
+            return None
         return ((request.input_tokens * self.input_cost_per_1k)
                 + (request.output_tokens * self.output_cost_per_1k)) / 1000.0
 
@@ -155,6 +159,7 @@ class _ProviderHealth:
     input_tokens: int = 0
     output_tokens: int = 0
     estimated_cost: float = 0.0
+    unpriced_usage_records: int = 0
 
 
 class ModelProviderRegistry:
@@ -211,6 +216,7 @@ class ModelProviderRegistry:
                 "input_tokens": state.input_tokens,
                 "output_tokens": state.output_tokens,
                 "estimated_cost": round(state.estimated_cost, 8),
+                "unpriced_usage_records": state.unpriced_usage_records,
                 "last_error": state.last_error,
                 "last_success_at": state.last_success_at,
                 "last_failure_at": state.last_failure_at,
@@ -236,14 +242,17 @@ class ModelProviderRegistry:
                 del state.latency_samples_ms[:-256]
 
     def record_usage(self, provider_id: str, input_tokens: int,
-                     output_tokens: int, estimated_cost: float) -> None:
+                     output_tokens: int, estimated_cost: float | None) -> None:
         with self._lock:
             state = self._health.get(provider_id)
             if state is None:
                 return
             state.input_tokens += max(0, int(input_tokens))
             state.output_tokens += max(0, int(output_tokens))
-            state.estimated_cost += max(0.0, float(estimated_cost))
+            if estimated_cost is None:
+                state.unpriced_usage_records += 1
+            else:
+                state.estimated_cost += max(0.0, float(estimated_cost))
 
     def record_failure(self, provider_id: str, error: BaseException) -> None:
         with self._lock:
@@ -311,7 +320,9 @@ class ModelRouter:
             observed_latency = health.get("latency_ema_ms") or provider.expected_latency_ms
             if request.max_latency_ms is not None and observed_latency > request.max_latency_ms:
                 continue
-            if request.max_estimated_cost is not None and provider.estimated_cost(request) > request.max_estimated_cost:
+            estimated_cost = provider.estimated_cost(request)
+            if request.max_estimated_cost is not None and (
+                    estimated_cost is None or estimated_cost > request.max_estimated_cost):
                 continue
             if request.provider_hint and provider.provider_id != request.provider_hint:
                 continue
@@ -334,7 +345,7 @@ class ModelRouter:
             "locality": (0.20, 0.10, 0.10, 0.60),
         }[request.strategy]
         score = (weights[0] * provider.quality_score
-                 + weights[1] / (1.0 + cost)
+                 + weights[1] * (1.0 / (1.0 + cost) if cost is not None else 0.5)
                  + weights[2] / (1.0 + latency / 1000.0)
                  + weights[3] * (1.0 if provider.is_local else 0.0))
         if request.preferred_local and provider.is_local:
@@ -369,7 +380,9 @@ class ModelRouter:
             log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d",
                      provider.provider_id, request.strategy,
                      ",".join(sorted(request.capabilities)),
-                     provider.estimated_cost(request), provider.is_local, attempt + 1)
+                     (f"{provider.estimated_cost(request):.8f}"
+                      if provider.estimated_cost(request) is not None else "unpriced"),
+                     provider.is_local, attempt + 1)
             started = time.perf_counter()
             emitted = False
             routed_params = replace(
@@ -436,7 +449,9 @@ class ModelRouter:
             log.info("llm.route.selected provider=%s strategy=%s capabilities=%s estimated_cost=%.8f local=%s attempt=%d mode=events",
                      provider.provider_id, route.strategy,
                      ",".join(sorted(route.capabilities)),
-                     provider.estimated_cost(route), provider.is_local, attempt + 1)
+                     (f"{provider.estimated_cost(route):.8f}"
+                      if provider.estimated_cost(route) is not None else "unpriced"),
+                     provider.is_local, attempt + 1)
             started = time.perf_counter()
             emitted = False
             backend = provider.backend
@@ -474,12 +489,17 @@ class ModelRouter:
                         validate_tool_call(event, adapter_request.tools)
                     if isinstance(event, Usage):
                         actual_cost = event.estimated_cost
-                        if actual_cost is None:
-                            actual_cost = (
-                                event.input_tokens * provider.input_cost_per_1k
-                                + event.output_tokens * provider.output_cost_per_1k
-                            ) / 1000.0
-                            event = replace(event, estimated_cost=actual_cost)
+                        if actual_cost is not None:
+                            cost_source = event.cost_source or "provider_reported"
+                        else:
+                            actual_cost = provider.estimated_cost(ModelRouteRequest(
+                                input_tokens=event.input_tokens,
+                                output_tokens=event.output_tokens,
+                            ))
+                            cost_source = "configured_rate" if actual_cost is not None else "unpriced"
+                        event = replace(
+                            event, estimated_cost=actual_cost,
+                            cost_source=cost_source)
                         self.registry.record_usage(
                             provider.provider_id, event.input_tokens,
                             event.output_tokens, actual_cost)
