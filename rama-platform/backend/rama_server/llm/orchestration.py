@@ -63,7 +63,7 @@ class ModelRouteRequest:
         for name, value in (("input_tokens", self.input_tokens),
                             ("output_tokens", self.output_tokens)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise ValueError(f"{name} must be a non-negative integer")
+                raise ValueError(f"{name} cannot be negative and must be a non-negative integer")
         if isinstance(self.min_quality, bool) or not isinstance(self.min_quality, (int, float)) or not math.isfinite(self.min_quality) or not 0.0 <= self.min_quality <= 1.0:
             raise ValueError("min_quality must be finite and between 0 and 1")
         for name, value in (("max_estimated_cost", self.max_estimated_cost),
