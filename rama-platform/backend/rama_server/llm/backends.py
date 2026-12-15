@@ -1041,6 +1041,75 @@ class NativeProviderBackend(ModelBackend):
         await self.client.aclose()
 
 
+    async def _gemini_upload_audio(
+        self, audio: bytes, filename: str, media_type: str,
+    ) -> tuple[str, str]:
+        """Upload audio using Google's resumable Files API; return URI and file name."""
+        root = self.base_url.removesuffix("/").removesuffix("/v1beta")
+        start = await self.client.post(
+            f"{root}/upload/v1beta/files",
+            headers={
+                "x-goog-api-key": self.api_key,
+                "X-Goog-Upload-Protocol": "resumable",
+                "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length": str(len(audio)),
+                "X-Goog-Upload-Header-Content-Type": media_type,
+                "Content-Type": "application/json",
+            },
+            json={"file": {"display_name": filename}},
+        )
+        if start.status_code >= 400:
+            raise BackendError(
+                f"Gemini audio upload initialization HTTP {start.status_code}: {start.text[:500]}")
+        upload_url = start.headers.get("x-goog-upload-url")
+        if not upload_url:
+            raise BackendError("Gemini Files API did not return a resumable upload URL.")
+        upload_target = urlparse(upload_url)
+        root_host = (urlparse(root).hostname or "").lower()
+        upload_host = (upload_target.hostname or "").lower()
+        if (upload_target.scheme != "https" or not upload_host
+                or not (upload_host == root_host
+                        or upload_host.endswith(".googleapis.com"))):
+            raise BackendError("Gemini Files API returned an untrusted upload URL.")
+        # The resumable URL is an upload capability. Do not forward the API
+        # key to it; Google's upload step is authorized by the URL itself.
+        uploaded = await self.client.post(
+            upload_url,
+            headers={
+                "X-Goog-Upload-Offset": "0",
+                "X-Goog-Upload-Command": "upload, finalize",
+                "Content-Length": str(len(audio)),
+            },
+            content=audio,
+        )
+        if uploaded.status_code >= 400:
+            raise BackendError(
+                f"Gemini audio upload HTTP {uploaded.status_code}: {uploaded.text[:500]}")
+        try:
+            payload = uploaded.json()
+            file_data = payload.get("file") or payload
+            uri = file_data.get("uri")
+            name = file_data.get("name")
+        except (AttributeError, ValueError, TypeError) as exc:
+            raise BackendError("Gemini Files API returned invalid upload metadata.") from exc
+        if not uri or not name:
+            raise BackendError("Gemini Files API response is missing file URI or name.")
+        return str(uri), str(name)
+
+    async def _gemini_delete_file(self, name: str) -> None:
+        """Best-effort cleanup; Gemini also expires uploaded files automatically."""
+        root = self.base_url.removesuffix("/").removesuffix("/v1beta")
+        try:
+            response = await self.client.delete(
+                f"{root}/v1beta/{name}",
+                headers={"x-goog-api-key": self.api_key},
+            )
+            if response.status_code >= 400:
+                log.warning("Gemini uploaded file cleanup failed (HTTP %s)",
+                            response.status_code)
+        except httpx.HTTPError:
+            log.warning("Gemini uploaded file cleanup request failed")
+
     async def _gemini_interaction(
         self, model_id: str, payload: dict[str, Any], operation: str,
     ) -> dict[str, Any]:
@@ -1123,7 +1192,7 @@ class NativeProviderBackend(ModelBackend):
         if not text.strip():
             raise BackendError("Speech synthesis requires non-empty text.")
         if speed != 1.0:
-            raise BackendError("Gemini native speech synthesis does not expose a numeric speed control.")
+            raise BackendError("Gemini native speech synthesis does not expose a speed control (numeric speed is unsupported).")
         if response_format not in {"auto", "wav", "pcm"}:
             raise BackendError("Gemini speech synthesis supports WAV or PCM output.")
         model_id = "gemini-3.8-flash-tts" if model == "tts-1" else model
