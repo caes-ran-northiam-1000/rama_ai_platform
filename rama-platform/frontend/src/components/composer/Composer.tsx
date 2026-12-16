@@ -101,6 +101,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const draftTimer = useRef<number | undefined>(undefined)
   const pendingDraft = useRef<{ key: string; text: string } | null>(null)
   const lastToolCall = useRef(0)
+  const routeProfileByAttachment = useRef(new Map<string, string>())
 
   // ---- Hooks ----
   const { ctx, updateCtx } = useComposerContext(threadKey)
@@ -236,6 +237,43 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
     }
   }, [a, st.user])
 
+  const requestRoutePlan = useCallback((file: File, id: string, profileId: string) => {
+    if (routeProfileByAttachment.current.get(id) === profileId) return
+    routeProfileByAttachment.current.set(id, profileId)
+    a.updateAttachment(id, { routePending: true })
+    const filename = sanitizeFileName(file.name)
+    void api.chat.attachmentRoutePlan({
+      filename,
+      media_type: file.type || 'application/octet-stream',
+      size_bytes: file.size,
+      model_profile_id: profileId === '__rama_default__' ? undefined : profileId,
+    }).then(route => {
+      if (routeProfileByAttachment.current.get(id) !== profileId) return
+      a.updateAttachment(id, {
+        routePlan: route as unknown as Attachment['routePlan'],
+        routePending: false,
+      })
+    }).catch(() => {
+      if (routeProfileByAttachment.current.get(id) !== profileId) return
+      a.updateAttachment(id, {
+        routePlan: {
+          plan_id: 'unverified',
+          filename,
+          media_type: file.type || 'application/octet-stream',
+          size_bytes: file.size,
+          modality: 'unknown',
+          status: 'degraded',
+          label: 'Route check unavailable',
+          steps: [],
+          reasons: ['The server could not verify the attachment route.'],
+          alternatives: ['Retry the route check'],
+          max_bytes: 25 * 1024 * 1024,
+        },
+        routePending: false,
+      })
+    })
+  }, [a])
+
   // ---- File attachment processing ----
 
   /**
@@ -258,34 +296,12 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
       mediaType: file.type || 'application/octet-stream',
       url: isImage ? URL.createObjectURL(file) : undefined,
       status: 'reading',
+      routePending: true,
     }
     a.addAttachment(base)
     fileRefs.current.set(id, file)
     if (st.user) void saveOriginalAttachment(file, id)
-    void api.chat.attachmentRoutePlan({
-      filename: safeName,
-      media_type: file.type || 'application/octet-stream',
-      size_bytes: file.size,
-      model_profile_id: selectedModelProfile === '__rama_default__'
-        ? undefined
-        : selectedModelProfile,
-    }).then(route => a.updateAttachment(id, {
-      routePlan: route as unknown as Attachment['routePlan'],
-    })).catch(() => a.updateAttachment(id, {
-      routePlan: {
-        plan_id: 'unverified',
-        filename: safeName,
-        media_type: file.type || 'application/octet-stream',
-        size_bytes: file.size,
-        modality: 'unknown',
-        status: 'degraded',
-        label: 'Route check unavailable',
-        steps: [],
-        reasons: ['The server could not verify the attachment route.'],
-        alternatives: ['Retry the route check'],
-        max_bytes: 25 * 1024 * 1024,
-      },
-    }))
+    requestRoutePlan(file, id, selectedModelProfile)
 
     const documentFile = isDocumentFile(file)
     const textFile = isTextFile(file)
@@ -406,7 +422,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
           a.updateAttachment(id, {
             status: 'ready',
             note: `Text extracted locally${wasTruncated ? ' (truncated to fit chat context)' : ''}; original retained with the message.`,
-            text: `--- ${safeName} (locally extracted document text) ---\n${extractedText.slice(0, MAX_ATTACHMENT_TEXT_LENGTH)}`,
+            text: `--- ${safeName} (locally extracted document text) ---\nPage markers such as [Page 3] are source locators. Cite document claims with the matching page marker, and say when a claim cannot be tied to a page.\n\n${extractedText.slice(0, MAX_ATTACHMENT_TEXT_LENGTH)}`,
           })
         } else {
           a.updateAttachment(id, {
@@ -435,7 +451,18 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
         a.updateAttachment(id, { status: 'failed', note: 'The file could not be read.' })
       }
     }
-  }, [a, modelProfiles, saveOriginalAttachment, selectedModelProfile, st.user])
+  }, [a, modelProfiles, requestRoutePlan, saveOriginalAttachment, selectedModelProfile, st.user])
+
+  useEffect(() => {
+    const attachedIds = new Set(st.attachments.map(item => item.id))
+    for (const id of routeProfileByAttachment.current.keys()) {
+      if (!attachedIds.has(id)) routeProfileByAttachment.current.delete(id)
+    }
+    for (const item of st.attachments) {
+      const file = fileRefs.current.get(item.id)
+      if (file) requestRoutePlan(file, item.id, selectedModelProfile)
+    }
+  }, [requestRoutePlan, selectedModelProfile, st.attachments])
 
   const retryOriginalUpload = useCallback((id: string) => {
     const file = fileRefs.current.get(id)
@@ -492,13 +519,89 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
    */
   const handleSaveLinkToSources = useCallback(async (file: Attachment) => {
     if (!file.url) return
+    a.updateAttachment(file.id, {
+      status: 'reading',
+      note: file.intakeSourceId
+        ? 'Resuming source capture and saving its extracted content…'
+        : 'Capturing a versioned source and saving its extracted content…',
+    })
+    let sourceId = file.intakeSourceId
     try {
-      await api.intake.register({ kind: 'url', uri: file.url, name: file.name })
-      fileRefs.current.delete(file.id)
-      a.removeAttachment(file.id)
-      a.showToast('Link sent to Sources — capture it there to use it as evidence.')
-    } catch {
-      a.showToast('This link could not be registered in Sources.')
+      if (!sourceId) {
+        const registration = await api.intake.register({
+          kind: 'url', uri: file.url, name: file.name,
+        })
+        const source = registration.source && typeof registration.source === 'object'
+          ? registration.source as Record<string, unknown>
+          : registration
+        sourceId = typeof source.source_id === 'string' ? source.source_id : ''
+        if (sourceId) a.updateAttachment(file.id, { intakeSourceId: sourceId })
+      }
+      if (!sourceId) throw new Error('The intake service did not return a source ID.')
+      let snapshotId = file.intakeSnapshotId
+      let snapshot: Record<string, unknown> = {}
+      if (!snapshotId) {
+        const capture = await api.intake.capture(sourceId)
+        snapshot = capture.snapshot && typeof capture.snapshot === 'object'
+          ? capture.snapshot as Record<string, unknown>
+          : {}
+        snapshotId = typeof snapshot.snapshot_id === 'string'
+          ? snapshot.snapshot_id : ''
+        if (snapshotId) {
+          a.updateAttachment(file.id, {
+            intakeSourceId: sourceId, intakeSnapshotId: snapshotId,
+          })
+        }
+      }
+      if (!snapshotId) throw new Error('The source was registered but no snapshot was returned.')
+      const extracted = await api.intake.content(sourceId, {
+        snapshot_id: snapshotId, max_chars: 30_000,
+      })
+      if (!['complete', 'truncated'].includes(String(extracted.status))
+        || typeof extracted.text !== 'string' || !extracted.text.trim()) {
+        throw new Error(typeof extracted.error === 'string'
+          ? extracted.error : 'The captured source did not contain extractable text.')
+      }
+      const provenance = extracted.snapshot && typeof extracted.snapshot === 'object'
+        ? extracted.snapshot as Record<string, unknown>
+        : snapshot
+      const contentHash = typeof provenance.content_hash === 'string'
+        ? provenance.content_hash : ''
+      const artifactContent = [
+        `# ${file.name}`,
+        '',
+        `Source: ${file.url}`,
+        `Source ID: ${sourceId}`,
+        `Snapshot ID: ${snapshotId}`,
+        contentHash ? `SHA-256: ${contentHash}` : '',
+        '',
+        extracted.text,
+      ].filter(Boolean).join('\n')
+      const artifact = await api.artifacts.create(
+        `${file.name} — captured source`,
+        'document',
+        artifactContent,
+        { source_id: sourceId, source_url: file.url,
+          snapshot_id: snapshotId, content_hash: contentHash || null },
+      )
+      a.updateAttachment(file.id, {
+        status: 'ready',
+        note: `Captured snapshot ${snapshotId}; extracted text and provenance saved to Files.`,
+        text: `--- Captured source: ${file.name} ---\nURL: ${file.url}\nSource ID: ${sourceId}\nSnapshot ID: ${snapshotId}${contentHash ? `\nSHA-256: ${contentHash}` : ''}\n\n${extracted.text}`,
+        intakeSourceId: sourceId,
+        intakeSnapshotId: snapshotId,
+        intakeCaptured: true,
+        artifactId: artifact.id,
+      })
+      a.showToast('URL captured, attached to chat, and saved to Files.')
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      a.updateAttachment(file.id, {
+        status: 'unsupported',
+        note: `Capture failed: ${detail}. The URL remains attached; retry or open Sources.`,
+        intakeSourceId: sourceId,
+      })
+      a.showToast(`URL capture failed: ${detail}`)
     }
   }, [a])
 
@@ -753,7 +856,7 @@ export default function Composer({ docked = true, newChat = false }: ComposerPro
   const attachmentsReady = st.attachments.every(isAttachmentReady)
   const sendDisabledReason = attachmentsReady
     ? undefined
-    : 'Wait for every attachment to finish processing and saving before sending.'
+    : 'Wait for every attachment to finish processing, saving, and capability routing before sending.'
 
   return (
     <div className={`composer-wrap ${docked ? '' : 'inline'} ${isDragging ? 'drag-over' : ''}`}>

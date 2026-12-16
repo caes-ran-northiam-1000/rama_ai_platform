@@ -22,13 +22,15 @@ export function AttachmentChip({
 }: AttachmentChipProps) {
   const savingOriginal = file.originalStatus === 'saving'
   const failedOriginal = file.originalStatus === 'failed'
-  const processing = file.status === 'reading' || savingOriginal
+  const processing = file.status === 'reading' || savingOriginal || file.routePending === true
   const effectiveStatus = failedOriginal ? 'failed' : processing ? 'reading' : file.status
   const statusText = failedOriginal
     ? file.note || 'Original file could not be saved.'
     : savingOriginal && file.status === 'ready'
       ? 'Saving original…'
-      : file.status === 'reading'
+      : file.routePending
+        ? 'Checking model capabilities…'
+        : file.status === 'reading'
         ? file.note && file.note !== 'Attached for this message'
           ? file.note
           : 'Reading…'
@@ -75,11 +77,26 @@ export function AttachmentChip({
           Retry save
         </button>
       )}
-      {file.kind === 'link' && file.url && (
-        <button type="button" className="text-button" onClick={() => onSaveToSources(file)}>
-          Save to Sources
+      {file.kind === 'link' && file.url && !file.intakeCaptured && (
+        <button type="button" className="text-button" disabled={processing}
+          onClick={() => onSaveToSources(file)}>
+          {file.intakeSourceId ? 'Retry capture and attach' : 'Capture and attach'}
         </button>
       )}
+      {file.kind === 'link' && file.intakeSourceId && (
+        <small>{file.intakeCaptured ? 'Captured' : 'Registered'} source · {file.intakeSourceId}</small>
+      )}
+      {route && <details className="attachment-route-details">
+        <summary>Capability check</summary>
+        <p>Detected {route.modality} · {route.status} · {route.label}</p>
+        {route.steps.length > 0 && <ul>
+          {route.steps.map((step, index) => <li key={`${step.stage}-${index}`}>
+            {step.stage}: {step.engine} — {step.reason}
+          </li>)}
+        </ul>}
+        {route.reasons.length > 0 && <p>{route.reasons.join(' ')}</p>}
+        {route.alternatives.length > 0 && <p>Alternatives: {route.alternatives.join(' · ')}</p>}
+      </details>}
       {effectiveStatus === 'ready' && file.note?.includes('not persisted') && file.text && (
         <button type="button" className="text-button" onClick={handleSaveExtraction}>
           Save extraction

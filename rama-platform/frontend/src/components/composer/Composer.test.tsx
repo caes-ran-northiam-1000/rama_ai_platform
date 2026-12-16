@@ -96,7 +96,7 @@ describe('AttachmentChip', () => {
     expect(screen.queryByRole('button', { name: /extract text/i })).not.toBeInTheDocument()
   })
 
-  it('shows "Save to Sources" for links', () => {
+  it('offers to capture and attach links', () => {
     const onSave = vi.fn()
     render(
       <AttachmentChip
@@ -107,8 +107,61 @@ describe('AttachmentChip', () => {
         onShowToast={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /save to sources/i }))
+    fireEvent.click(screen.getByRole('button', { name: /capture and attach/i }))
     expect(onSave).toHaveBeenCalled()
+  })
+
+  it('shows the durable source ID after a URL has been captured', () => {
+    render(
+      <AttachmentChip
+        attachment={{ ...baseAttachment, kind: 'link', url: 'https://example.com',
+          intakeSourceId: 'src_123', intakeCaptured: true, status: 'ready' }}
+        onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
+        onRemove={vi.fn()}
+        onShowToast={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Captured source · src_123')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /capture and attach/i })).not.toBeInTheDocument()
+  })
+
+  it('reuses a registered source when capture needs to be retried', () => {
+    render(
+      <AttachmentChip
+        attachment={{ ...baseAttachment, kind: 'link', url: 'https://example.com',
+          intakeSourceId: 'src_123', status: 'unsupported' }}
+        onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
+        onRemove={vi.fn()}
+        onShowToast={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Registered source · src_123')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /retry capture and attach/i })).toBeInTheDocument()
+  })
+
+  it('explains the selected modality route and available alternatives', () => {
+    render(
+      <AttachmentChip
+        attachment={{ ...baseAttachment, routePlan: {
+          plan_id: 'p1', filename: 'test.txt', media_type: 'text/plain',
+          size_bytes: 12, modality: 'document', status: 'degraded',
+          label: 'Local text extraction', steps: [
+            { stage: 'extract', engine: 'local', reason: 'No remote document model selected.' },
+          ], reasons: ['Remote parsing is not configured.'],
+          alternatives: ['Use local extraction'], max_bytes: 1000,
+        } }}
+        onSaveToSources={vi.fn()}
+        onRetryOriginal={vi.fn()}
+        onRemove={vi.fn()}
+        onShowToast={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByText('Capability check'))
+    expect(screen.getByText('Detected document · degraded · Local text extraction')).toBeInTheDocument()
+    expect(screen.getByText(/No remote document model selected/)).toBeInTheDocument()
+    expect(screen.getByText(/Use local extraction/)).toBeInTheDocument()
   })
 
   it('calls onRemove when remove button clicked', () => {

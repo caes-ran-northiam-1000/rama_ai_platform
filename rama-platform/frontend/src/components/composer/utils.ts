@@ -187,6 +187,7 @@ export function buildAttachmentContext(
  * Links are always allowed (they're references, not content).
  */
 export function isAttachmentReady(attachment: Attachment): boolean {
+  if (attachment.routePending) return false
   if (attachment.kind === 'link') return true
   return attachment.status === 'ready' &&
     (attachment.originalStatus === undefined || attachment.originalStatus === 'saved')

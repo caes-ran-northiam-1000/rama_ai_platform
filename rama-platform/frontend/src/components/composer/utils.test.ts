@@ -295,6 +295,17 @@ describe('isAttachmentReady', () => {
   it('always returns true for links', () => {
     expect(isAttachmentReady({ id: '1', name: 'link', kind: 'link', status: 'unsupported' })).toBe(true)
   })
+
+  it('waits for selected-model capability routing before allowing a file to send', () => {
+    expect(isAttachmentReady({
+      id: '1', name: 'photo.png', kind: 'image', status: 'ready',
+      routePending: true,
+    })).toBe(false)
+    expect(isAttachmentReady({
+      id: '1', name: 'photo.png', kind: 'image', status: 'ready',
+      routePending: false,
+    })).toBe(true)
+  })
 })
 
 describe('isBareUrl', () => {

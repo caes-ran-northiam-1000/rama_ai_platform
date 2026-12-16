@@ -292,8 +292,13 @@ export interface Attachment {
   status?: 'reading' | 'ready' | 'unsupported' | 'failed'
   note?: string
   routePlan?: AttachmentRoutePlan
+  routePending?: boolean
   originalStatus?: 'saving' | 'saved' | 'failed'
   storedAttachment?: MessageAttachment
+  intakeSourceId?: string
+  intakeSnapshotId?: string
+  intakeCaptured?: boolean
+  artifactId?: string
 }
 
 export interface AttachmentRoutePlan {
