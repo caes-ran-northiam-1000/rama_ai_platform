@@ -31,6 +31,7 @@ function AutomationBuilder() {
   const [approval, setApproval] = useState(true)
   const [sample, setSample] = useState('{"source":{"status":"ready"}}')
   const [selectedRuns, setSelectedRuns] = useState<Array<Record<string, unknown>>>([])
+  const [selectedWorkflow, setSelectedWorkflow] = useState<AutomationWorkflow | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -106,15 +107,19 @@ function AutomationBuilder() {
     setBusy(item.workflow_id); setError('')
     try {
       await automationApi.run(item.workflow_id, payload)
+      setSelectedWorkflow(item)
       setSelectedRuns(await automationApi.runs(item.workflow_id))
-      setNotice(`Manual run started for ${item.name}.`)
+      setNotice(`Manual run started for ${item.name} with the current sample payload.`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The manual run failed.')
     } finally { setBusy('') }
   }
   const loadRuns = async (item: AutomationWorkflow) => {
     setBusy(item.workflow_id); setError('')
-    try { setSelectedRuns(await automationApi.runs(item.workflow_id)) }
+    try {
+      setSelectedWorkflow(item)
+      setSelectedRuns(await automationApi.runs(item.workflow_id))
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load run history.') }
     finally { setBusy('') }
   }
@@ -158,8 +163,17 @@ function AutomationBuilder() {
         </div>
       </article>) : <div className="empty-inline"><strong>No automations yet.</strong><span>Define a typed trigger and action above.</span></div>}
     </div>
-    {!!selectedRuns.length && <section aria-label="Automation run history"><h3>Recent runs</h3>{selectedRuns.map((run, index) =>
-      <article className="record-card" key={String(run.run_id ?? index)}><strong>{String(run.status ?? 'run')}</strong><span>{String(run.started_at ?? run.created_at ?? '')}</span><pre>{JSON.stringify(run, null, 2)}</pre></article>)}</section>}
+    {!!selectedRuns.length && <section aria-label="Automation run history"><h3>Recent runs</h3>{selectedRuns.map((runRecord, index) =>
+      <article className="record-card" key={String(runRecord.run_id ?? index)}>
+        <strong>{String(runRecord.status ?? 'run')}</strong>
+        <span>{String(runRecord.started_at ?? runRecord.created_at ?? '')}</span>
+        <pre>{JSON.stringify(runRecord, null, 2)}</pre>
+        {selectedWorkflow && ['failed', 'error', 'rejected'].includes(String(runRecord.status).toLowerCase())
+          && <button className="btn" type="button" disabled={!!busy}
+            onClick={() => void run(selectedWorkflow)}>
+            Retry with current sample payload
+          </button>}
+      </article>)}</section>}
   </section>
 }
 
