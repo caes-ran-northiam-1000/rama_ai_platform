@@ -17,6 +17,8 @@ export default function Drawer({ view, settings, errors, recordError, clearError
   const { spec, status } = view;
   const [log, setLog] = useState("");
   const [armed, setArmed] = useState(false);
+  const [height, setHeight] = useState(70); // percentage of viewport height
+  const [isResizing, setIsResizing] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -35,6 +37,30 @@ export default function Drawer({ view, settings, errors, recordError, clearError
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMove = (e: MouseEvent | TouchEvent) => {
+      const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
+      const newHeight = ((window.innerHeight - clientY) / window.innerHeight) * 100;
+      setHeight(Math.max(20, Math.min(95, newHeight)));
+    };
+
+    const handleEnd = () => setIsResizing(false);
+
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('touchmove', handleMove);
+    window.addEventListener('mouseup', handleEnd);
+    window.addEventListener('touchend', handleEnd);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('mouseup', handleEnd);
+      window.removeEventListener('touchend', handleEnd);
+    };
+  }, [isResizing]);
 
   async function stopExternal() {
     if (settings?.confirm_external_stop && !armed) {
@@ -64,7 +90,18 @@ export default function Drawer({ view, settings, errors, recordError, clearError
 
   return (
     <div className="scrim" onClick={onClose}>
-      <aside className="drawer" role="dialog" aria-label={spec.name} onClick={(e) => e.stopPropagation()}>
+      <aside
+        className="drawer"
+        role="dialog"
+        aria-label={spec.name}
+        style={{ height: `${height}vh` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="resize-handle"
+          onMouseDown={() => setIsResizing(true)}
+          onTouchStart={() => setIsResizing(true)}
+        />
         <h2 style={{ marginTop: 0 }}>
           <span aria-hidden>{spec.glyph}</span> {spec.name}
         </h2>
