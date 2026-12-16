@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import (
-    APIRouter, Depends, File, Form, HTTPException, Request, UploadFile,
+    APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile,
 )
 from pydantic import BaseModel, Field
 
@@ -413,3 +413,57 @@ def describe_dataset(dataset_id: str, request: Request,
     if rec is None:
         raise HTTPException(status_code=404, detail="Not found.")
     return _dataset_out(rec)
+
+
+@router.get("/datasets/{dataset_id}/preview")
+def preview_dataset(dataset_id: str, request: Request,
+                    limit: int = Query(default=25, ge=1, le=100),
+                    p: Principal = Depends(require_user)) -> dict:
+    """Return a bounded owner-scoped table preview and column validation."""
+    require_compute(request)
+    registry = dataset_registry(request)
+    record = registry.get(p.user_id, dataset_id)
+    path = registry.resolve(p.user_id, dataset_id)
+    if record is None or path is None:
+        raise HTTPException(status_code=404, detail="Not found.")
+    try:
+        table = cio.load_table(path)
+    except cio.InputError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": exc.code, "detail": exc.detail},
+        ) from None
+
+    columns = []
+    for index, name in enumerate(table.columns):
+        non_empty = 0
+        numeric = 0
+        for row in table.rows:
+            cell = row[index].strip()
+            if not cell:
+                continue
+            non_empty += 1
+            try:
+                float(cell)
+                numeric += 1
+            except ValueError:
+                pass
+        columns.append({
+            "name": name,
+            "type": "number" if non_empty and numeric / non_empty >= 0.9 else "text",
+            "non_empty": non_empty,
+            "empty": table.row_count - non_empty,
+        })
+    return {
+        "dataset_id": dataset_id,
+        "name": record.get("name"),
+        "sha256": record.get("sha256"),
+        "format": table.source_format,
+        "row_count": table.row_count,
+        "columns": columns,
+        "rows": [dict(zip(table.columns, row, strict=True))
+                 for row in table.rows[:limit]],
+        "sample_limit": limit,
+        "truncated": table.row_count > limit,
+        "truncated_cells": table.truncated_cells,
+    }

@@ -186,6 +186,34 @@ def test_dataset_register_use_describe(tmp_path, data_dir, sales_csv):
         assert inp["row_count"] == 4
 
 
+def test_dataset_preview_is_bounded_owner_scoped_and_validates_columns(
+        tmp_path, data_dir, sales_csv):
+    with _client(tmp_path, enabled=True, allowed=[str(data_dir)]) as c:
+        alice = register(c, "comppreview")
+        bob = register(c, "comppreviewforeign")
+        record = _upload(alice, sales_csv, name="sales").json()["dataset"]
+        dataset_id = record["dataset_id"]
+
+        response = alice.req(
+            "GET", f"/api/v5/compute/datasets/{dataset_id}/preview?limit=2")
+
+        assert response.status_code == 200, response.text
+        preview = response.json()
+        assert preview["row_count"] == 4
+        assert preview["sample_limit"] == 2
+        assert preview["truncated"] is True
+        assert preview["columns"] == [
+            {"name": "region", "type": "text", "non_empty": 4, "empty": 0},
+            {"name": "units", "type": "number", "non_empty": 4, "empty": 0},
+            {"name": "price", "type": "number", "non_empty": 4, "empty": 0},
+        ]
+        assert len(preview["rows"]) == 2
+        assert bob.req(
+            "GET", f"/api/v5/compute/datasets/{dataset_id}/preview").status_code == 404
+        assert alice.req(
+            "GET", f"/api/v5/compute/datasets/{dataset_id}/preview?limit=0").status_code == 422
+
+
 def test_dataset_register_local_path(tmp_path, data_dir, sales_csv):
     with _client(tmp_path, enabled=True,
                  allowed=[str(data_dir)]) as c:

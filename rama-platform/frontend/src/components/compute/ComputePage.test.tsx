@@ -2,15 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ComputePage, { ResultView } from './ComputePage'
 import type {
-  ComputeDataset, ComputeOpInfo, ComputeResult,
+  ComputeDataset, ComputeOpInfo, ComputePreview, ComputeResult,
 } from '../../lib/compute/compute'
 
 const mocks = vi.hoisted(() => ({
   compute: {
-    ops: vi.fn(), listDatasets: vi.fn(), getDataset: vi.fn(),
+    ops: vi.fn(), listDatasets: vi.fn(), getDataset: vi.fn(), previewDataset: vi.fn(),
     registerUpload: vi.fn(), registerLocal: vi.fn(),
     run: vi.fn(), getRun: vi.fn(), getTask: vi.fn(),
   },
+  send: vi.fn(),
 }))
 
 vi.mock('../../lib/compute/compute', async (importOriginal) => {
@@ -29,6 +30,10 @@ vi.mock('xlsx', () => ({
   },
 }))
 
+vi.mock('../../lib/store/AppStore', () => ({
+  useAppActions: () => ({ send: mocks.send }),
+}))
+
 const api = mocks.compute
 
 const DATASET: ComputeDataset = {
@@ -36,6 +41,19 @@ const DATASET: ComputeDataset = {
   sha256: 'a'.repeat(64), version: 'a'.repeat(64),
   size_bytes: 2048, row_count: 42, format: 'csv',
   created_at: 1700000000,
+}
+
+const PREVIEW: ComputePreview = {
+  dataset_id: DATASET.dataset_id, name: DATASET.name, format: 'csv',
+  row_count: 42, sample_limit: 25, truncated: true, truncated_cells: 0,
+  columns: [
+    { name: 'region', type: 'text', non_empty: 42, empty: 0 },
+    { name: 'amount', type: 'number', non_empty: 40, empty: 2 },
+  ],
+  rows: [
+    { region: 'west', amount: '90' },
+    { region: 'east', amount: '25' },
+  ],
 }
 
 const OPS: ComputeOpInfo[] = [
@@ -79,9 +97,11 @@ const DESCRIBE_RESULT: ComputeResult = {
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
+  mocks.send.mockReset().mockResolvedValue(true)
   api.ops.mockResolvedValue({ ok: true, value: OPS })
   api.listDatasets.mockResolvedValue({ ok: true, value: [DATASET] })
   api.getDataset.mockResolvedValue({ ok: true, value: DATASET })
+  api.previewDataset.mockResolvedValue({ ok: true, value: PREVIEW })
 })
 
 describe('ComputePage', () => {
@@ -111,6 +131,38 @@ describe('ComputePage', () => {
     expect(screen.getAllByText('42').length).toBeGreaterThan(0)
   })
 
+  it('previews validated columns and filters the bounded sample', async () => {
+    render(<ComputePage />)
+    await waitFor(() => screen.getByText('Sales 2026'))
+    fireEvent.click(screen.getByText('Sales 2026'))
+    await waitFor(() => expect(api.previewDataset)
+      .toHaveBeenCalledWith(DATASET.dataset_id))
+    expect(await screen.findByText('west')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Filter preview rows'), {
+      target: { value: 'east' },
+    })
+    expect(screen.getByText('east')).toBeInTheDocument()
+    expect(screen.queryByText('west')).not.toBeInTheDocument()
+    expect(screen.getByText(/sample only/)).toBeInTheDocument()
+  })
+
+  it('surfaces rejected dataset questions without leaving the action busy', async () => {
+    mocks.send.mockRejectedValue(new Error('Chat is unavailable'))
+    render(<ComputePage />)
+    await waitFor(() => screen.getByText('Sales 2026'))
+    fireEvent.click(screen.getByText('Sales 2026'))
+    expect(await screen.findByText('west')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Question about dataset'), {
+      target: { value: 'Which region is largest?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Rama' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chat is unavailable')
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'Ask Rama' }),
+    ).toBeEnabled())
+  })
+
   it('runs describe against the selected dataset and renders the profile', async () => {
     api.run.mockResolvedValue({ ok: true,
       value: { kind: 'result', result: DESCRIBE_RESULT } })
@@ -125,8 +177,8 @@ describe('ComputePage', () => {
       [{ uri: 'rama://dataset/ds_abc123', name: 'Sales 2026' }],
       {}))
     await waitFor(() =>
-      expect(screen.getByText('region')).toBeInTheDocument())
-    expect(screen.getByText('amount')).toBeInTheDocument()
+      expect(screen.getAllByText('region').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('amount').length).toBeGreaterThan(0)
     // provenance is shown, not hidden
     expect(screen.getByText(/deterministic-given-env/)).toBeInTheDocument()
     expect(screen.getAllByText(/bbbbbbbbbbbb/).length).toBeGreaterThan(0)
@@ -168,7 +220,8 @@ describe('ComputePage', () => {
     await waitFor(() =>
       expect(api.getRun).toHaveBeenCalledWith('cmp_9'), { timeout: 4000 })
     await waitFor(() =>
-      expect(screen.getByText('region')).toBeInTheDocument(), { timeout: 4000 })
+      expect(screen.getAllByText('region').length).toBeGreaterThan(0),
+      { timeout: 4000 })
   })
 
   it('admits when durable-job status is not visible to the caller', async () => {
@@ -198,7 +251,7 @@ describe('ComputePage', () => {
     fireEvent.click(screen.getByText('Fetch result'))
     await waitFor(() => expect(api.getRun).toHaveBeenCalledWith('cmp_1'))
     await waitFor(() =>
-      expect(screen.getByText('region')).toBeInTheDocument())
+      expect(screen.getAllByText('region').length).toBeGreaterThan(0))
   })
 
   it('uploads a dataset file and selects the new record', async () => {

@@ -44,6 +44,18 @@ export interface ComputeDataset {
   created_at?: number
 }
 
+export interface ComputePreview {
+  dataset_id: string
+  name: string
+  format: string
+  row_count: number
+  columns: { name: string; type: string; non_empty: number; empty: number }[]
+  rows: Record<string, string>[]
+  sample_limit: number
+  truncated: boolean
+  truncated_cells: number
+}
+
 export interface ComputeInputRef {
   uri: string
   name?: string
@@ -242,6 +254,39 @@ export const compute = {
         ? { ok: true as const,
             value: normDataset((r.value.dataset ?? {}) as Record<string, unknown>) }
         : r),
+
+  /** GET /api/v5/compute/datasets/{id}/preview — bounded rows + full-column validation. */
+  previewDataset: async (id: string, limit = 25): Promise<ApiResult<ComputePreview>> => {
+    const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit) || 25))
+    return callApi(() => ramaRequest<Record<string, unknown>>(
+      `${BASE}/datasets/${enc(id)}/preview?limit=${safeLimit}`)).then(r =>
+      r.ok
+        ? {
+            ok: true as const,
+            value: {
+              dataset_id: str(r.value.dataset_id),
+              name: str(r.value.name),
+              format: str(r.value.format),
+              row_count: num(r.value.row_count),
+              columns: Array.isArray(r.value.columns)
+                ? (r.value.columns as Record<string, unknown>[]).map(column => ({
+                    name: str(column.name),
+                    type: str(column.type),
+                    non_empty: num(column.non_empty),
+                    empty: num(column.empty),
+                  }))
+                : [],
+              rows: Array.isArray(r.value.rows)
+                ? (r.value.rows as Record<string, unknown>[]).map(row =>
+                    Object.fromEntries(Object.entries(row).map(([key, value]) => [key, str(value)])))
+                : [],
+              sample_limit: num(r.value.sample_limit),
+              truncated: r.value.truncated === true,
+              truncated_cells: num(r.value.truncated_cells),
+            },
+          }
+        : r)
+  },
 
   /**
    * POST /api/v5/compute/datasets — multipart upload (CSV/TSV/JSONL).

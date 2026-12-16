@@ -7,10 +7,13 @@ import {
   shortHash,
   type ComputeDataset,
   type ComputeOpInfo,
+  type ComputePreview,
   type ComputeResult,
   type ComputeRunOutcome,
 } from '../../lib/compute/compute'
 import type { ApiErrorKind } from '../../lib/api/result'
+import { useAppActions } from '../../lib/store/AppStore'
+import PlotlyChart from '../chat/renderers/PlotlyChart'
 
 // Final monolith Phase 3 — Compute: data-compute workbench over
 // /api/v5/compute/* (flag v5.data_compute). All state is backend truth via
@@ -160,10 +163,35 @@ function AggregateView({ output }: { output: Json }) {
     }
     return [...names].filter(n => n !== 'nulls' && n !== 'distinct')
   }, [groups])
+  const chart = useMemo(() => {
+    const metric = metricCols[0]
+    const aggregate = aggNames[0]
+    if (!metric || !aggregate || !groupBy.length) return null
+    const points = groups.flatMap(group => {
+      const key = isObj(group.key) ? group.key : {}
+      const metrics = isObj(group.metrics) ? group.metrics : {}
+      const values = isObj(metrics[metric]) ? metrics[metric] : {}
+      const value = asNum(values[aggregate])
+      return value === null ? [] : [{
+        label: groupBy.map(column => fmtVal(key[column])).join(' / '),
+        value,
+      }]
+    })
+    return points.length ? { metric, aggregate, points } : null
+  }, [aggNames, groupBy, groups, metricCols])
   return <div>
     <p className="muted" style={{ fontSize: 12 }}>
       group_by: {groupBy.join(', ') || '—'} · {String(output.group_count ?? groups.length)} groups
     </p>
+    {chart && <PlotlyChart spec={{
+      data: [{
+        type: 'bar',
+        x: chart.points.map(point => point.label),
+        y: chart.points.map(point => point.value),
+        name: `${chart.metric}.${chart.aggregate}`,
+      }],
+      layout: { title: { text: `${chart.metric}.${chart.aggregate} by ${groupBy.join(' / ')}` } },
+    }} />}
     <div className="table-scroll"><table className="rb-table">
       <thead><tr>
         {groupBy.map(c => <th key={c}>{c}</th>)}
@@ -227,11 +255,23 @@ function JsonFallback({ output }: { output: Json }) {
 export function ResultView({ result }: { result: ComputeResult }) {
   const op = result.manifest?.transformation_spec?.op ?? ''
   const output = result.output
+  const downloadResult = () => {
+    const url = URL.createObjectURL(new Blob(
+      [JSON.stringify(result, null, 2)],
+      { type: 'application/json;charset=utf-8' },
+    ))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${result.result_id || 'rama-compute-result'}.json`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   return <div>
     <div className="src-detail-head">
       <h3 className="panel-title-sm">Result</h3>
       {statusBadge(result.status)}
     </div>
+    <button type="button" className="btn s" onClick={downloadResult}>Download result JSON</button>
     <dl className="src-meta">
       <dt>result_id</dt><dd><code>{result.result_id}</code></dd>
       <dt>job_id</dt><dd><code>{result.job_id}</code></dd>
@@ -300,11 +340,18 @@ const POLL_MS = 2000
 const POLL_MAX = 60 // ~2 minutes of worker wait, then honest timeout
 
 export default function ComputePage() {
+  const { send } = useAppActions()
   const [ops, setOps] = useState<ComputeOpInfo[] | null>(null)
   const [opsErr, setOpsErr] = useState<string | null>(null)
   const [datasets, setDatasets] = useState<ComputeDataset[] | null>(null)
   const [listErr, setListErr] = useState<{ kind?: ApiErrorKind; msg: string } | null>(null)
   const [selected, setSelected] = useState<ComputeDataset | null>(null)
+  const [preview, setPreview] = useState<ComputePreview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewFilter, setPreviewFilter] = useState('')
+  const [dataQuestion, setDataQuestion] = useState('')
+  const [askingDataQuestion, setAskingDataQuestion] = useState(false)
 
   // register forms
   const [uploadName, setUploadName] = useState('')
@@ -380,11 +427,32 @@ export default function ComputePage() {
     })
   }, [load])
 
+  useEffect(() => {
+    let active = true
+    setPreview(null)
+    setPreviewError(null)
+    setPreviewFilter('')
+    if (!selected) {
+      setPreviewLoading(false)
+      return () => { active = false }
+    }
+    setPreviewLoading(true)
+    void compute.previewDataset(selected.dataset_id).then(result => {
+      if (!active) return
+      if (result.ok) setPreview(result.value)
+      else setPreviewError(errText(result.kind, 'Could not load the data preview.', result.message))
+    }).finally(() => {
+      if (active) setPreviewLoading(false)
+    })
+    return () => { active = false }
+  }, [selected?.dataset_id])
+
   const opInfo = useMemo(() => ops?.find(o => o.name === op) ?? null, [ops, op])
   const maxInputs = opInfo?.inputs?.max ?? 16
 
   const select = useCallback((d: ComputeDataset | null) => {
     setSelected(d)
+    setDataQuestion('')
     setRunPhase({ kind: 'idle' })
     setPollNote(null)
     setPicked(d ? new Set([d.dataset_id]) : new Set())
@@ -565,6 +633,84 @@ export default function ComputePage() {
   }
 
   const visible = useMemo(() => datasets ?? [], [datasets])
+  const filteredPreviewRows = useMemo(() => {
+    if (!preview) return []
+    const needle = previewFilter.trim().toLowerCase()
+    return needle
+      ? preview.rows.filter(row => Object.values(row).some(value => value.toLowerCase().includes(needle)))
+      : preview.rows
+  }, [preview, previewFilter])
+
+  const downloadPreviewCsv = () => {
+    if (!preview) return
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`
+    const csv = [
+      preview.columns.map(column => quote(column.name)).join(','),
+      ...preview.rows.map(row => preview.columns.map(column => quote(row[column.name] ?? '')).join(',')),
+    ].join('\r\n')
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${selected?.name || 'dataset'}-preview.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const askAboutDataset = async () => {
+    if (!selected || !preview || !dataQuestion.trim() || askingDataQuestion) return
+    setAskingDataQuestion(true)
+    setActionErr(null)
+    setNotice(null)
+    try {
+      const columns = preview.columns.slice(0, 20).map(column => ({
+        ...column,
+        name: column.name.slice(0, 80),
+      }))
+      const context: Record<string, unknown> = {
+        dataset: {
+          name: selected.name,
+          id: selected.dataset_id,
+          sha256: selected.sha256,
+          format: preview.format,
+          total_rows: preview.row_count,
+          columns,
+          sample_rows: [],
+          sample_is_truncated: preview.truncated,
+          omitted_columns: Math.max(0, preview.columns.length - columns.length),
+        },
+      }
+      const sampleRows: Record<string, string>[] = []
+      for (const row of preview.rows) {
+        sampleRows.push(Object.fromEntries(columns.map((column, index) => [
+          column.name,
+          (row[preview.columns[index]?.name ?? column.name] ?? '').slice(0, 500),
+        ])))
+        context.dataset = { ...(context.dataset as Record<string, unknown>), sample_rows: sampleRows }
+        if (JSON.stringify(context).length > 16000) {
+          sampleRows.pop()
+          context.dataset = { ...(context.dataset as Record<string, unknown>), sample_rows: sampleRows }
+          break
+        }
+      }
+      const sent = await send(
+        `Analyze "${selected.name}" for this question: ${dataQuestion.trim()}. Use the provided dataset context, show the transformation or reasoning, and do not claim the sample rows represent the full dataset.`,
+        undefined,
+        { attachmentsText: JSON.stringify(context), useKnowledge: false, depth: 'standard' },
+      )
+      if (sent) {
+        setDataQuestion('')
+        setNotice(`Question sent to Chat with ${sampleRows.length} preview rows from ${preview.row_count} total rows. The answer will be based on the bounded preview and must not be treated as a full-dataset computation.`)
+      } else {
+        setActionErr('The dataset question could not be sent to Chat.')
+      }
+    } catch (cause) {
+      setActionErr(cause instanceof Error
+        ? cause.message
+        : 'The dataset question could not be sent to Chat.')
+    } finally {
+      setAskingDataQuestion(false)
+    }
+  }
 
   return <div className="page sources-page">
     <header className="page-header-row">
@@ -685,6 +831,51 @@ export default function ComputePage() {
             <dt>version</dt><dd><code>{shortHash(selected.version, 16)}</code></dd>
             <dt>created</dt><dd>{fmtTime(selected.created_at)}</dd>
           </dl>
+
+          <h3 className="panel-title-sm">Validated data preview</h3>
+          {previewLoading && <p className="muted" role="status">Loading rows and validating columns…</p>}
+          {previewError && <div className="notice error" role="alert">{previewError}</div>}
+          {preview && <>
+            <p className="muted" style={{ fontSize: 12 }}>
+              Column types and empty-cell counts are checked across all {preview.row_count} rows.
+              Showing {preview.rows.length} preview rows{preview.truncated ? ' (sample only)' : ''}.
+              {preview.truncated_cells > 0 && ` ${preview.truncated_cells} long cells were truncated during import.`}
+            </p>
+            <div className="src-actions" style={{ alignItems: 'center' }}>
+              <input className="input" type="search" value={previewFilter}
+                onChange={event => setPreviewFilter(event.target.value)}
+                placeholder="Filter preview rows" aria-label="Filter preview rows" />
+              <button type="button" className="btn" onClick={downloadPreviewCsv}>
+                Download preview CSV
+              </button>
+            </div>
+            <div className="table-scroll">
+              <table className="rb-table">
+                <thead><tr>{preview.columns.map((column, index) => (
+                  <th key={`${column.name}-${index}`}>
+                    {column.name}<br /><small>{column.type} · {column.empty} empty</small>
+                  </th>
+                ))}</tr></thead>
+                <tbody>{filteredPreviewRows.map((row, rowIndex) => (
+                  <tr key={rowIndex}>{preview.columns.map((column, columnIndex) => (
+                    <td key={`${column.name}-${columnIndex}`}>{row[column.name] ?? ''}</td>
+                  ))}</tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <h3 className="panel-title-sm">Ask Rama about this dataset</h3>
+            <p className="muted" style={{ fontSize: 12 }}>
+              Opens Chat with validated column metadata and a bounded row sample. Use Compute operations below for exact whole-dataset statistics.
+            </p>
+            <textarea className="input" rows={3} value={dataQuestion}
+              onChange={event => setDataQuestion(event.target.value)}
+              placeholder="Ask a question about this data…" aria-label="Question about dataset" />
+            <button type="button" className="btn primary"
+              disabled={!dataQuestion.trim() || askingDataQuestion || previewLoading}
+              onClick={() => void askAboutDataset()}>
+              {askingDataQuestion ? 'Opening Chat…' : 'Ask Rama'}
+            </button>
+          </>}
 
           <h3 className="panel-title-sm">Run computation</h3>
           {ops === null && !opsErr && <p className="muted">Loading op catalog…</p>}
