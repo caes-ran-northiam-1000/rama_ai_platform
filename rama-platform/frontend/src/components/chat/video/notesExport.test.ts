@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseSrt, parseVtt } from "preview-kit";
 import {
-  cuesToSrt, cuesToVtt, escapeMarkdown, formatCueTime, notesToCues, notesToMarkdown, segmentsToCues,
+  cuesToSrt, cuesToVtt, escapeMarkdown, formatCueTime, notesToCues, notesToMarkdown,
+  sceneBriefToMarkdown, segmentsToCues,
 } from "./notesExport";
 
 describe("formatCueTime", () => {
@@ -88,5 +89,31 @@ describe("markdown export", () => {
 
   it("states plainly when there are no notes", () => {
     expect(notesToMarkdown("", [])).toBe("# Video notes\n\nNo notes yet.\n");
+  });
+
+  it("exports scenes with their nearest preceding frame, transcript, and saved notes", () => {
+    const report = sceneBriefToMarkdown("Clip", {
+      duration: 20,
+      scenes: [10, 5, 10],
+      frames: [
+        { timestamp: 4, data: "frame-a", mimeType: "image/jpeg" },
+        { timestamp: 9, data: "frame-b", mimeType: "image/jpeg" },
+      ],
+      segments: [
+        { start: 5, end: 7, text: "The speaker enters." },
+        { start: 10, end: 12, text: "A door closes." },
+      ],
+      transcript: "ignored raw transcript",
+      dropped: 0,
+    }, [
+      { id: "later", timestamp: 12, text: "Check the door" },
+      { id: "pending", timestamp: 8, text: "Not saved", pending: true },
+    ]);
+
+    expect(report).toContain("- **0:00:05**: Keyframe: 0:00:04. Transcript: The speaker enters.");
+    expect(report).toContain("- **0:00:10**: Keyframe: 0:00:09. Transcript: A door closes.");
+    expect(report).toContain("## Timestamped transcript\n\n- **0:00:05** The speaker enters.");
+    expect(report).toContain("- **0:00:12** Check the door");
+    expect(report).not.toContain("Not saved");
   });
 });

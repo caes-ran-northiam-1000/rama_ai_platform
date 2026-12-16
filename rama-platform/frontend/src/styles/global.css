@@ -562,6 +562,12 @@ img.brand-mark { display: block; object-fit: contain; background: transparent; }
 }
 .attachment-chip > button { flex: none; }
 .attachment-chip > button.text-button { position: relative; z-index: 2; }
+.attachment-route-details { flex-basis: 100%; min-width: 0; color: var(--muted); font-size: 11px; }
+.attachment-route-details[open] { min-width: 220px; max-width: 400px; }
+.attachment-route-details summary { cursor: pointer; }
+.attachment-route-details p { margin: 4px 0; white-space: normal; }
+.attachment-route-details ul { margin: 4px 0; padding-left: 18px; }
+.attachment-route-details li { white-space: normal; }
 
 .message-attachments {
   display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
@@ -2062,10 +2068,15 @@ html { scroll-behavior: smooth; }
 .mathplot-toolbar button { font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); }
 .mathplot-toolbar button:hover:not(:disabled) { color:var(--text); border-color:var(--accent-ring); }
 .mathplot-toolbar button:disabled { opacity:.5; cursor:not-allowed; }
-.cv-plotly-toolbar { display:flex; justify-content:flex-end; gap:6px; height:32px; }
+.cv-plotly-toolbar { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; min-height:32px; height:auto; padding-bottom:6px; }
 .cv-plotly-toolbar button { font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); }
 .cv-plotly-toolbar button:hover:not(:disabled) { color:var(--text); border-color:var(--accent-ring); }
 .cv-plotly-toolbar button:disabled { opacity:.5; cursor:not-allowed; }
+.cv-plotly-editor { display:grid; gap:8px; max-height:220px; overflow:auto; margin:4px 0 8px; padding:8px; border:1px solid var(--border); border-radius:8px; }
+.cv-plotly-editor label { display:grid; gap:6px; font-size:12px; }
+.cv-plotly-editor textarea { width:100%; min-height:140px; resize:vertical; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cv-plotly-editor button { justify-self:start; }
+.cv-plotly-editor p { margin:0; color:var(--muted); font-size:11px; }
 .chart-impl { height:320px; display:flex; flex-direction:column; }
 .chart-canvas { flex:1; min-height:0; width:100%; }
 .chart-impl .chart-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
@@ -3356,6 +3367,16 @@ html { scroll-behavior: smooth; }
 .voice-mode-transcript-label, .voice-mode-engine { display: grid; gap: 6px; margin: 14px 0; font-size: 0.85rem; font-weight: 600; }
 .voice-mode-transcript { resize: vertical; }
 .voice-mode-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0; }
+.voice-mode-segments { display: grid; gap: 8px; max-height: 220px; overflow: auto; margin: 12px 0; }
+.voice-mode-segments h3 { margin: 0; font-size: 0.85rem; }
+.voice-mode-segments > div { display: grid; border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
+.voice-mode-segments button { display: flex; gap: 10px; padding: 7px 9px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.voice-mode-segments button[aria-current="time"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.voice-mode-segments time { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.voice-mode-spoken-reply { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.65; }
+.voice-mode-spoken-reply h3 { margin: 0 0 6px; font-size: 0.85rem; }
+.voice-mode-spoken-reply p { margin: 0; }
+.voice-mode-spoken-reply [aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; }
 .voice-mode-note { margin: 18px 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
 .video-reviewer { display: grid; align-content: start; gap: 12px; }
 .video-reviewer > video { width: 100%; max-height: 52vh; background: #08090b; }

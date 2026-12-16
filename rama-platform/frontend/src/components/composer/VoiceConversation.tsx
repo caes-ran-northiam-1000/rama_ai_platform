@@ -1,11 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api/client'
-import { ttsBus, playTts } from '../../lib/ttsBus'
+import { ttsBus, playTts, ttsChunks } from '../../lib/ttsBus'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 
 type VoiceState = 'idle' | 'listening' | 'transcribing' | 'review' | 'thinking' | 'speaking'
+interface VoiceSegment {
+  start: number
+  end: number
+  text: string
+  speaker?: string
+}
 
 const engineOptions = ['piper', 'kokoro', 'macos', 'espeak'] as const
+
+function formatVoiceTime(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+function parseVoiceSegments(value: unknown): VoiceSegment[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    if (!item || typeof item !== 'object') return []
+    const row = item as Record<string, unknown>
+    const start = row.start
+    const end = row.end
+    if (typeof start !== 'number' || !Number.isFinite(start)
+      || typeof end !== 'number' || !Number.isFinite(end) || end < start
+      || typeof row.text !== 'string' || !row.text.trim()) return []
+    return [{
+      start: Math.max(0, start),
+      end: Math.max(start, end),
+      text: row.text.trim(),
+      ...(typeof row.speaker === 'string' ? { speaker: row.speaker } : {}),
+    }]
+  })
+}
 
 export default function VoiceConversation({ onClose }: { onClose: () => void }) {
   const actions = useAppActions()
@@ -19,9 +49,15 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
   const [mode, setMode] = useState<VoiceState>('idle')
   const [muted, setMuted] = useState(false)
   const [transcript, setTranscript] = useState('')
+  const [segments, setSegments] = useState<VoiceSegment[]>([])
+  const [sourceAudio, setSourceAudio] = useState<Blob | null>(null)
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [audioTime, setAudioTime] = useState(0)
   const [engine, setEngine] = useState(state.prefs.ttsEngine)
   const [error, setError] = useState('')
   const [waitingForReply, setWaitingForReply] = useState(false)
+  const [spokenReply, setSpokenReply] = useState('')
+  const [activeSpeechChunk, setActiveSpeechChunk] = useState<number | null>(null)
   const baselineMessage = useRef<string | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
@@ -29,6 +65,41 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
   const mutedRef = useRef(false)
   const sendingRef = useRef(false)
   const closedRef = useRef(false)
+  const audioRef = useRef<HTMLAudioElement>(null)
+
+  useEffect(() => {
+    if (!sourceAudio) {
+      setAudioUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(sourceAudio)
+    setAudioUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [sourceAudio])
+
+  const transcribeAudio = async (blob: Blob, filename: string) => {
+    setError('')
+    setSourceAudio(blob)
+    setSegments([])
+    setMode('transcribing')
+    try {
+      const result = await api.chat.mediaTranscribe(blob, filename)
+      if (closedRef.current) return
+      if (result.status !== 'ok' || typeof result.text !== 'string' || !result.text.trim()) {
+        setMode('idle')
+        setError(typeof result.error === 'string'
+          ? result.error : 'Speech could not be transcribed. Check that a speech engine is available.')
+        return
+      }
+      setTranscript(result.text.trim())
+      setSegments(parseVoiceSegments(result.segments))
+      setMode('review')
+    } catch {
+      if (closedRef.current) return
+      setMode('idle')
+      setError('Transcription failed. Check the connection and try again.')
+    }
+  }
 
   const stopCapture = useCallback(() => {
     if (recorder.current?.state === 'recording') recorder.current.stop()
@@ -65,11 +136,14 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
       && message.content.trim() && message.id !== baselineMessage.current)
     if (!reply) return
     setWaitingForReply(false)
+    setSpokenReply(reply.content)
+    setActiveSpeechChunk(null)
     setMode('speaking')
     void playTts(reply.content, {
       engine,
       voice: state.prefs.ttsVoice,
       fallback: state.prefs.ttsFallback,
+      onProgress: progress => setActiveSpeechChunk(progress?.index ?? null),
     }).then(() => {
       if (!closedRef.current) setMode('idle')
     }).catch(() => {
@@ -110,24 +184,7 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
           setError('No audio was captured. Try again.')
           return
         }
-        setMode('transcribing')
-        try {
-          const result = await api.chat.mediaTranscribe(blob, 'voice-turn.webm') as {
-            status?: string; text?: string; engine?: string; error?: string
-          }
-          if (closedRef.current) return
-          if (result.status !== 'ok' || !result.text?.trim()) {
-            setMode('idle')
-            setError(result.error || 'Speech could not be transcribed. Check that a speech engine is available.')
-            return
-          }
-          setTranscript(result.text.trim())
-          setMode('review')
-        } catch {
-          if (closedRef.current) return
-          setMode('idle')
-          setError('Transcription failed. Check the connection and try again.')
-        }
+        await transcribeAudio(blob, 'voice-turn.webm')
       }
       activeRecorder.start()
       setMode('listening')
@@ -168,6 +225,7 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
 
   const stopSpeaking = () => {
     ttsBus.stop()
+    setActiveSpeechChunk(null)
     setMode('idle')
   }
 
@@ -196,9 +254,46 @@ export default function VoiceConversation({ onClose }: { onClose: () => void }) 
       {mode === 'review' && <label className="voice-mode-transcript-label">Transcript
         <textarea className="input voice-mode-transcript" value={transcript} onChange={event => setTranscript(event.target.value)} rows={4} />
       </label>}
+      {audioUrl && <audio ref={audioRef} controls src={audioUrl}
+        onTimeUpdate={event => setAudioTime(event.currentTarget.currentTime)}
+        aria-label="Source audio playback" />}
+      {spokenReply && <section className="voice-mode-spoken-reply" aria-label="Spoken Rama response">
+        <h3>Rama’s response</h3>
+        <p>{ttsChunks(spokenReply).map((chunk, index) => <span
+          key={`${index}-${chunk}`}
+          aria-current={activeSpeechChunk === index ? 'true' : undefined}>
+          {chunk}{' '}
+        </span>)}</p>
+      </section>}
+      {mode === 'review' && segments.length > 0 && <section className="voice-mode-segments" aria-label="Timestamped transcript">
+        <h3>Timestamped transcript</h3>
+        <div>{segments.map((segment, index) => {
+          const active = audioTime >= segment.start && audioTime <= segment.end
+          return <button key={`${segment.start}-${index}`} type="button"
+            aria-current={active ? 'time' : undefined}
+            onClick={() => {
+              if (!audioRef.current) return
+              audioRef.current.currentTime = segment.start
+              void audioRef.current.play()
+            }}>
+            <time>{formatVoiceTime(segment.start)}</time>
+            <span>{segment.speaker ? `${segment.speaker}: ` : ''}{segment.text}</span>
+          </button>
+        })}</div>
+        {!segments.some(segment => segment.speaker) && <p className="voice-mode-note">Speaker labels are not available from this transcription engine.</p>}
+      </section>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="voice-mode-controls">
         {mode === 'idle' && <button className="btn primary" type="button" disabled={muted} onClick={() => void startCapture()}>Start listening</button>}
+        {mode === 'idle' && <label className="btn">
+          Upload audio
+          <input type="file" accept="audio/*" aria-label="Upload audio for transcription"
+            onChange={event => {
+              const file = event.target.files?.[0]
+              if (file) void transcribeAudio(file, file.name)
+              event.currentTarget.value = ''
+            }} hidden />
+        </label>}
         {mode === 'listening' && <button className="btn primary" type="button" onClick={stopCapture}>Stop &amp; transcribe</button>}
         {mode === 'review' && <button className="btn primary" type="button" disabled={!transcript.trim()} onClick={() => void sendTranscript()}>Send to Rama</button>}
         {mode === 'speaking' && <button className="btn" type="button" onClick={stopSpeaking}>Stop speaking</button>}

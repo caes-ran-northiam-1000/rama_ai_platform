@@ -5,8 +5,9 @@ import { buildVideoAskPayload } from "../askClaude/buildAskPayload";
 import { useVideoAnalysis } from "./useVideoAnalysis";
 import { useVideoNotes } from "./useVideoNotes";
 import { NOTE_MAX_LENGTH } from "./notesModel";
-import { cuesToSrt, cuesToVtt, downloadText, notesToCues, notesToMarkdown, segmentsToCues } from "./notesExport";
+import { cuesToSrt, cuesToVtt, downloadText, notesToCues, notesToMarkdown, sceneBriefToMarkdown, segmentsToCues } from "./notesExport";
 import styles from "./VideoReviewer.module.css";
+import { api } from "../../../lib/api/client";
 
 /**
  * Timeline review for a video: background analysis, keyframes, a transcript that follows
@@ -19,13 +20,21 @@ export function VideoReviewer({ session }: CompanionProps) {
   const notes = useVideoNotes(attachment.id);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
+  const [question, setQuestion] = useState("");
+  const [focusTimestamp, setFocusTimestamp] = useState<number | null>(null);
   const [timeDraft, setTimeDraft] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
+  const [briefStatus, setBriefStatus] = useState("");
+  const [briefError, setBriefError] = useState<string | null>(null);
 
   const ready = analysis.state.phase === "ready" ? analysis.state.analysis : null;
   const needle = query.trim().toLowerCase();
   const baseName = attachment.name.replace(/\.[^.]+$/, "") || "video";
+  const seekTo = (timestamp: number) => {
+    setFocusTimestamp(timestamp);
+    session.seek(timestamp);
+  };
 
   const frames = useMemo(
     () => (ready ? ready.frames.filter((f) => !needle || formatTime(f.timestamp).includes(needle)) : []),
@@ -61,12 +70,37 @@ export function VideoReviewer({ session }: CompanionProps) {
     else downloadText(`${baseName}-transcript.vtt`, "text/vtt", cuesToVtt(cues));
   };
 
+  const exportSceneBrief = () => {
+    if (!ready) return;
+    const markdown = sceneBriefToMarkdown(attachment.name, ready, notes.notes);
+    downloadText(`${baseName}-scene-brief.md`, "text/markdown", markdown);
+  };
+
+  const saveSceneBrief = async () => {
+    if (!ready) return;
+    setBriefError(null);
+    setBriefStatus("");
+    try {
+      await api.artifacts.create(
+        `${baseName} scene brief`,
+        "document",
+        sceneBriefToMarkdown(attachment.name, ready, notes.notes),
+      );
+      setBriefStatus("Scene brief saved to Files.");
+    } catch (cause) {
+      setBriefError(cause instanceof Error ? cause.message : "The scene brief could not be saved.");
+    }
+  };
+
   const askAboutVideo = async () => {
     if (!askClaude || askBusy) return;
     setAskBusy(true);
     setAskError(null);
     try {
-      await askClaude(buildVideoAskPayload({ attachment, analysis: ready, notes: notes.notes }));
+      await askClaude(buildVideoAskPayload({
+        attachment, analysis: ready, notes: notes.notes, question,
+        focusTimestamp,
+      }));
     } catch (cause) {
       setAskError(cause instanceof Error ? cause.message : "The video context could not be added to the composer.");
     } finally {
@@ -91,11 +125,25 @@ export function VideoReviewer({ session }: CompanionProps) {
           </>
         )}
         {askClaude && (
-          <button type="button" className={styles.button} onClick={() => void askAboutVideo()} disabled={askBusy}>
-            {askBusy ? "Preparing…" : "Ask Claude about this video"}
-          </button>
+          <form className={styles.row} onSubmit={event => {
+            event.preventDefault();
+            void askAboutVideo();
+          }}>
+            <label className="sr-only" htmlFor="video-review-question">Ask about this video</label>
+            <input id="video-review-question" className={styles.input} value={question}
+              onChange={event => setQuestion(event.target.value)}
+              placeholder="Ask a question about this video…" />
+            <button type="submit" className={styles.button} disabled={askBusy}>
+              {askBusy ? "Preparing…" : "Ask Rama"}
+            </button>
+          </form>
         )}
       </div>
+      {focusTimestamp !== null && <p className={styles.muted} role="status">
+        Q&amp;A focus: {formatTime(focusTimestamp)}{" "}
+        <button type="button" className={styles.button}
+          onClick={() => setFocusTimestamp(null)}>Clear focus</button>
+      </p>}
 
       {phase === "running" && (
         analysis.state.phase === "running" && analysis.state.progress !== null ? (
@@ -127,10 +175,21 @@ export function VideoReviewer({ session }: CompanionProps) {
             aria-label="Search video timeline"
           />
 
+          {ready.scenes.length > 0 && (
+            <div className={styles.transcript} aria-label="Clickable scene timeline">
+              {ready.scenes.map((time, index) => (
+                <button key={`${time}-${index}`} type="button" onClick={() => seekTo(time)}>
+                  <time>{formatTime(time)}</time>
+                  <span>Scene {index + 1}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {frames.length > 0 && (
             <div className={styles.keyframes} aria-label="Video keyframes">
               {frames.map((frame, index) => (
-                <button key={`${frame.timestamp}-${index}`} type="button" onClick={() => session.seek(frame.timestamp)}
+                <button key={`${frame.timestamp}-${index}`} type="button" onClick={() => seekTo(frame.timestamp)}
                   title={`Seek to ${formatTime(frame.timestamp)}`}>
                   <img src={`data:${frame.mimeType};base64,${frame.data}`} alt={`Keyframe at ${formatTime(frame.timestamp)}`} />
                   <span>{formatTime(frame.timestamp)}</span>
@@ -145,7 +204,7 @@ export function VideoReviewer({ session }: CompanionProps) {
                 const active = snapshot.time >= segment.start && snapshot.time <= segment.end;
                 return (
                   <button key={`${segment.start}-${index}`} type="button" aria-current={active ? "time" : undefined}
-                    onClick={() => session.seek(segment.start)}>
+                    onClick={() => seekTo(segment.start)}>
                     <time>{formatTime(segment.start)}</time>
                     <span>{segment.text}</span>
                   </button>
@@ -163,6 +222,16 @@ export function VideoReviewer({ session }: CompanionProps) {
               <button type="button" className={styles.button} onClick={() => exportTranscript("vtt")}>WebVTT</button>
             </div>
           )}
+          <div className={styles.row}>
+            <button type="button" className={styles.button} onClick={exportSceneBrief}>
+              Download scene brief
+            </button>
+            <button type="button" className={styles.button} onClick={() => void saveSceneBrief()}>
+              Save scene brief to Files
+            </button>
+          </div>
+          {briefStatus && <p className={styles.muted} role="status">{briefStatus}</p>}
+          {briefError && <p className={styles.error} role="alert">{briefError}</p>}
         </>
       )}
 
@@ -190,7 +259,7 @@ export function VideoReviewer({ session }: CompanionProps) {
           <ul className={styles.noteList}>
             {notes.notes.map((note) => (
               <li key={note.id} className={note.pending ? styles.pending : undefined}>
-                <button type="button" className={styles.text} onClick={() => session.seek(note.timestamp)}>
+                <button type="button" className={styles.text} onClick={() => seekTo(note.timestamp)}>
                   {formatTime(note.timestamp)}
                 </button>
                 <span className={styles.noteText}>{note.text}</span>

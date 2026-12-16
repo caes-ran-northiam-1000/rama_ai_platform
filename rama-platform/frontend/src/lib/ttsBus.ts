@@ -11,11 +11,13 @@ export interface TtsPrefs {
   voice?: string
   engine?: string
   fallback?: string
+  onProgress?: (progress: { index: number; total: number; text: string } | null) => void
 }
 
 let playing = false
 let actx: AudioContext | null = null
 let nodes: AudioBufferSourceNode[] = []
+const progressTimers: ReturnType<typeof setTimeout>[] = []
 let nextT = 0
 let cancelFlag = false
 let generation = 0 // stale-run guard
@@ -41,6 +43,7 @@ export function ttsChunks(t: string): string[] {
 function stopPlayback() {
   cancelFlag = true
   nodes.splice(0).forEach(n => { try { n.stop() } catch { /* noop */ } })
+  progressTimers.splice(0).forEach(timer => clearTimeout(timer))
   const c = actx
   actx = null
   if (c) void c.close().catch(() => {})
@@ -71,7 +74,7 @@ export async function playTts(text: string, prefs: TtsPrefs = {}): Promise<void>
     ramaApi.tts(chunks[i], prefs.voice || undefined, undefined,
                 prefs.engine, prefs.fallback || undefined)
       .then(r => r.url)
-  const schedule = async (url: string) => {
+  const schedule = async (url: string, index: number) => {
     const buf = await (await fetch(url)).arrayBuffer()
     const audio = await ctx.decodeAudioData(buf)
     const src = ctx.createBufferSource()
@@ -81,6 +84,10 @@ export async function playTts(text: string, prefs: TtsPrefs = {}): Promise<void>
     src.start(when)
     nextT = when + audio.duration
     nodes.push(src)
+    const delay = Math.max(0, (when - ctx.currentTime) * 1000)
+    progressTimers.push(setTimeout(() => {
+      if (alive()) prefs.onProgress?.({ index, total: chunks.length, text: chunks[index] ?? '' })
+    }, delay))
     return audio.duration
   }
 
@@ -95,7 +102,7 @@ export async function playTts(text: string, prefs: TtsPrefs = {}): Promise<void>
       if (!alive()) break
       if (!url) { failures++; continue }
       try {
-        await schedule(url)
+        await schedule(url, i)
         failures = 0
         if (!started) { started = true; setPlaying(true) }
       } catch {
@@ -111,9 +118,11 @@ export async function playTts(text: string, prefs: TtsPrefs = {}): Promise<void>
   } finally {
     if (gen === generation) {
       nodes = []
+      progressTimers.splice(0).forEach(timer => clearTimeout(timer))
       actx = null
       void ctx.close().catch(() => {})
       setPlaying(false)
+      prefs.onProgress?.(null)
     }
   }
   if (failures >= chunks.length && chunks.length) {

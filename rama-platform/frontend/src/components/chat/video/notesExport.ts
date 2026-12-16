@@ -105,6 +105,49 @@ export function notesToMarkdown(title: string, notes: readonly VideoNote[]): str
   return `${heading}\n\n${lines.join("\n")}\n`;
 }
 
+export function sceneBriefToMarkdown(
+  title: string,
+  analysis: VideoAnalysis,
+  notes: readonly VideoNote[],
+): string {
+  const heading = escapeMarkdown(title.replace(/\r?\n/g, " ").trim() || "Video scene brief");
+  const scenes = [...new Set(analysis.scenes)].sort((a, b) => a - b);
+  const sceneLines = scenes.length
+    ? scenes.map((time, index) => {
+        const next = scenes[index + 1] ?? analysis.duration;
+        const frame = analysis.frames.reduce<typeof analysis.frames[number] | null>(
+          (best, candidate) =>
+            candidate.timestamp <= time && (!best || candidate.timestamp > best.timestamp)
+              ? candidate
+              : best,
+          null,
+        );
+        const transcript = analysis.segments
+          .filter((segment) => segment.start < next && segment.end >= time)
+          .map((segment) => escapeMarkdown(segment.text.replace(/\s+/g, " ").trim()))
+          .filter(Boolean);
+        const detail = [
+          frame ? `Keyframe: ${formatNoteTime(frame.timestamp)}.` : "",
+          transcript.length ? `Transcript: ${transcript.join(" ")}` : "",
+        ].filter(Boolean).join(" ");
+        return `- **${formatNoteTime(time)}**${detail ? `: ${detail}` : ""}`;
+      })
+    : ["- No scene changes were detected."];
+  const validNotes = notes
+    .filter((note) => !note.pending)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const noteLines = validNotes.length
+    ? validNotes.map((note) => `- **${formatNoteTime(note.timestamp)}** ${escapeMarkdown(note.text).replace(/\r?\n/g, " ")}`)
+    : ["- No reviewer notes."];
+  const transcriptLines = analysis.segments.length
+    ? analysis.segments.map((segment) =>
+        `- **${formatNoteTime(segment.start)}** ${escapeMarkdown(segment.text.replace(/\s+/g, " ").trim())}`)
+    : ["- No timestamped transcript is available."];
+
+  return `# ${heading} - Scene brief\n\nDuration: ${formatNoteTime(analysis.duration)}\n\n## Scenes\n\n${sceneLines.join("\n")}\n\n## Timestamped transcript\n\n${transcriptLines.join("\n")}\n\n## Reviewer notes\n\n${noteLines.join("\n")}\n`;
+}
+
 /** Triggers a browser download for generated text. Revokes the URL after the click lands. */
 export function downloadText(filename: string, mimeType: string, content: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: `${mimeType};charset=utf-8` }));
