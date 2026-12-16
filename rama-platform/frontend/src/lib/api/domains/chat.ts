@@ -245,6 +245,40 @@ export const chatApi = {
     if (!res.ok) throw await parseError(res)
     return res.json()
   },
+  async mediaGenerateImage(body: {
+    prompt: string
+    profile_id: string
+    model?: string
+    size?: string
+    n?: number
+  }): Promise<Record<string, unknown>> {
+    return rama('/api/media/images/generations', {
+      method: 'POST',
+      body,
+      timeoutMs: LONG_TIMEOUT_MS,
+    })
+  },
+  async mediaEditImage(file: File, body: {
+    prompt: string
+    profile_id: string
+    model?: string
+    size?: string
+  }): Promise<Record<string, unknown>> {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('prompt', body.prompt)
+    fd.append('profile_id', body.profile_id)
+    if (body.model) fd.append('model', body.model)
+    if (body.size) fd.append('size', body.size)
+    const res = await timedFetch('/api/media/images/edits', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders(false),
+      body: fd,
+    }, LONG_TIMEOUT_MS)
+    if (!res.ok) throw await parseError(res)
+    return res.json()
+  },
   async mediaDocumentText(file: File): Promise<Record<string, unknown>> {
     const fd = new FormData()
     fd.append('file', file)

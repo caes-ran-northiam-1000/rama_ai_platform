@@ -1,0 +1,15 @@
+.root { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; font-size: 13px; }
+.imageViewport { position: relative; width: fit-content; max-width: 100%; line-height: 0; }
+.imageViewport img { display: block; max-width: 100%; max-height: 55vh; object-fit: contain; }
+.region { position: absolute; padding: 0; border: 1px solid rgba(25, 115, 232, .8); background: rgba(25, 115, 232, .08); cursor: pointer; }
+.region.active { border: 2px solid #ff2d55; background: rgba(255, 45, 85, .15); }
+.region:focus-visible, .textRegions button:focus-visible, .download:focus-visible { outline: 2px solid #6b8afd; outline-offset: 2px; }
+.status, .error, .provenance { margin: 0; color: var(--muted, #777); overflow-wrap: anywhere; }
+.error { color: #c0392b; }
+.textRegions { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
+.textRegions button { display: inline-flex; gap: 6px; align-items: baseline; padding: 4px 7px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.textRegions button[aria-pressed="true"], .selectedText { background: rgba(107, 138, 253, .16) !important; border-color: #6b8afd !important; }
+.textRegions small { color: var(--muted, #777); font-size: 10px; }
+.download { align-self: flex-start; padding: 5px 9px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.askForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.question { flex: 1 1 240px; min-width: 0; padding: 7px 9px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; background: var(--surface, transparent); color: inherit; font: inherit; }

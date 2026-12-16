@@ -1,0 +1,13 @@
+.root { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; padding: 14px; border: 1px solid var(--border,#e7e5e4); border-radius: 10px; background: var(--surface,#fff); }
+.root h2 { margin: 0; font-size: 15px; }
+.note, .route, .error { margin: 0; color: var(--muted,#78716c); font-size: 12px; }
+.route { color: var(--text,#292524); }
+.error { color: #c0392b; }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.field textarea, .field select, .field input { max-width: 100%; padding: 7px; border: 1px solid var(--border,#e7e5e4); border-radius: 6px; background: var(--surface,#fff); color: var(--text,#292524); font: inherit; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.results { display: flex; flex-wrap: wrap; gap: 12px; }
+.results figure { display: flex; flex: 1 1 220px; flex-direction: column; gap: 7px; min-width: 0; max-width: 420px; margin: 0; }
+.results img { display: block; width: 100%; max-height: 360px; object-fit: contain; border: 1px solid var(--border,#e7e5e4); border-radius: 7px; }
+.results figcaption { color: var(--muted,#78716c); font-size: 11px; }
+.results a { text-decoration: none; }

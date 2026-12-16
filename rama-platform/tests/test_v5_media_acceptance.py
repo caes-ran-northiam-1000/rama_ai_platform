@@ -9,11 +9,84 @@ from pathlib import Path
 import pytest
 
 from rama_server.v5.media import (_engine_status, _whisper_model,
-                                  transcribe_audio)
+                                  _parse_ocr_tsv, transcribe_audio)
 from conftest import register
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "multimodal"
+
+
+def test_ocr_tsv_returns_normalized_regions_and_decimal_confidence():
+    tsv = (
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+        "1\t1\t0\t0\t0\t0\t0\t0\t100\t50\t-1\t\n"
+        "5\t1\t1\t1\t1\t1\t90\t-2\t30\t12\t80.5\tRama\n"
+        "5\t1\t1\t1\t1\t2\t10\t10\t0\t5\t99\tbad\n"
+        "5\t1\t1\t1\t1\t3\t5\t5\t10\t10\t-1\tinvalid\n"
+    )
+
+    confidence, regions, image_width, image_height = _parse_ocr_tsv(tsv)
+
+    assert (image_width, image_height) == (100, 50)
+    assert confidence == 80.5
+    assert regions == [{
+        "text": "Rama",
+        "x": 0.9,
+        "y": 0.0,
+        "width": 0.1,
+        "height": 0.24,
+        "confidence": 80.5,
+    }]
+
+
+def test_authenticated_image_routes_use_only_capable_selected_provider(client, monkeypatch):
+    from contextlib import asynccontextmanager
+    from rama_server.routers import openai
+
+    calls = []
+
+    class ImageProvider:
+        name = "openai"
+
+        async def generate_image(self, prompt, **kwargs):
+            calls.append(("generate", prompt, kwargs))
+            return {"data": [{"b64_json": "aGVsbG8=", "mime_type": "image/png"}]}
+
+        async def edit_image(self, prompt, image, **kwargs):
+            calls.append(("edit", prompt, image, kwargs))
+            return {"data": [{"b64_json": "ZWRpdA==", "mime_type": "image/png"}]}
+
+    backend = ImageProvider()
+    monkeypatch.setattr(
+        type(client.app.state.models),
+        "current_backend",
+        property(lambda _self: backend),
+    )
+
+    @asynccontextmanager
+    async def selected_profile(_request, _user_id, profile_id):
+        assert profile_id == "image-profile"
+        yield None
+
+    monkeypatch.setattr(openai, "_media_profile", selected_profile)
+    user = register(client, "imageprovider")
+
+    generated = user.req("POST", "/api/media/images/generations", json={
+        "prompt": "A blue mountain",
+        "profile_id": "image-profile",
+    })
+    edited = user.req(
+        "POST", "/api/media/images/edits",
+        files={"file": ("source.png", b"source-image", "image/png")},
+        data={"prompt": "Make the sky orange", "profile_id": "image-profile"},
+    )
+
+    assert generated.status_code == 200, generated.text
+    assert generated.json()["data"][0]["b64_json"] == "aGVsbG8="
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["data"][0]["b64_json"] == "ZWRpdA=="
+    assert calls[0][0:2] == ("generate", "A blue mountain")
+    assert calls[1][0:3] == ("edit", "Make the sky orange", b"source-image")
 
 
 def test_stt_availability_requires_engine_and_model(monkeypatch):

@@ -589,6 +589,34 @@ class OpenAICompatBackend(ModelBackend):
         except httpx.HTTPError as exc:
             raise BackendError(f"Image generation request failed: {exc}") from exc
 
+    async def edit_image(
+        self, prompt: str, image: bytes, *, filename: str = "image.png",
+        media_type: str = "image/png", model: str = "gpt-image-1",
+        size: str = "1024x1024",
+    ) -> dict[str, Any]:
+        """Edit an uploaded image through an OpenAI-compatible image-edit API."""
+        if not prompt.strip() or not image:
+            raise BackendError("Image editing requires a prompt and a non-empty image.")
+        if media_type not in {"image/png", "image/jpeg", "image/webp"}:
+            raise BackendError("Image editing supports PNG, JPEG, and WebP files.")
+        if size not in {"256x256", "512x512", "1024x1024", "1536x1024", "1024x1536"}:
+            raise BackendError("Unsupported image size.")
+        try:
+            response = await self.client.post(
+                "/images/edits",
+                data={"model": model, "prompt": prompt, "size": size},
+                files={"image": (filename, image, media_type)},
+            )
+            if response.status_code >= 400:
+                raise BackendError(
+                    f"Image editing HTTP {response.status_code}: {response.text[:500]}")
+            result = response.json()
+            if not isinstance(result, dict) or not isinstance(result.get("data"), list):
+                raise BackendError("Image editing provider returned an invalid response.")
+            return result
+        except httpx.HTTPError as exc:
+            raise BackendError(f"Image editing request failed: {exc}") from exc
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embedding_model:
             raise BackendError("No embedding model configured for this backend.")

@@ -67,6 +67,12 @@ export const api = {
     }) => ramaApi.attachmentRoutePlan(body),
     mediaVisionHealth: () => ramaApi.mediaVisionHealth(),
     mediaOcr: (file: File) => ramaApi.mediaOcr(file),
+    mediaGenerateImage: (body: { prompt: string; profile_id: string;
+      model?: string; size?: string; n?: number }) =>
+      ramaApi.mediaGenerateImage(body),
+    mediaEditImage: (file: File, body: { prompt: string; profile_id: string;
+      model?: string; size?: string }) =>
+      ramaApi.mediaEditImage(file, body),
     mediaDocumentText: (file: File) => ramaApi.mediaDocumentText(file),
     uploadAttachment: (file: File): Promise<MessageAttachment> =>
       ramaApi.uploadAttachment(file),
@@ -209,6 +215,8 @@ export const api = {
     exportUrl: (id: string, format: string) =>
       ramaApi.documentExportUrl(id, format),
     revisions: (id: string) => ramaApi.listDocumentRevisions(id),
+    getRevision: (id: string, revision: number) =>
+      ramaApi.getDocumentRevision(id, revision),
     restore: (id: string, revision: number) =>
       ramaApi.restoreDocumentRevision(id, revision)
   },
@@ -260,8 +268,9 @@ export const api = {
   artifacts: {
     list: (params?: { appId?: string; limit?: number; offset?: number }): Promise<Artifact[]> =>
       ramaApi.listArtifacts(params),
-    create: (title: string, kind: Artifact['kind'], content: string): Promise<Artifact> =>
-      ramaApi.createArtifact(title, kind, content),
+    create: (title: string, kind: Artifact['kind'], content: string,
+      spec?: Record<string, unknown>): Promise<Artifact> =>
+      ramaApi.createArtifact(title, kind, content, spec),
     upsert: (artifact: Artifact): Promise<Artifact> => ramaApi.upsertArtifact(artifact),
     saveVersion: (artifactId: string, content: string, label?: string): Promise<Artifact> =>
       ramaApi.saveArtifactVersion(artifactId, content, label),

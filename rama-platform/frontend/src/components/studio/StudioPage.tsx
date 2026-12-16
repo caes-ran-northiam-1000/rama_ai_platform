@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppActions, useAppState } from '../../lib/store/AppStore'
 import StudioDocuments from './StudioDocuments'
+import StudioImageGeneration from './StudioImageGeneration'
 import { resourcesApi, type StudioResource, type ResourceType } from '../../lib/studio/resources'
 
 // Studio IA (MA report 01): Overview | Create | Explore | Resources | Execute | Review
@@ -112,6 +113,7 @@ export default function StudioPage() {
             resource contract exists — they are labeled as such and never presented as durable.
           </HonestNote>
           <StudioDocuments />
+          <StudioImageGeneration />
           <h2 className="section-title">Local drafts (browser-only)</h2>
           <HonestNote>
             Code templates, prompts, recipes and directions you sketch here stay in this

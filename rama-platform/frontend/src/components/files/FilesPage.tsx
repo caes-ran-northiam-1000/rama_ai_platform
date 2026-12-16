@@ -339,9 +339,22 @@ export default function FilesPage() {
               </button>
             </header>
             <p>Updated {formatDate(selectedArtifact.updatedAt)}</p>
-            <pre>{selectedArtifact.content.slice(0, 20_000)}</pre>
-            {selectedArtifact.content.length > 20_000
-              && <small>Preview limited to the first 20,000 characters.</small>}
+            {selectedArtifact.kind === 'image' && selectedArtifact.content.startsWith('data:image/')
+              ? (
+                <div className="files-image-preview">
+                  <img src={selectedArtifact.content} alt={selectedArtifact.title} />
+                  <a className="btn s" href={selectedArtifact.content} download={selectedArtifact.title}>
+                    Download image
+                  </a>
+                  {selectedArtifact.spec && <small>Provenance: {JSON.stringify(selectedArtifact.spec)}</small>}
+                </div>
+              ) : (
+                <>
+                  <pre>{selectedArtifact.content.slice(0, 20_000)}</pre>
+                  {selectedArtifact.content.length > 20_000
+                    && <small>Preview limited to the first 20,000 characters.</small>}
+                </>
+              )}
             <button
               type="button"
               className="btn s"

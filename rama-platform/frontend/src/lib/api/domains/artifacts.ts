@@ -15,7 +15,8 @@ export const artifactApi = {
     const res = await rama<{ artifacts?: Artifact[] }>(`/api/v5/artifact-store${qs ? `?${qs}` : ''}`)
     return Array.isArray(res.artifacts) ? res.artifacts : []
   },
-  async createArtifact(title: string, kind: Artifact['kind'], content: string): Promise<Artifact> {
+  async createArtifact(title: string, kind: Artifact['kind'], content: string,
+    spec?: Record<string, unknown>): Promise<Artifact> {
     const now = new Date().toISOString()
     const res = await rama<{ artifact: Artifact }>('/api/v5/artifact-store', {
       method: 'POST',
@@ -23,6 +24,7 @@ export const artifactApi = {
         title,
         kind,
         content,
+        spec: spec ?? {},
         updatedAt: now,
         versions: [{ content, savedAt: now }],
       },

@@ -11,7 +11,7 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,14 @@ class DocumentScope(BaseModel):
     document_id: str = Field(min_length=1, max_length=128)
     page: int | None = Field(default=None, ge=1)
     quote: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
+class MediaImageGenerationBody(BaseModel):
+    model: str = Field(default="gpt-image-1", max_length=200)
+    prompt: str = Field(min_length=1, max_length=20000)
+    n: int = Field(default=1, ge=1, le=4)
+    size: str = Field(default="1024x1024", pattern=r"^(256x256|512x512|1024x1024|1536x1024|1024x1536)$")
+    profile_id: str | None = Field(default=None, max_length=80)
 
 
 @router.get("/api/media/vision-health")
@@ -2418,6 +2426,57 @@ async def media_ocr(request: Request, p: Principal = Depends(require_verified)) 
         return {"status": "error", "error": "File exceeds 25 MB limit."}
     return await asyncio.to_thread(
         ocr_image, data, getattr(upload, "filename", "") or "image.png")
+
+
+@router.post("/api/media/images/generations")
+async def media_generate_images(
+        body: MediaImageGenerationBody, request: Request,
+        p: Principal = Depends(require_verified)) -> dict:
+    from .openai import _check_media_rate_limit, _media_profile, _supports_media_operation
+
+    _check_media_rate_limit(request, p.user_id)
+    async with _media_profile(request, p.user_id, body.profile_id):
+        backend = request.app.state.models.current_backend
+        generate = getattr(backend, "generate_image", None)
+        if not _supports_media_operation(backend, "generate_image"):
+            raise HTTPException(501, "The selected model provider does not support image generation.")
+        try:
+            return await generate(body.prompt, model=body.model, size=body.size, n=body.n)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from None
+
+
+@router.post("/api/media/images/edits")
+async def media_edit_image(
+        request: Request,
+        file: UploadFile = File(...),
+        prompt: str = Form(..., min_length=1, max_length=20000),
+        model: str = Form(default="gpt-image-1", max_length=200),
+        size: str = Form(default="1024x1024", pattern=r"^(256x256|512x512|1024x1024|1536x1024|1024x1536)$"),
+        profile_id: str | None = Form(default=None, max_length=80),
+        p: Principal = Depends(require_verified)) -> dict:
+    from .openai import _check_media_rate_limit, _media_profile, _supports_media_operation
+
+    _check_media_rate_limit(request, p.user_id)
+    image = await file.read(25 * 1024 * 1024 + 1)
+    if not image:
+        raise HTTPException(400, "Image file is empty.")
+    if len(image) > 25 * 1024 * 1024:
+        raise HTTPException(413, "Image exceeds the 25 MB upload limit.")
+    media_type = (file.content_type or "").lower()
+    if media_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise HTTPException(415, "Image editing supports PNG, JPEG, and WebP files.")
+    async with _media_profile(request, p.user_id, profile_id):
+        backend = request.app.state.models.current_backend
+        edit = getattr(backend, "edit_image", None)
+        if not _supports_media_operation(backend, "edit_image"):
+            raise HTTPException(501, "The selected model provider does not support image editing.")
+        try:
+            return await edit(
+                prompt, image, filename=file.filename or "image.png",
+                media_type=media_type, model=model, size=size)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from None
 
 
 @router.post("/api/media/document-text")

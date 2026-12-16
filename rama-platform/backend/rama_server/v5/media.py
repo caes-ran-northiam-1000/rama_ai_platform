@@ -20,6 +20,7 @@ Engines:
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
 import io
 import json
@@ -65,6 +66,54 @@ _SRT_TIMECODE = re.compile(
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _parse_ocr_tsv(tsv: str) -> tuple[float | None, list[dict[str, Any]], int, int]:
+    reader = csv.DictReader(io.StringIO(tsv), delimiter="\t")
+    rows = list(reader)
+    page = next((row for row in rows if row.get("level") == "1"), {})
+    try:
+        image_width = max(0, int(page.get("width", "0")))
+        image_height = max(0, int(page.get("height", "0")))
+    except (TypeError, ValueError):
+        image_width = image_height = 0
+
+    confidence_values: list[float] = []
+    regions: list[dict[str, Any]] = []
+    if image_width and image_height:
+        for row in rows:
+            if row.get("level") != "5":
+                continue
+            text = (row.get("text") or "").strip()
+            try:
+                left = int(row["left"])
+                top = int(row["top"])
+                width = int(row["width"])
+                height = int(row["height"])
+                confidence = float(row["conf"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not text or width <= 0 or height <= 0 or confidence < 0:
+                continue
+            left = min(max(0, left), image_width)
+            top = min(max(0, top), image_height)
+            width = min(width, image_width - left)
+            height = min(height, image_height - top)
+            if width <= 0 or height <= 0:
+                continue
+            confidence_values.append(confidence)
+            regions.append({
+                "text": text,
+                "x": round(left / image_width, 6),
+                "y": round(top / image_height, 6),
+                "width": round(width / image_width, 6),
+                "height": round(height / image_height, 6),
+                "confidence": round(confidence, 1),
+            })
+            if len(regions) >= 1000:
+                break
+    confidence = round(sum(confidence_values) / len(confidence_values), 1) if confidence_values else None
+    return confidence, regions, image_width, image_height
 
 
 _BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
@@ -493,25 +542,22 @@ def ocr_image(data: bytes, filename: str) -> dict[str, Any]:
         if proc.returncode != 0:
             return {"status": "error",
                     "error": proc.stderr.decode("utf-8", "replace")[:300] or "OCR failed."}
-        # tesseract TSV gives per-word confidence; use stdout text + a
-        # coarse confidence from tsv if available
+        # Tesseract TSV gives normalized word boxes for the annotation view.
         conf = None
-        try:
-            tsv = subprocess.run(
-                [st["tesseract"], tmp_path, "stdout", "tsv"],
-                capture_output=True, timeout=TESSERACT_TIMEOUT)
-            confs = [float(line.split("\t")[10]) for line in
-                     tsv.stdout.decode("utf-8", "replace").splitlines()[1:]
-                     if len(line.split("\t")) > 10
-                     and line.split("\t")[10].strip().isdigit()
-                     and float(line.split("\t")[10]) >= 0]
-            if confs:
-                conf = round(sum(confs) / len(confs), 1)
-        except Exception:
-            pass
+        regions: list[dict[str, Any]] = []
+        image_width = image_height = 0
+        tsv = subprocess.run(
+            [st["tesseract"], tmp_path, "stdout", "tsv"],
+            capture_output=True, timeout=TESSERACT_TIMEOUT)
+        if tsv.returncode == 0:
+            conf, regions, image_width, image_height = _parse_ocr_tsv(
+                tsv.stdout[:1_000_000].decode("utf-8", "replace"))
         return {"status": "ok", "text": text[:50000],
                 "engine": "tesseract", "location": "local",
                 "confidence": conf,
+                "regions": regions,
+                "image_width": image_width,
+                "image_height": image_height,
                 "content_hash": original_hash,
                 "persisted": False,
                 "chars": len(text)}

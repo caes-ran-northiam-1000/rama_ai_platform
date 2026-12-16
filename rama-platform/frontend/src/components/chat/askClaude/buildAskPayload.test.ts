@@ -78,6 +78,49 @@ describe("buildVideoAskPayload", () => {
     expect(payload.images).toHaveLength(ASK_LIMITS.maxImages);
   });
 
+  it("labels sampled images with their timestamps and limits claims to those frames", () => {
+    const payload = buildVideoAskPayload({
+      attachment: clip,
+      analysis: analysis({
+        scenes: [2, 17],
+        frames: [
+          { timestamp: 2, data: "opening", mimeType: "image/jpeg" },
+          { timestamp: 17, data: "ending", mimeType: "image/jpeg" },
+        ],
+      }),
+      notes: [],
+    });
+
+    expect(payload.text).toContain("Image 1: keyframe at 0:00:02");
+    expect(payload.text).toContain("Image 2: keyframe at 0:00:17");
+    expect(payload.text).toContain("do not infer events between sampled frames");
+    expect(payload.text).toContain("Detected scene changes near 0:00:02, 0:00:17");
+  });
+
+  it("prioritizes the nearest frame and transcript segment for a focused timestamp", () => {
+    const payload = buildVideoAskPayload({
+      attachment: clip,
+      analysis: analysis({
+        frames: [
+          { timestamp: 2, data: "early", mimeType: "image/jpeg" },
+          { timestamp: 11, data: "focus", mimeType: "image/jpeg" },
+          { timestamp: 19, data: "late", mimeType: "image/jpeg" },
+        ],
+        segments: [
+          { start: 10, end: 12, text: "A person opens the door." },
+          { start: 17, end: 18, text: "The person leaves." },
+        ],
+      }),
+      notes: [],
+      question: "What happens at the selected point?",
+      focusTimestamp: 11,
+    });
+    expect(payload.images[0]?.data).toBe("focus");
+    expect(payload.text).toContain("Question focus: 0:00:11");
+    expect(payload.text).toContain("[0:00:10] A person opens the door.");
+    expect(payload.text).toContain("[0:00:17] The person leaves.");
+  });
+
   it("says plainly when a clip has no speech", () => {
     const payload = buildVideoAskPayload({ attachment: clip, analysis: analysis(), notes: [] });
     expect(payload.text).toContain("No speech transcript was available");
@@ -97,6 +140,18 @@ describe("buildFileAskPayload", () => {
     });
     expect(payload.text).toContain("hello world");
     expect(payload.images).toEqual([]);
+  });
+
+  it("passes selected OCR evidence separately from the general image excerpt", () => {
+    const payload = buildFileAskPayload({
+      attachment: { id: "i1", name: "diagram.png", media_type: "image/png", size: 12 },
+      textExcerpt: "Title: Flow",
+      question: "What does this label mean?",
+      selectedEvidence: 'OCR text "Start" at normalized image bounds x=0.1, y=0.2.',
+    });
+    expect(payload.text).toContain("What does this label mean?");
+    expect(payload.text).toContain("Selected evidence:");
+    expect(payload.text).toContain('OCR text "Start"');
   });
 
   it("works without any text, for binary files", () => {

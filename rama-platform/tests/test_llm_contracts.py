@@ -575,8 +575,8 @@ def test_openai_compatible_media_operations_validate_and_normalize_responses():
             self.path = path
 
         def json(self):
-            if self.path == "/images/generations":
-                return {"data": [{"url": "https://images.example/test.png"}]}
+            if self.path in {"/images/generations", "/images/edits"}:
+                return {"data": [{"b64_json": "aGVsbG8=", "mime_type": "image/png"}]}
             return {"text": "recognized speech"}
 
     class Client:
@@ -597,14 +597,19 @@ def test_openai_compatible_media_operations_validate_and_normalize_responses():
         audio, media_type = await backend.synthesize_speech(
             "Hello Rama", voice="alloy", response_format="mp3")
         image = await backend.generate_image("A mountain landscape", n=2)
+        edited = await backend.edit_image(
+            "Make it sunset", b"png-data", filename="source.png")
         assert transcript["text"] == "recognized speech"
         assert audio == b"mp3-data" and media_type == "audio/mpeg"
-        assert image["data"] == [{"url": "https://images.example/test.png"}]
+        assert image["data"][0]["b64_json"] == "aGVsbG8="
+        assert edited["data"][0]["mime_type"] == "image/png"
         assert backend.client.calls[0][0] == "/audio/transcriptions"
         assert backend.client.calls[0][1]["files"]["file"][0] == "clip.wav"
         assert backend.client.calls[1][0] == "/audio/speech"
         assert backend.client.calls[2][0] == "/images/generations"
         assert backend.client.calls[2][1]["json"]["n"] == 2
+        assert backend.client.calls[3][0] == "/images/edits"
+        assert backend.client.calls[3][1]["files"]["image"][0] == "source.png"
 
     asyncio.run(scenario())
 
@@ -619,6 +624,10 @@ def test_openai_compatible_media_operations_reject_invalid_inputs():
             await backend.synthesize_speech(" ")
         with pytest.raises(BackendError, match="between 1 and 4"):
             await backend.generate_image("a cat", n=5)
+        with pytest.raises(BackendError, match="non-empty image"):
+            await backend.edit_image("edit", b"")
+        with pytest.raises(BackendError, match="supports PNG"):
+            await backend.edit_image("edit", b"image", media_type="image/gif")
 
     asyncio.run(scenario())
 
