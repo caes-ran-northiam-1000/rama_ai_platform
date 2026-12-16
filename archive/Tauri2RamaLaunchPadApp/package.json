@@ -1,0 +1,13 @@
+{
+  "name": "rama-launchpad",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "ui:build": "pnpm -C ui build",
+    "ui:typecheck": "pnpm -C ui typecheck",
+    "core:test": "cargo test --workspace",
+    "app:build": "pnpm -C ui build && cargo tauri build"
+  }
+}

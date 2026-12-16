@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rama.local/launchpad/apps.schema.json",
+  "title": "Rama Launchpad app entry",
+  "description": "One [[app]] table in apps.toml, or one entry in the user overlay's add list (~/.rama_launchpad/apps.json).",
+  "type": "object",
+  "required": ["key", "name", "kind"],
+  "additionalProperties": false,
+  "properties": {
+    "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "glyph": { "type": "string" },
+    "desc": { "type": "string" },
+    "kind": { "enum": ["app", "web", "service", "terminal", "daemonload", "link"] },
+    "section": { "type": "string" },
+    "cmd": { "type": "array", "items": { "type": "string" } },
+    "cwd": { "type": "string" },
+    "env": { "type": "object", "additionalProperties": { "type": "string" } },
+    "url": { "type": "string" },
+    "probe": { "type": "string" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "process_pattern": { "type": "string" },
+    "depends_on": { "type": "array", "items": { "type": "string" } },
+    "external_stop": { "type": "boolean" },
+    "stop": { "type": "boolean" },
+    "enabled": { "type": "boolean" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "enum": ["app", "web", "service"] } } },
+      "then": { "required": ["cmd"], "properties": { "cmd": { "minItems": 1 } } }
+    }
+  ]
+}

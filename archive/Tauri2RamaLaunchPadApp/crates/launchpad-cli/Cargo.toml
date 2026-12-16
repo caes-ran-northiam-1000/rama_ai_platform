@@ -1,0 +1,17 @@
+[package]
+name = "launchpad-cli"
+description = "Headless Rama Launchpad (binary: rama-launchpad)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rama-launchpad"
+path = "src/main.rs"
+
+[dependencies]
+launchpad-core = { path = "../launchpad-core" }
+clap = { version = "4", features = ["derive"] }
+serde.workspace = true
+serde_json.workspace = true

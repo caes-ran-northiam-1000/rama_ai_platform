@@ -1,0 +1,22 @@
+# Rust build output
+/target/
+**/target/
+
+# JavaScript dependencies and frontend build output
+/node_modules/
+**/node_modules/
+/ui/dist/
+**/dist/
+
+# Tauri-generated editor schemas
+/src-tauri/gen/schemas/
+
+# Local editor and operating-system files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log
+
+# Keep the Rust workspace lockfile despite the repository-wide *.lock rule.
+!/Cargo.lock
