@@ -1,8 +1,31 @@
 use launchpad_core::paths;
 use launchpad_core::settings::Settings;
-use tauri::State;
+use tauri::{State, Window};
 
 use crate::state::AppState;
+
+#[tauri::command]
+pub fn open_folder_picker(window: Window) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    use std::sync::mpsc;
+
+    let (tx, rx) = mpsc::channel();
+
+    window.dialog().file().pick_folder(move |result| {
+        let _ = tx.send(result);
+    });
+
+    // Block briefly to get the result (this is called from the main thread)
+    // In production, you'd want to use an async event instead
+    let result = rx.recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|e| format!("dialog timeout: {e}"))?;
+
+    let Some(path) = result else {
+        return Ok(None);
+    };
+
+    Ok(Some(path.to_string()))
+}
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Settings {

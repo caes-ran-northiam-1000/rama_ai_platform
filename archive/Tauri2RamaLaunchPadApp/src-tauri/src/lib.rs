@@ -15,6 +15,7 @@ use state::AppState;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let path = app
                 .path()
@@ -31,6 +32,7 @@ pub fn run() {
             commands::apps::stop_app,
             commands::settings::get_settings,
             commands::settings::update_settings,
+            commands::settings::open_folder_picker,
             commands::logs::tail_log,
             commands::core_stack::start_core,
             commands::core_stack::stop_core,

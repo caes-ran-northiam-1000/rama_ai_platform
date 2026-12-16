@@ -9,6 +9,7 @@ export const api = {
     invoke<number[]>("stop_app", { key, external, confirmed }),
   getSettings: () => invoke<Settings>("get_settings"),
   updateSettings: (patch: Partial<Settings>) => invoke<Settings>("update_settings", { patch }),
+  openFolderPicker: () => invoke<string | null>("open_folder_picker"),
   tailLog: (key: string, lines?: number) => invoke<string>("tail_log", { key, lines }),
   /** Starts in the background; progress arrives as "core-log" and "snapshot" events. */
   startCore: () => invoke<void>("start_core"),

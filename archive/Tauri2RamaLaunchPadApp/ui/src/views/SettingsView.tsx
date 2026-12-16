@@ -30,6 +30,17 @@ export default function SettingsView({ settings, onSaved, onError }: Props) {
     }
   }
 
+  async function browseFolder() {
+    try {
+      const path = await api.openFolderPicker();
+      if (path) {
+        setRoot(path);
+      }
+    } catch (e) {
+      onError(errorText(e));
+    }
+  }
+
   const rootValue = root ?? settings.rama_root;
 
   return (
@@ -44,6 +55,7 @@ export default function SettingsView({ settings, onSaved, onError }: Props) {
           onChange={(e) => setRoot(e.target.value)}
           style={{ minWidth: 320 }}
         />
+        <button onClick={browseFolder}>Browse…</button>
         <button onClick={() => save({ rama_root: rootValue.trim() }).then(() => setRoot(null))}>Save</button>
       </div>
 
