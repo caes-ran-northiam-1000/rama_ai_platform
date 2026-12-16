@@ -297,6 +297,33 @@ class ContentDocumentService:
         return [{"revision": r["revision"], "title": r["title"],
                  "saved_at": r["saved_at"]} for r in rows]
 
+    def get_revision(self, document_id: str,
+                     revision: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM v5_content_revisions"
+                " WHERE document_id=? AND revision=?",
+                (document_id, revision)).fetchone()
+            current = self._conn.execute(
+                "SELECT * FROM v5_content_documents WHERE document_id=?",
+                (document_id,)).fetchone()
+        if row is None or current is None:
+            return None
+        blocks = json.loads(row["blocks_json"] or "[]")
+        return {
+            "document_id": document_id,
+            "title": row["title"],
+            "scope_type": current["scope_type"],
+            "project_id": current["project_id"],
+            "revision": row["revision"],
+            "schema_version": current["schema_version"],
+            "meta": json.loads(row["meta_json"] or "{}"),
+            "created_at": current["created_at"],
+            "updated_at": row["saved_at"],
+            "block_count": len(blocks),
+            "blocks": blocks,
+        }
+
     def restore(self, document_id: str, revision: int) -> dict[str, Any]:
         """Restore a past revision as a NEW revision (history preserved)."""
         with self._lock:

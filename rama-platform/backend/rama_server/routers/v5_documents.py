@@ -303,6 +303,19 @@ def document_revisions(document_id: str, request: Request,
             "revisions": svc.list_revisions(document_id)}
 
 
+@router.get("/api/v5/documents/{document_id}/revisions/{revision}")
+def document_revision(document_id: str, revision: int, request: Request,
+                      p: Principal = Depends(_principal)) -> dict:
+    """Fetch one authorized historical revision without changing the document."""
+    svc = _service(request)
+    doc = _load(request, svc, document_id)
+    _doc_authz(request, doc, p)
+    historical = svc.get_revision(document_id, revision)
+    if historical is None:
+        raise HTTPException(404, "revision not found")
+    return historical
+
+
 @router.post("/api/v5/documents/{document_id}/restore/{revision}")
 def document_restore(document_id: str, revision: int, request: Request,
                      p: Principal = Depends(_principal)) -> dict:

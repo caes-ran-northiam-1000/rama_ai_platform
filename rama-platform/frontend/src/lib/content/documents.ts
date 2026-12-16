@@ -30,6 +30,7 @@ export interface DocumentListResponse {
 export interface DocumentBlockInput {
   block_id?: string
   type: string
+  schema_version?: string
   state?: string
   text?: string
   data?: Record<string, unknown>
@@ -65,6 +66,10 @@ export const documentsApi = {
       document_id: string;
       revisions: Array<{ revision: number; title: string;
         saved_at: number }> }>),
+  getRevision: (id: string, revision: number):
+      Promise<ApiResult<ContentDocument>> =>
+    callApi(() => DOCS.getRevision(id, revision) as unknown as
+      Promise<ContentDocument>),
   restore: (id: string, revision: number):
       Promise<ApiResult<ContentDocument>> =>
     callApi(() => DOCS.restore(id, revision) as unknown as

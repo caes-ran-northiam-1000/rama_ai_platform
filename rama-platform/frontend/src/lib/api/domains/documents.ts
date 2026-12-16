@@ -33,6 +33,9 @@ export const documentApi = {
   async listDocumentRevisions(id: string): Promise<Record<string, unknown>> {
     return rama(`/api/v5/documents/${encodeURIComponent(id)}/revisions`)
   },
+  async getDocumentRevision(id: string, revision: number): Promise<Record<string, unknown>> {
+    return rama(`/api/v5/documents/${encodeURIComponent(id)}/revisions/${revision}`)
+  },
   async restoreDocumentRevision(id: string, revision: number): Promise<Record<string, unknown>> {
     return rama(`/api/v5/documents/${encodeURIComponent(id)}/restore/${revision}`,
       { method: 'POST' })

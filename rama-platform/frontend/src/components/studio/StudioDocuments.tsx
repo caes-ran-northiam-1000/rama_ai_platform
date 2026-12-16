@@ -23,6 +23,16 @@ function toRich(blocks: Array<Record<string, unknown>>): RichBlock[] {
   })).filter(b => b.block_id)
 }
 
+function revisionText(document: ContentDocument): string {
+  return document.blocks.map((block, index) => {
+    const type = String(block.type ?? 'unknown')
+    const content = typeof block.text === 'string'
+      ? block.text
+      : JSON.stringify(block.data ?? {}, null, 2)
+    return `Block ${index + 1} (${type})\n${content}`
+  }).join('\n\n')
+}
+
 export default function StudioDocuments() {
   const [docs, setDocs] = useState<ContentDocumentSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,6 +43,8 @@ export default function StudioDocuments() {
   const [busy, setBusy] = useState(false)
   const [revisions, setRevisions] = useState<Array<{ revision: number;
     title: string; saved_at: number }> | null>(null)
+  const [comparison, setComparison] = useState<ContentDocument | null>(null)
+  const [newBlockText, setNewBlockText] = useState('')
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -48,7 +60,7 @@ export default function StudioDocuments() {
     setBusy(true)
     const r = await documentsApi.get(id)
     setBusy(false)
-    if (r.ok) setOpen(r.value)
+    if (r.ok) { setOpen(r.value); setComparison(null) }
     else setError(r.message)
   }
 
@@ -76,11 +88,12 @@ export default function StudioDocuments() {
       title: open.title,
       blocks: (open.blocks as unknown as DocumentBlockInput[]).map(b => ({
         block_id: b.block_id, type: b.type ?? 'markdown',
+        schema_version: b.schema_version, state: b.state,
         text: b.text, data: b.data, provenance: b.provenance,
       })),
     })
     setBusy(false)
-    if (r.ok) { setOpen(r.value); void refresh() }
+    if (r.ok) { setOpen(r.value); setComparison(null); void refresh() }
     else setError(r.message)
   }
 
@@ -98,8 +111,26 @@ export default function StudioDocuments() {
     setBusy(true)
     const r = await documentsApi.restore(open.document_id, rev)
     setBusy(false)
-    if (r.ok) { setOpen(r.value); setRevisions(null); void refresh() }
+    if (r.ok) { setOpen(r.value); setRevisions(null); setComparison(null); void refresh() }
     else setError(r.message)
+  }
+
+  async function compareRev(rev: number) {
+    if (!open || busy) return
+    setBusy(true)
+    const r = await documentsApi.getRevision(open.document_id, rev)
+    setBusy(false)
+    if (r.ok) setComparison(r.value)
+    else setError(r.message)
+  }
+
+  function updateBlockText(index: number, text: string) {
+    if (!open) return
+    setOpen({
+      ...open,
+      blocks: open.blocks.map((block, blockIndex) =>
+        blockIndex === index ? { ...block, text } : block),
+    })
   }
 
   async function removeDoc(id: string) {
@@ -138,8 +169,12 @@ export default function StudioDocuments() {
                 <li key={r.revision}>
                   rev {r.revision} · {new Date(r.saved_at * 1000).toLocaleString()}
                   {r.revision !== open.revision && (
-                    <button className="btn" disabled={busy}
-                      onClick={() => void restoreRev(r.revision)}>Restore</button>
+                    <>
+                      <button className="btn" disabled={busy}
+                        onClick={() => void compareRev(r.revision)}>Compare</button>
+                      <button className="btn" disabled={busy}
+                        onClick={() => void restoreRev(r.revision)}>Restore</button>
+                    </>
                   )}
                   {r.revision === open.revision && ' (current)'}
                 </li>
@@ -147,11 +182,54 @@ export default function StudioDocuments() {
             </ul>
           </div>
         )}
+        {comparison && (
+          <section aria-label="Document revision comparison" style={{ maxWidth: 960, marginTop: 16 }}>
+            <div className="source-actions">
+              <strong>Comparing revision {comparison.revision} with current revision {open.revision}</strong>
+              <button className="btn" type="button" onClick={() => setComparison(null)}>Close comparison</button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <div><h4>Revision {comparison.revision}</h4><pre className="src-transient-body">{revisionText(comparison).slice(0, 20000)}</pre></div>
+              <div><h4>Current revision {open.revision}</h4><pre className="src-transient-body">{revisionText(open).slice(0, 20000)}</pre></div>
+            </div>
+          </section>
+        )}
         <p className="panel-note">
           revision {open.revision} · {open.block_count} blocks ·{' '}
           {open.scope_type === 'project' ? `project ${open.project_id}` : 'personal'}
         </p>
         {error && <p className="panel-note" role="alert">{error}</p>}
+        <section aria-label="Edit document blocks" style={{ maxWidth: 720 }}>
+          <h3>Edit content blocks</h3>
+          <p className="panel-note">Text edits preserve each block's type, data, and provenance. Save revision when ready.</p>
+          {open.blocks.map((block, index) => (
+            <fieldset key={String(block.block_id ?? index)} className="card" style={{ margin: '8px 0' }}>
+              <legend>Block {index + 1} · {String(block.type ?? 'unknown')}</legend>
+              <textarea className="input" rows={Math.min(14, Math.max(3, String(block.text ?? '').split('\n').length))}
+                value={typeof block.text === 'string' ? block.text : ''}
+                onChange={event => updateBlockText(index, event.target.value)}
+                aria-label={`Edit block ${index + 1}`} />
+              {block.data !== undefined && block.data !== null && <details><summary>Preserved structured data</summary>
+                <pre className="src-transient-body">{JSON.stringify(block.data, null, 2)}</pre>
+              </details>}
+            </fieldset>
+          ))}
+          <label className="panel-note">Add a Markdown block
+            <textarea className="input" rows={3} value={newBlockText}
+              onChange={event => setNewBlockText(event.target.value)} />
+          </label>
+          <button className="btn" type="button" disabled={busy || !newBlockText.trim()}
+            onClick={() => {
+              const text = newBlockText.trim()
+              if (!text) return
+              setOpen({ ...open, blocks: [...open.blocks, {
+                block_id: crypto.randomUUID(), type: 'markdown',
+                schema_version: 'v5.content/1', state: 'complete', text,
+                data: {}, provenance: {},
+              }] })
+              setNewBlockText('')
+            }}>Add block</button>
+        </section>
         <RichBlocks blocks={toRich(open.blocks as Array<Record<string, unknown>>)} />
       </div>
     )

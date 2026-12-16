@@ -153,6 +153,10 @@ def test_router_crud_and_isolation(tmp_path):
         s = c.put(f"/api/v5/documents/{did}", headers=alice.h(), json={
             "title": "Alice doc v2"})
         assert s.status_code == 200 and s.json()["revision"] == 2
+        old_revision = c.get(f"/api/v5/documents/{did}/revisions/1")
+        assert old_revision.status_code == 200
+        assert old_revision.json()["revision"] == 1
+        assert old_revision.json()["blocks"][0]["text"] == "secret"
 
         # export works
         e = c.get(f"/api/v5/documents/{did}/export?format=markdown")
@@ -172,6 +176,7 @@ def test_router_crud_and_isolation(tmp_path):
         # second user: 404 on get/save/export, absent from list
         bob = register(c, "docbob")
         assert c.get(f"/api/v5/documents/{did}").status_code == 404
+        assert c.get(f"/api/v5/documents/{did}/revisions/1").status_code == 404
         assert c.put(f"/api/v5/documents/{did}", headers=bob.h(),
                      json={"title": "hijack"}).status_code == 404
         assert c.get(f"/api/v5/documents/{did}/export").status_code == 404
