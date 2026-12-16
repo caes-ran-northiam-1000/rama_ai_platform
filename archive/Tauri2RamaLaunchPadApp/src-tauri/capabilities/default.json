@@ -1,6 +1,0 @@
-{
-  "identifier": "default",
-  "description": "Main window: Launchpad commands and the snapshot event. No filesystem or shell plugins.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
-}

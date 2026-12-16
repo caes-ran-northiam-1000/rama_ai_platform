@@ -73,6 +73,7 @@ v5_webapp/.vite/
 # local capability ecosystem dirs
 downloads/
 libraries/
+/misc/
 
 # generated test/runtime artifacts
 data/assets/
