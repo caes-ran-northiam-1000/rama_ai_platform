@@ -280,14 +280,6 @@ export default function Sidebar() {
           </button>
         </div>
 
-        <button
-          className="sidebar-new"
-          onClick={() => { void a.newThread() }}
-          title={`New chat (${ALT_KEY}+${SHIFT_KEY}+N)`}
-        >
-          <Icon name="plus" size={16} /> New chat
-        </button>
-
         <nav className="nav" aria-label="Workspace">
           {groups.map(group => (
             <div className="nav-group" key={group.id} role="group" aria-label={group.label || 'Home'}>
