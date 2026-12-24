@@ -5,6 +5,28 @@ INSTALL_DIR="${RAMA_LAUNCHPAD_INSTALL_DIR:-$HOME/.local/opt/rama-launchpad}"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
+# Validate the release descriptor before touching the installation directory.
+DESCRIPTOR="$PACKAGE_DIR/RAMA-PLATFORM.json"
+[[ -f "$DESCRIPTOR" ]] || { echo "Rama platform descriptor is missing; use a current release package." >&2; exit 1; }
+[[ "$(uname -s)" == "Linux" ]] || { echo "This installer is only for Linux." >&2; exit 1; }
+case "$(uname -m)" in
+  x86_64|amd64) HOST_ARCH="x86_64" ;;
+  *) echo "No Rama Launchpad Linux package is published for this CPU architecture." >&2; exit 1 ;;
+esac
+for expected in
+  '"schema_version": 1'
+  '"platform": "linux"'
+  '"architecture": "x86_64"'
+  '"asset_name": "RamaLaunchpad-linux-x64.zip"'
+  '"application": "RamaLaunchpad"'
+  '"updater": "rama-launchpad-update"'
+do
+  grep -Fq -- "$expected" "$DESCRIPTOR" || {
+    echo "Package platform descriptor does not match this Linux/$HOST_ARCH host." >&2
+    exit 1
+  }
+done
+
 if pgrep -x RamaLaunchpad >/dev/null 2>&1; then echo "Close Rama Launchpad before installing." >&2; exit 1; fi
 [[ -f "$PACKAGE_DIR/RamaLaunchpad" ]] || { echo "RamaLaunchpad binary is missing." >&2; exit 1; }
 [[ -f "$PACKAGE_DIR/rama-launchpad-update" ]] || { echo "Rama updater binary is missing." >&2; exit 1; }

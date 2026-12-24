@@ -102,11 +102,12 @@ packages. Linux ARM64 and macOS Intel are not currently published.
 
 Every desktop ZIP contains a `RAMA-PLATFORM.json` descriptor identifying its
 OS, CPU architecture, expected asset name and executable filenames. The updater
-checks this descriptor against the current host before replacing any installed
-files; a checksum-valid package built for another platform or architecture is
-rejected. Packages without the descriptor are also rejected by the installer,
-so releases built before this safeguard must be rebuilt before they can be
-applied with the automatic updater.
+and all three bundled OS installers validate this descriptor against the current
+host before replacing or copying any installed files; a checksum-valid package
+built for another platform or architecture is rejected. Packages without the
+descriptor are also rejected by direct installation, so releases built before
+this safeguard must be rebuilt before they can be installed or applied with
+the automatic updater.
 
 The installed updater can stage a verified package for review.
 Use the platform's installed updater path:

@@ -2,8 +2,29 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\RamaLaunchpad')
 )
 $ErrorActionPreference = 'Stop'
-if (Get-Process -Name 'RamaLaunchpad' -ErrorAction SilentlyContinue) { throw 'Close Rama Launchpad before installing.' }
 $PackageDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$DescriptorPath = Join-Path $PackageDir 'RAMA-PLATFORM.json'
+if (-not (Test-Path -LiteralPath $DescriptorPath -PathType Leaf)) {
+    throw 'Rama platform descriptor is missing; use a current release package.'
+}
+try {
+    $Descriptor = Get-Content -LiteralPath $DescriptorPath -Raw | ConvertFrom-Json
+} catch {
+    throw 'Rama platform descriptor is not valid JSON.'
+}
+$Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+if ($Architecture -eq 'x64') { $Architecture = 'x86_64' }
+if ($Architecture -eq 'aarch64') { $Architecture = 'arm64' }
+$ValidSchemaVersion = ($Descriptor.schema_version -is [int]) -or ($Descriptor.schema_version -is [long])
+if (-not $ValidSchemaVersion -or $Descriptor.schema_version -ne 1 -or
+    $Descriptor.platform -ne 'windows' -or $Architecture -ne 'x86_64' -or
+    $Descriptor.architecture -ne 'x86_64' -or
+    $Descriptor.asset_name -ne 'RamaLaunchpad-windows-x64.zip' -or
+    $Descriptor.application -ne 'RamaLaunchpad.exe' -or
+    $Descriptor.updater -ne 'rama-launchpad-update.exe') {
+    throw "Package platform descriptor does not match this Windows/$Architecture host."
+}
+if (Get-Process -Name 'RamaLaunchpad' -ErrorAction SilentlyContinue) { throw 'Close Rama Launchpad before installing.' }
 $AppSource = Join-Path $PackageDir 'RamaLaunchpad.exe'
 $UpdaterSource = Join-Path $PackageDir 'rama-launchpad-update.exe'
 if (-not (Test-Path -LiteralPath $AppSource -PathType Leaf)) { throw 'RamaLaunchpad.exe is missing.' }
