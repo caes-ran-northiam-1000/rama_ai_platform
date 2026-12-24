@@ -459,7 +459,7 @@ def submit_pull_request_review(provider: str, full_name: str, number: int,
                     if files_truncated:
                         raise HTTPException(
                             422,
-                            "Rama inspected the first 3,000 changed files, but could not verify: "
+                            "Rama inspected the first 1,000 changed files, but could not verify: "
                             + ", ".join(unknown_paths[:5]) + ". Review a smaller PR or use the forge UI.",
                         )
                     raise HTTPException(
@@ -569,7 +569,7 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
                     break
             truncated = (
                 len(all_rows) < total_count if total_count is not None
-                else next_page and len(all_rows) >= max_pages * page_size
+                else next_page
             )
             items = []
             for index, item in enumerate(all_rows, start=1):

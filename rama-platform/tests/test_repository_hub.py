@@ -515,6 +515,33 @@ def test_bitbucket_pipeline_jobs_route_rejects_invalid_uuid(monkeypatch):
     assert exc.value.status_code == 422
 
 
+def test_bitbucket_pipeline_jobs_route_reports_truncation_without_total_count(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "bitbucket-token"},
+    )
+    def fake_get(connection, provider, path, query=None):
+        calls.append(query["page"])
+        return {
+            "page": query["page"], "pagelen": 100,
+            "next": "https://api.bitbucket.org/2.0/repositories/team/demo/pipelines/id/steps/?page=2",
+            "values": [{"uuid": "step-" + str(query["page"])}],
+        }
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+
+    result = routes.forge_pipeline_jobs(
+        "bitbucket", "team/demo",
+        "{12345678-1234-4234-8234-123456789abc}", None, None,
+    )
+
+    assert result["truncated"] is True
+    assert result["count"] == 10
+    assert calls == list(range(1, 11))
+
+
 def test_bitbucket_pipeline_jobs_route_pages_steps_and_reports_truncation(monkeypatch):
     from rama_server.routers import repository_hub as routes
 
