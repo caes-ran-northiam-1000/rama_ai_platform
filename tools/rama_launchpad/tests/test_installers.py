@@ -146,6 +146,46 @@ def test_linux_installer_accepts_arm64_release_package(tmp_path: Path):
 
 
 @pytest.mark.skipif(
+    platform.system() != "Windows"
+    or platform.machine().casefold() not in {"arm64", "aarch64"}
+    or not (shutil.which("pwsh") or shutil.which("powershell")),
+    reason="A native Windows ARM64 runner and PowerShell are required.",
+)
+def test_windows_installer_accepts_windows_arm64_descriptor_before_copying(tmp_path: Path):
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    package_dir = tmp_path / "package"
+    package_dir.mkdir()
+    installer = Path(__file__).resolve().parents[1] / "installers" / "install-windows.ps1"
+    target_installer = package_dir / installer.name
+    shutil.copy2(installer, target_installer)
+    (package_dir / "RAMA-PLATFORM.json").write_text(json.dumps({
+        "schema_version": 1,
+        "platform": "windows",
+        "architecture": "arm64",
+        "asset_name": "RamaLaunchpad-windows-arm64.zip",
+        "application": "RamaLaunchpad.exe",
+        "updater": "rama-launchpad-update.exe",
+    }), encoding="utf-8")
+
+    install_dir = tmp_path / "install"
+    result = subprocess.run(
+        [
+            shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", str(target_installer), "-InstallDir", str(install_dir),
+        ],
+        cwd=package_dir,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "RamaLaunchpad.exe is missing" in output
+    assert not install_dir.exists()
+
+
+@pytest.mark.skipif(
     platform.system() != "Windows" or not (shutil.which("pwsh") or shutil.which("powershell")),
     reason="Windows PowerShell is required for this installer integration test.",
 )
