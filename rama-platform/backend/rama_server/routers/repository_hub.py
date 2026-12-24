@@ -378,7 +378,7 @@ def forge_pull_request_detail_route(provider: str, full_name: str, number: int,
 
 
 GITHUB_API_PAGE_SIZE = 100
-GITHUB_API_MAX_PAGES = 30
+GITHUB_API_MAX_PAGES = 10
 
 
 def _github_list_pages(token: str, path: str, *, max_pages: int = GITHUB_API_MAX_PAGES,

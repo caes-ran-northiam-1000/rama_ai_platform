@@ -587,7 +587,7 @@ export default function RepositoryHubPage() {
           </div>
           {prDetail.body && <pre>{prDetail.body}</pre>}
           <h4>Changed files ({prDetail.files.length})</h4>
-          {prDetail.pagination?.files_truncated && <p className="notice">Rama inspected the first 3,000 changed files. This pull request has more; use the forge UI for files beyond that safety limit.</p>}
+          {prDetail.pagination?.files_truncated && <p className="notice">Rama inspected the first 1,000 changed files. This pull request has more; use the forge UI for files beyond that safety limit.</p>}
           {(prDetail.pagination?.reviews_truncated || prDetail.pagination?.issue_comments_truncated || prDetail.pagination?.inline_comments_truncated) && <p className="notice">Some review or discussion history exceeds Rama's bounded retrieval limit and may be incomplete.</p>}
           <div className="repo-hub-pr-files">{prDetail.files.map((file, i) => <details key={(file.filename || 'file') + i}>
             <summary>{file.filename || 'Changed file'} · {file.status || 'changed'} {file.additions !== undefined ? '+' + file.additions : ''} {file.deletions !== undefined ? '-' + file.deletions : ''}</summary>
