@@ -529,11 +529,82 @@ def forge_workflows(provider: str, full_name: str, request: Request,
 
 
 @router.get("/forges/{provider}/repositories/{full_name:path}/pipelines/{run_id}/jobs", dependencies=[forge_rate])
-def forge_pipeline_jobs(provider: str, full_name: str, run_id: int,
+def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
                         request: Request, p: Principal = Depends(session_only)) -> dict:
     owner, repo = _parse_forge_repository(provider, full_name)
-    if not 1 <= run_id <= 2_147_483_647:
+    raw_id = str(run_id).strip()
+    if provider == "bitbucket":
+        bare_uuid = raw_id[1:-1] if raw_id.startswith("{") and raw_id.endswith("}") else raw_id
+        if (
+            raw_id.startswith("{") != raw_id.endswith("}")
+            or not re.fullmatch(
+                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                bare_uuid,
+            )
+        ):
+            raise HTTPException(422, "Bitbucket pipeline ID must be a UUID.")
+        connection = _forge_connection(request, p, provider)
+        pipeline_uuid = quote("{" + bare_uuid + "}", safe="")
+        path = f"/repositories/{owner}/{repo}/pipelines/{pipeline_uuid}/steps"
+        page_size = 100
+        max_pages = 10
+        all_rows: list[dict] = []
+        total_count: int | None = None
+        next_page = True
+        try:
+            for page in range(1, max_pages + 1):
+                payload = forge_get(
+                    connection, provider, path,
+                    {"pagelen": page_size, "page": page},
+                )
+                if not isinstance(payload, dict) or not isinstance(payload.get("values"), list):
+                    raise RepositoryHubError("Bitbucket returned an invalid pipeline step list.")
+                rows = [row for row in payload["values"] if isinstance(row, dict)]
+                all_rows.extend(rows)
+                raw_total = payload.get("size")
+                if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+                    total_count = raw_total
+                next_page = bool(payload.get("next"))
+                if not next_page:
+                    break
+            truncated = (
+                len(all_rows) < total_count if total_count is not None
+                else next_page and len(all_rows) >= max_pages * page_size
+            )
+            items = []
+            for index, item in enumerate(all_rows, start=1):
+                state = item.get("state") if isinstance(item.get("state"), dict) else {}
+                state_name = str(state.get("name") or "").upper()
+                result = state.get("result") if isinstance(state.get("result"), dict) else {}
+                result_name = str(result.get("name") or "").upper()
+                status = {
+                    "PENDING": "queued", "IN_PROGRESS": "in_progress",
+                    "COMPLETED": "completed",
+                }.get(state_name, state_name.lower() or "unknown")
+                conclusion = {
+                    "SUCCESSFUL": "success", "FAILED": "failure",
+                    "ERROR": "error", "STOPPED": "cancelled", "HALTED": "cancelled",
+                }.get(result_name, result_name.lower() or None)
+                links = item.get("links") if isinstance(item.get("links"), dict) else {}
+                html = links.get("html") if isinstance(links.get("html"), dict) else {}
+                items.append({
+                    "id": item.get("uuid") or f"step-{index}",
+                    "name": item.get("name") or item.get("type") or f"Pipeline step {index}",
+                    "status": status, "conclusion": conclusion,
+                    "started_at": item.get("started_on"),
+                    "completed_at": item.get("completed_on"),
+                    "html_url": html.get("href"),
+                    "steps": [],
+                })
+            return {
+                "items": items, "count": len(items),
+                "total_count": total_count, "truncated": truncated,
+            }
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", raw_id) or int(raw_id) > 2_147_483_647:
         raise HTTPException(422, "Pipeline/run ID must be a positive integer.")
+    numeric_id = int(raw_id)
     if provider == "gitlab":
         connection = _forge_connection(request, p, provider)
         project = quote(owner + "/" + repo, safe="")

@@ -10,7 +10,7 @@ type ChangeItem = { id: string | number; title?: string; name?: string; state?: 
 type InlineReviewComment = { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }
 type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[]; pagination?: { files_truncated?: boolean; reviews_truncated?: boolean; issue_comments_truncated?: boolean; inline_comments_truncated?: boolean } }
 type Workflow = { id: number | string; name: string; path?: string; state?: string; url?: string }
-type ActionJob = { id: number; name: string; stage?: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; failure_reason?: string; allow_failure?: boolean; steps?: { name?: string; status?: string; conclusion?: string }[] }
+type ActionJob = { id: string | number; name: string; stage?: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; failure_reason?: string; allow_failure?: boolean; steps?: { name?: string; status?: string; conclusion?: string }[] }
 type GitOverview = { branch?: string | null; head_commit?: string | null; dirty?: boolean; status?: string; branches?: string[]; recent_commits?: string[][]; diff_stat?: string }
 type Quality = { score: number; counts: Record<string, number>; findings: { severity: string; category: string; path: string; message: string }[] }
 type ManagedWorktree = { id: string; path: string; dirty: boolean; change_count: number }
@@ -333,7 +333,7 @@ export default function RepositoryHubPage() {
 
   const loadRunJobs = async (runId: string | number) => {
     await run('run-jobs', async () => {
-      const result = await rama<{ items: ActionJob[] }>(remoteRoot() + '/pipelines/' + enc(String(runId)) + '/jobs')
+      const result = await rama<{ items: ActionJob[]; truncated?: boolean }>(remoteRoot() + '/pipelines/' + enc(String(runId)) + '/jobs')
       setSelectedRunId(String(runId))
       setRunJobs(result.items ?? [])
       setRunJobsTruncated(Boolean(result.truncated))
@@ -550,7 +550,7 @@ export default function RepositoryHubPage() {
           </div>
           <div><h3>CI/CD Pipeline Control Center</h3>
             {pipelines.length === 0 ? <p className="muted">No pipeline runs returned, or activity has not been loaded.</p> : <ul>{pipelines.map(x => <li key={String(x.id)}>
-              {['github', 'gitlab', 'gitea', 'forgejo'].includes(forge) ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
+              {['github', 'gitlab', 'gitea', 'forgejo', 'bitbucket'].includes(forge) ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
               <small>{x.status}{x.conclusion ? ' · ' + x.conclusion : ''}{x.branch ? ' · ' + x.branch : ''}</small>
               {(() => {
                 const status = String(x.status || '').toLowerCase()
@@ -645,7 +645,7 @@ export default function RepositoryHubPage() {
         </div>}
         {selectedRunId && <div className="repo-hub-run-jobs">
           <h3>Workflow run {selectedRunId} · Jobs</h3>
-          {runJobsTruncated && <p className="notice">Rama is showing the first 1,000 jobs returned by this forge. Use the forge UI to inspect the remaining jobs.</p>}
+          {runJobsTruncated && <p className="notice">Rama is showing the first 1,000 jobs or steps returned by this forge. Use the forge UI to inspect the remainder.</p>}
           {runJobs.length === 0 ? <p className="muted">No jobs were returned for this run.</p> : <ul>{runJobs.map(job => <li key={job.id}>
             <strong>{job.name}</strong><span>{job.stage ? job.stage + ' · ' : ''}{job.status}{job.conclusion && job.conclusion !== job.status ? ' · ' + job.conclusion : ''}{job.allow_failure ? ' · allowed to fail' : ''}</span>
             {job.failure_reason && <p>{job.failure_reason}</p>}

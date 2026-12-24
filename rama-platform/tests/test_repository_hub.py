@@ -448,6 +448,101 @@ def test_github_list_pages_rejects_non_list_payload(monkeypatch):
         routes._github_list_pages("github-token", "/repos/team/demo/pulls/7/files")
 
 
+def test_bitbucket_pipeline_jobs_route_lists_steps_with_uuid_and_state(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "bitbucket-token"},
+    )
+
+    def fake_get(connection, provider, path, query=None):
+        calls.append((connection["token"], provider, path, query))
+        return {
+            "page": 1, "size": 2, "pagelen": 100,
+            "values": [
+                {
+                    "uuid": "{12345678-1234-4234-8234-123456789abc}",
+                    "name": "Build and test",
+                    "started_on": "2026-12-25T01:00:00Z",
+                    "completed_on": "2026-12-25T01:04:00Z",
+                    "state": {"name": "COMPLETED", "result": {"name": "SUCCESSFUL"}},
+                    "links": {"html": {"href": "https://bitbucket.org/team/demo/pipelines/results/44/steps/1"}},
+                },
+                {
+                    "uuid": "{12345678-1234-4234-8234-123456789abd}",
+                    "name": "Deploy",
+                    "state": {"name": "IN_PROGRESS"},
+                },
+            ],
+        }
+
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+    result = routes.forge_pipeline_jobs(
+        "bitbucket", "team/demo",
+        "{12345678-1234-4234-8234-123456789abc}", None, None,
+    )
+
+    assert result["count"] == 2
+    assert result["total_count"] == 2
+    assert result["truncated"] is False
+    assert result["items"][0] == {
+        "id": "{12345678-1234-4234-8234-123456789abc}",
+        "name": "Build and test", "status": "completed", "conclusion": "success",
+        "started_at": "2026-12-25T01:00:00Z", "completed_at": "2026-12-25T01:04:00Z",
+        "html_url": "https://bitbucket.org/team/demo/pipelines/results/44/steps/1",
+        "steps": [],
+    }
+    assert result["items"][1]["status"] == "in_progress"
+    assert calls == [(
+        "bitbucket-token", "bitbucket",
+        "/repositories/team/demo/pipelines/%7B12345678-1234-4234-8234-123456789abc%7D/steps",
+        {"pagelen": 100, "page": 1},
+    )]
+
+
+def test_bitbucket_pipeline_jobs_route_rejects_invalid_uuid(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda *args: (_ for _ in ()).throw(AssertionError("must reject before using credentials")),
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.forge_pipeline_jobs("bitbucket", "team/demo", "not-a-uuid", None, None)
+    assert exc.value.status_code == 422
+
+
+def test_bitbucket_pipeline_jobs_route_pages_steps_and_reports_truncation(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "bitbucket-token"},
+    )
+
+    def fake_get(connection, provider, path, query=None):
+        calls.append(query["page"])
+        return {
+            "page": query["page"], "pagelen": 100, "size": 1001,
+            "next": "https://api.bitbucket.org/2.0/repositories/team/demo/pipelines/id/steps/?page=2",
+            "values": [{"uuid": "{" + f"{query['page']:08d}-1234-4234-8234-123456789abc" + "}"}],
+        }
+
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+    result = routes.forge_pipeline_jobs(
+        "bitbucket", "team/demo",
+        "{12345678-1234-4234-8234-123456789abc}", None, None,
+    )
+
+    assert result["count"] == 10
+    assert result["truncated"] is True
+    assert calls == list(range(1, 11))
+
+
 def test_gitlab_pipeline_jobs_route_uses_native_jobs_api(monkeypatch):
     from rama_server.routers import repository_hub as routes
 
