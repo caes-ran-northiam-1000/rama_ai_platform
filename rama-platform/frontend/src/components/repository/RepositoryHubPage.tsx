@@ -101,7 +101,7 @@ export const isValidWorktreeFilePath = (value: string) => {
   const parts = value.split('/')
   return value.length > 0 && value.length <= 1000 &&
     !value.startsWith('/') && !value.includes('\\') &&
-    !/[\u0000-\u001f\u007f]/.test(value) &&
+    ![...value].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) &&
     parts.every(part => part.length > 0 && part !== '.' && part !== '..' &&
       !part.includes(':') && part.toLowerCase() !== '.git')
 }
