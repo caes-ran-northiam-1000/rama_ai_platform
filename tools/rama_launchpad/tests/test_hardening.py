@@ -120,7 +120,10 @@ class IdentityKillTests(unittest.TestCase):
             while child.poll() is None and time.time() < deadline:
                 time.sleep(0.05)
             self.assertIsNotNone(child.poll(), "SIGTERM-ignoring process was not force-killed")
-            self.assertEqual(child.returncode, -signal.SIGKILL)
+            if os.name != "nt":
+                self.assertEqual(child.returncode, -signal.SIGKILL)
+            else:
+                self.assertNotEqual(child.returncode, 0, "terminated process unexpectedly reported success")
         finally:
             if child.poll() is None:
                 child.kill()
