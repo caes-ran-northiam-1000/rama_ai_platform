@@ -45,6 +45,32 @@ CREATE TABLE IF NOT EXISTS provider_credentials (
     PRIMARY KEY(user_id, provider)
 );
 
+CREATE TABLE IF NOT EXISTS github_connections (
+    user_id TEXT PRIMARY KEY,
+    encrypted_access_token TEXT NOT NULL,
+    encrypted_refresh_token TEXT,
+    github_user_id TEXT NOT NULL,
+    login TEXT NOT NULL,
+    avatar_url TEXT,
+    html_url TEXT,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
+    expires_at REAL,
+    refresh_expires_at REAL,
+    updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS github_device_flows (
+    attempt_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    encrypted_device_code TEXT NOT NULL,
+    user_code TEXT NOT NULL,
+    verification_uri TEXT NOT NULL,
+    expires_at REAL NOT NULL,
+    interval_seconds INTEGER NOT NULL,
+    next_poll_at REAL NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS github_device_flows_user_idx ON github_device_flows(user_id);
+
 CREATE TABLE IF NOT EXISTS request_metrics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts REAL NOT NULL,
@@ -486,6 +512,111 @@ class PlatformDB:
         with self.connect() as c:
             cur = c.execute("DELETE FROM provider_credentials WHERE user_id=? AND provider=?",
                              (user_id, provider))
+        return cur.rowcount > 0
+
+    # ---- GitHub OAuth device flows and encrypted user connections ----------
+    def save_github_connection(self, user_id: str, *, encrypted_access_token: str,
+                               encrypted_refresh_token: str | None, github_user_id: str,
+                               login: str, avatar_url: str | None, html_url: str | None,
+                               scopes: list[str], expires_at: float | None,
+                               refresh_expires_at: float | None) -> dict:
+        now = time.time()
+        with self.connect() as c:
+            c.execute("""INSERT INTO github_connections
+                (user_id,encrypted_access_token,encrypted_refresh_token,github_user_id,
+                 login,avatar_url,html_url,scopes_json,expires_at,refresh_expires_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                encrypted_access_token=excluded.encrypted_access_token,
+                encrypted_refresh_token=excluded.encrypted_refresh_token,
+                github_user_id=excluded.github_user_id, login=excluded.login,
+                avatar_url=excluded.avatar_url, html_url=excluded.html_url,
+                scopes_json=excluded.scopes_json, expires_at=excluded.expires_at,
+                refresh_expires_at=excluded.refresh_expires_at,
+                updated_at=excluded.updated_at""",
+                (user_id, encrypted_access_token, encrypted_refresh_token, github_user_id,
+                 login, avatar_url, html_url, json.dumps(sorted(set(scopes))),
+                 expires_at, refresh_expires_at, now))
+        return {"connected": True, "login": login, "github_user_id": github_user_id,
+                "scopes": sorted(set(scopes)), "expires_at": expires_at, "updated_at": now}
+
+    def get_github_connection(self, user_id: str) -> dict | None:
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM github_connections WHERE user_id=?",
+                            (user_id,)).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        try:
+            result["scopes"] = json.loads(result.pop("scopes_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            result["scopes"] = []
+            result.pop("scopes_json", None)
+        return result
+
+    def delete_github_connection(self, user_id: str) -> bool:
+        with self.connect() as c:
+            cur = c.execute("DELETE FROM github_connections WHERE user_id=?", (user_id,))
+        return cur.rowcount > 0
+
+    def create_github_device_flow(self, *, attempt_id: str, user_id: str,
+                                  encrypted_device_code: str, user_code: str,
+                                  verification_uri: str, expires_at: float,
+                                  interval_seconds: int) -> None:
+        now = time.time()
+        with self.connect() as c:
+            c.execute("DELETE FROM github_device_flows WHERE expires_at<=?", (now,))
+            c.execute("DELETE FROM github_device_flows WHERE user_id=?", (user_id,))
+            c.execute("""INSERT INTO github_device_flows
+                (attempt_id,user_id,encrypted_device_code,user_code,verification_uri,
+                 expires_at,interval_seconds,next_poll_at,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?)""",
+                (attempt_id, user_id, encrypted_device_code, user_code, verification_uri,
+                 expires_at, interval_seconds, now + interval_seconds, now))
+
+    def reserve_github_device_poll(self, attempt_id: str, user_id: str,
+                                  now: float | None = None) -> dict | None:
+        now = time.time() if now is None else now
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("""SELECT * FROM github_device_flows
+                WHERE attempt_id=? AND user_id=?""", (attempt_id, user_id)).fetchone()
+            if not row:
+                return None
+            flow = dict(row)
+            if flow["expires_at"] <= now:
+                c.execute("DELETE FROM github_device_flows WHERE attempt_id=?", (attempt_id,))
+                return {"expired": True}
+            if flow["next_poll_at"] > now:
+                return {"too_early": True,
+                        "wait_seconds": max(1, int(flow["next_poll_at"] - now + 0.999)),
+                        "interval_seconds": flow["interval_seconds"]}
+            c.execute("UPDATE github_device_flows SET next_poll_at=? WHERE attempt_id=?",
+                      (now + flow["interval_seconds"], attempt_id))
+            return flow
+
+    def slow_down_github_device_flow(self, attempt_id: str,
+                                    now: float | None = None) -> int | None:
+        now = time.time() if now is None else now
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT interval_seconds,next_poll_at FROM github_device_flows "
+                            "WHERE attempt_id=?", (attempt_id,)).fetchone()
+            if not row:
+                return None
+            interval = min(120, int(row["interval_seconds"]) + 5)
+            next_poll = max(float(row["next_poll_at"]), now + interval)
+            c.execute("UPDATE github_device_flows SET interval_seconds=?,next_poll_at=? "
+                      "WHERE attempt_id=?", (interval, next_poll, attempt_id))
+            return interval
+
+    def delete_github_device_flow(self, attempt_id: str, user_id: str | None = None) -> bool:
+        with self.connect() as c:
+            if user_id is None:
+                cur = c.execute("DELETE FROM github_device_flows WHERE attempt_id=?", (attempt_id,))
+            else:
+                cur = c.execute("DELETE FROM github_device_flows WHERE attempt_id=? AND user_id=?",
+                                (attempt_id, user_id))
         return cur.rowcount > 0
 
     @staticmethod
