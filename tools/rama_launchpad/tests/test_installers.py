@@ -20,6 +20,8 @@ import pytest
 def test_shell_installers_reject_a_package_for_another_platform(
     tmp_path: Path, installer: str, system_name: str, machine: str,
 ):
+    if platform.system() == "Windows":
+        pytest.skip("Bash installer host simulation runs on Unix; Windows has a native PowerShell test.")
     bash = shutil.which("bash")
     if not bash:
         pytest.skip("Bash is unavailable on this runner.")
