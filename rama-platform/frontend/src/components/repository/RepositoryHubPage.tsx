@@ -8,7 +8,7 @@ type Forge = { id: string; name: string; connected: boolean; base_url?: string |
 type RemoteRepo = { id: string | number; full_name: string; name?: string; description?: string | null; html_url?: string; default_branch?: string; private?: boolean }
 type ChangeItem = { id: string | number; title?: string; name?: string; state?: string; status?: string; conclusion?: string; branch?: string; url?: string; author?: string; created_at?: string; updated_at?: string }
 type InlineReviewComment = { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }
-type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[] }
+type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[]; pagination?: { files_truncated?: boolean; reviews_truncated?: boolean; issue_comments_truncated?: boolean; inline_comments_truncated?: boolean } }
 type Workflow = { id: number | string; name: string; path?: string; state?: string; url?: string }
 type ActionJob = { id: number; name: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; steps?: { name?: string; status?: string; conclusion?: string }[] }
 type GitOverview = { branch?: string | null; head_commit?: string | null; dirty?: boolean; status?: string; branches?: string[]; recent_commits?: string[][]; diff_stat?: string }
@@ -587,6 +587,8 @@ export default function RepositoryHubPage() {
           </div>
           {prDetail.body && <pre>{prDetail.body}</pre>}
           <h4>Changed files ({prDetail.files.length})</h4>
+          {prDetail.pagination?.files_truncated && <p className="notice">Rama inspected the first 3,000 changed files. This pull request has more; use the forge UI for files beyond that safety limit.</p>}
+          {(prDetail.pagination?.reviews_truncated || prDetail.pagination?.issue_comments_truncated || prDetail.pagination?.inline_comments_truncated) && <p className="notice">Some review or discussion history exceeds Rama's bounded retrieval limit and may be incomplete.</p>}
           <div className="repo-hub-pr-files">{prDetail.files.map((file, i) => <details key={(file.filename || 'file') + i}>
             <summary>{file.filename || 'Changed file'} · {file.status || 'changed'} {file.additions !== undefined ? '+' + file.additions : ''} {file.deletions !== undefined ? '-' + file.deletions : ''}</summary>
             {file.patch ? <pre>{formatReviewPatch(file.patch)}</pre> : <p className="muted">No text patch is available for this file.</p>}

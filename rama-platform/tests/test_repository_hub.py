@@ -401,8 +401,6 @@ def test_three_way_merge_preview_rejects_excessive_line_counts():
 def test_github_list_pages_follows_link_header_and_reports_cap(monkeypatch):
     from rama_server.routers import repository_hub as routes
 
-    monkeypatch.setattr(routes, "GITHUB_API_PAGE_SIZE", 2)
-    monkeypatch.setattr(routes, "GITHUB_API_MAX_PAGES", 3)
     calls = []
 
     def fake_request(token, method, path, query, payload):
@@ -413,7 +411,9 @@ def test_github_list_pages_follows_link_header_and_reports_cap(monkeypatch):
         return rows, 200, {"Link": link}
 
     monkeypatch.setattr(routes, "github_repository_request", fake_request)
-    items, truncated = routes._github_list_pages("github-token", "/repos/team/demo/issues")
+    items, truncated = routes._github_list_pages(
+        "github-token", "/repos/team/demo/issues", max_pages=3, per_page=2,
+    )
 
     assert calls == [1, 2, 3]
     assert [item["id"] for item in items] == [10, 11, 20, 21, 30, 31]

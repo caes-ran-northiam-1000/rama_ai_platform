@@ -400,7 +400,7 @@ def _github_list_pages(token: str, path: str, *, max_pages: int = GITHUB_API_MAX
             raise RepositoryHubError("GitHub returned an invalid paginated list response.")
         items.extend(row for row in payload if isinstance(row, dict))
         link_header = str((headers or {}).get("Link") or (headers or {}).get("link") or "")
-        has_next = bool(re.search(r'<[^>]+>;\\s*rel="next"', link_header))
+        has_next = bool(re.search(r'<[^>]+>;\s*rel="next"', link_header))
         if not has_next:
             return items, False
     return items, has_next
@@ -449,12 +449,7 @@ def submit_pull_request_review(provider: str, full_name: str, number: int,
             if body.comments:
                 changed_files, files_truncated = _github_list_pages(
                     connection["token"], f"/repos/{owner}/{repo}/pulls/{number}/files")
-                if files_truncated:
-                    # We can still review files included in the fetched pages,
-                    # but must not claim that an absent path is definitely unchanged.
-                    body_paths = {item.path for item in body.comments}
-                else:
-                    body_paths = {item.path for item in body.comments}
+                body_paths = {item.path for item in body.comments}
                 changed_by_path = {
                     str(item.get("filename", "")): item
                     for item in changed_files if isinstance(item, dict) and item.get("filename")
