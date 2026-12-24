@@ -6,6 +6,40 @@ from rama_server.github_oauth import github_repository_request
 from rama_server.routers import github_integration
 
 
+def test_list_user_repositories_uses_requested_page_and_reports_next(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    from rama_server import github_oauth
+
+    captured = {}
+
+    def fake_request(method, url, token=None):
+        captured.update(method=method, url=url, token=token)
+        return [{"id": 7, "full_name": "team/demo"}], {
+            "Link": '<https://api.github.com/user/repos?page=4>; rel="next"',
+        }, 200
+
+    monkeypatch.setattr(github_oauth, "_request_json", fake_request)
+    rows, has_more = github_oauth.list_user_repositories("github-token", page=3)
+
+    query = parse_qs(urlsplit(captured["url"]).query)
+    assert captured["method"] == "GET"
+    assert captured["token"] == "github-token"
+    assert query["page"] == ["3"]
+    assert query["per_page"] == ["100"]
+    assert rows == [{"id": 7, "full_name": "team/demo"}]
+    assert has_more is True
+
+
+def test_list_user_repositories_rejects_invalid_page():
+    import pytest
+
+    from rama_server.github_oauth import GitHubOAuthError, list_user_repositories
+
+    with pytest.raises(GitHubOAuthError, match="between 1 and 100"):
+        list_user_repositories("github-token", page=101)
+
+
 def _make_device_flow_ready(client, user_id: str) -> None:
     with client.app.state.platform.connect() as connection:
         connection.execute(
