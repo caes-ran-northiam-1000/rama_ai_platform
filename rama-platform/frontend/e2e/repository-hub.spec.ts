@@ -61,6 +61,8 @@ test('GitLab pipeline retry and cancellation use provider-native controls', asyn
             conclusion: 'failed', branch: 'main', url: 'https://gitlab.com/group/subgroup/demo/-/pipelines/42' },
           { id: 43, name: 'Production deployment', status: 'running',
             branch: 'main', url: 'https://gitlab.com/group/subgroup/demo/-/pipelines/43' },
+          { id: 44, name: 'Previous successful run', status: 'success',
+            branch: 'main', url: 'https://gitlab.com/group/subgroup/demo/-/pipelines/44' },
         ] }),
       })
     }
@@ -101,6 +103,7 @@ test('GitLab pipeline retry and cancellation use provider-native controls', asyn
   await expect(page.getByRole('heading', { name: 'CI/CD Pipeline Control Center' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry failed/canceled jobs' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
+  await expect(page.getByText('Previous successful run')).toBeVisible()
 
   await page.getByRole('button', { name: 'Retry failed/canceled jobs' }).click()
   await expect(page.locator('.notice[role="status"]')).toContainText('Workflow action sent', { timeout: 15_000 })

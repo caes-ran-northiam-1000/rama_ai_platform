@@ -554,7 +554,9 @@ export default function RepositoryHubPage() {
                 {['in_progress', 'queued', 'running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled', 'canceling'].includes(String(x.status || '').toLowerCase())
                   ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'cancel')}>Cancel</button>
                   : forge === 'gitlab'
-                    ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Retry failed/canceled jobs</button>
+                    ? ['failed', 'canceled', 'cancelled'].includes(String(x.status || '').toLowerCase())
+                      ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Retry failed/canceled jobs</button>
+                      : null
                     : <>
                         <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>
                         <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
