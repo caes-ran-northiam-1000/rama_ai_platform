@@ -189,18 +189,13 @@ class JobStore:
 
     @staticmethod
     def _fence_clause() -> str:
-        """SQL fragment enforcing the claim-token fence.
+        """Require exact claim-token equality for all token-aware writes.
 
-        ``claim_token`` semantics (additive, backward compatible):
-        - caller passes ``None`` -> legacy behaviour, any running row matches;
-        - caller passes a token -> the row must carry that token, OR carry
-          ``NULL`` (a job claimed before fencing tokens existed keeps the old
-          behaviour until it is reclaimed, at which point a fresh token is
-          minted). A mismatched non-NULL token means the caller is a stale
-          worker whose lease was reclaimed -> the UPDATE affects 0 rows.
+        Passing ``None`` is the deliberate legacy escape hatch. A caller
+        presenting a token must match it exactly; rows without a token are
+        never writable by a stale token-bearing worker.
         """
-        return ("AND (? IS NULL OR claim_token IS NULL OR claim_token = ?)"
-                )
+        return "AND (? IS NULL OR claim_token = ?)"
 
     def heartbeat(self, job_id: str, lease_seconds: int = 300,
                   claim_token: str | None = None) -> bool:

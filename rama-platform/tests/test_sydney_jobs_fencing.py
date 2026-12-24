@@ -196,7 +196,9 @@ def test_worker_pool_passes_fencing_token_to_terminal_writes(tmp_path):
                 (time.time() - 1, job.job_id))
             store._connection.commit()
         thief = store.claim("thief", lease_seconds=300)
-        assert thief is not None and thief.claim_token != running.claim_token
+        assert thief is not None and thief.claim_token
+        assert thief.claim_token != running.claim_token
+        assert store.get(job.job_id).claim_token == thief.claim_token
         # release the handler; the pool's complete() must be rejected as stale
         gate.set()
         time.sleep(0.3)
@@ -209,4 +211,32 @@ def test_worker_pool_passes_fencing_token_to_terminal_writes(tmp_path):
     finally:
         gate.set()
         pool.stop()
+        store.close()
+
+
+def test_tokened_terminal_write_rejects_legacy_null_claim_token_row(tmp_path):
+    store = JobStore(tmp_path / "jobs.sqlite3")
+    try:
+        queued = store.enqueue("task", {})
+        claim = store.claim("worker", lease_seconds=300)
+        assert claim is not None and claim.claim_token
+
+        # Simulate a legacy/tokenless row while the original worker still has
+        # a non-null claim token. A token-aware write must fail closed.
+        with store._lock:
+            store._connection.execute(
+                "UPDATE sydney_jobs SET claim_token=NULL WHERE job_id=?",
+                (queued.job_id,),
+            )
+            store._connection.commit()
+
+        assert store.complete(
+            queued.job_id, {"stale": True}, claim_token=claim.claim_token,
+        ) is False
+        assert store.get(queued.job_id).status == "running"
+
+        # A caller explicitly using the legacy no-token API remains compatible.
+        assert store.complete(queued.job_id, {"legacy": True}) is True
+        assert store.get(queued.job_id).status == "succeeded"
+    finally:
         store.close()
