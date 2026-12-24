@@ -53,11 +53,11 @@ Local repository intelligence is available only for repositories already registe
 |---|---:|---:|---:|---:|---:|
 | GitHub | Yes | Yes | Top-level reviews and line-specific inline comments | GitHub Actions | Dispatch, cancel, rerun failed or all |
 | GitLab | Yes | Yes | Comments and approval; request-changes is not a native action here | Yes | Cancel, retry failed/canceled jobs |
-| Bitbucket Cloud | Yes | Yes | Comments and approval; request-changes is not exposed here | Yes | Read-only |
-| Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
-| Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
+| Bitbucket Cloud | Yes | Yes | Comments and approval; request-changes is not exposed here | Yes | Stop active pipeline |
+| Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Cancel active run; rerun completed run |
+| Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Cancel active run; rerun completed run (v17+) |
 
-GitLab nested-group repositories are addressed through validated, bounded namespace paths. GitLab retry re-runs failed or canceled jobs in the selected pipeline; it is not a full pipeline re-dispatch. GitHub retains its separate rerun-all and manual dispatch operations. Bitbucket Cloud, Gitea and Forgejo pipeline summaries remain read-only until their distinct control contracts are implemented.
+GitLab nested-group repositories are addressed through validated, bounded namespace paths. GitLab retry re-runs failed or canceled jobs in the selected pipeline; it is not a full pipeline re-dispatch. GitHub retains its separate rerun-all and manual dispatch operations. Bitbucket Cloud exposes a stop operation for active pipelines, not a full-run rerun operation. Gitea exposes workflow-run cancel and rerun endpoints. Forgejo v16 added workflow-run cancellation and v17 added full-run reruns; older Forgejo instances may not support both operations. These operations use the connected forge token and remain subject to provider-side permissions.
 
 ## Release and desktop updates
 

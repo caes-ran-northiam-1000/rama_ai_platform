@@ -550,18 +550,33 @@ export default function RepositoryHubPage() {
             {pipelines.length === 0 ? <p className="muted">No pipeline runs returned, or activity has not been loaded.</p> : <ul>{pipelines.map(x => <li key={String(x.id)}>
               {forge === 'github' ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
               <small>{x.status}{x.conclusion ? ' · ' + x.conclusion : ''}{x.branch ? ' · ' + x.branch : ''}</small>
-              {(forge === 'github' || forge === 'gitlab') && <span className="repo-hub-action-buttons">
-                {['in_progress', 'queued', 'running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled', 'canceling'].includes(String(x.status || '').toLowerCase())
-                  ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'cancel')}>Cancel</button>
-                  : forge === 'gitlab'
-                    ? ['failed', 'canceled', 'cancelled'].includes(String(x.status || '').toLowerCase())
-                      ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Retry failed/canceled jobs</button>
-                      : null
-                    : <>
-                        <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>
-                        <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
-                      </>}
-              </span>}
+              {(() => {
+                const status = String(x.status || '').toLowerCase()
+                const active = ['in_progress', 'queued', 'running', 'pending', 'created',
+                  'preparing', 'waiting_for_resource', 'scheduled', 'canceling'].includes(status)
+                const completed = ['completed', 'success', 'successful', 'failed', 'failure',
+                  'error', 'canceled', 'cancelled', 'stopped', 'halted'].includes(status)
+                if (active && ['github', 'gitlab', 'gitea', 'forgejo', 'bitbucket'].includes(forge)) {
+                  return <button className="btn" disabled={!!busy}
+                    onClick={() => void controlWorkflowRun(x.id, 'cancel')}>Stop</button>
+                }
+                if (!completed) return null
+                if (forge === 'github') return <span className="repo-hub-action-buttons">
+                  <button className="btn" disabled={!!busy}
+                    onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>
+                  <button className="btn" disabled={!!busy}
+                    onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
+                </span>
+                if (forge === 'gitlab' && ['failed', 'failure', 'error', 'canceled', 'cancelled'].includes(status)) {
+                  return <button className="btn" disabled={!!busy}
+                    onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Retry failed/canceled jobs</button>
+                }
+                if (forge === 'gitea' || forge === 'forgejo') {
+                  return <button className="btn" disabled={!!busy}
+                    onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun workflow</button>
+                }
+                return null
+              })()}
             </li>)}</ul>}
           </div>
         </div>

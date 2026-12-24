@@ -492,20 +492,52 @@ def list_forge_pipelines(connection: dict, provider: str, owner: str, repo: str)
     elif provider == "bitbucket":
         data = forge_get(connection, provider, f"/repositories/{owner}/{repo}/pipelines/",
                          {"pagelen": 20})
-        data = data.get("values", []) if isinstance(data, dict) else []
+        rows = data.get("values", []) if isinstance(data, dict) else []
+        normalized: list[dict] = []
+        for item in rows if isinstance(rows, list) else []:
+            if not isinstance(item, dict):
+                continue
+            state = item.get("state") if isinstance(item.get("state"), dict) else {}
+            raw_status = str(state.get("name") or "").upper()
+            result = state.get("result") if isinstance(state.get("result"), dict) else {}
+            raw_conclusion = str(result.get("name") or "").upper()
+            status = {
+                "PENDING": "queued",
+                "IN_PROGRESS": "in_progress",
+                "COMPLETED": "completed",
+            }.get(raw_status, raw_status.lower() or "unknown")
+            conclusion = {
+                "SUCCESSFUL": "success",
+                "FAILED": "failure",
+                "ERROR": "error",
+                "STOPPED": "cancelled",
+                "HALTED": "cancelled",
+            }.get(raw_conclusion, raw_conclusion.lower() or None)
+            target = item.get("target") if isinstance(item.get("target"), dict) else {}
+            links = item.get("links") if isinstance(item.get("links"), dict) else {}
+            html = links.get("html") if isinstance(links.get("html"), dict) else {}
+            normalized.append({
+                "id": item.get("uuid"),
+                "name": str(item.get("name") or item.get("build_number") or "Pipeline"),
+                "status": status,
+                "conclusion": conclusion,
+                "branch": target.get("ref_name") or target.get("ref"),
+                "url": html.get("href"),
+                "created_at": item.get("created_on"),
+            })
+        return normalized
     else:
         data = forge_get(connection, provider, f"/repos/{owner}/{repo}/actions/runs",
                          {"limit": 20})
-        data = data.get("workflow_runs", data.get("runs", [])) if isinstance(data, dict) else []
-    rows = data if isinstance(data, list) else []
+        rows = data.get("workflow_runs", data.get("runs", [])) if isinstance(data, dict) else []
+    rows = rows if isinstance(rows, list) else []
     return [{"id": x.get("id"), "name": x.get("name") or x.get("pipeline", {}).get("name"),
              "status": x.get("status") or x.get("state"),
              "conclusion": x.get("conclusion") or x.get("result"),
              "branch": x.get("ref") or x.get("target", {}).get("ref_name"),
              "url": x.get("web_url") or x.get("html_url") or x.get("url"),
              "created_at": x.get("created_at") or x.get("created_on")}
-            for x in rows]
-
+            for x in rows if isinstance(x, dict)]
 
 def git_overview(repo_path: str | Path, *, log_limit: int = 20) -> dict:
     root = Path(repo_path).resolve()

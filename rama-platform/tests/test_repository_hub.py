@@ -11,7 +11,7 @@ from rama_server.repository_hub import (
     ForgeConnectionStore, RepositoryHubError, copilot_context, git_overview,
     merge_preview, quality_report, regression_plan, forge_pull_request_detail,
     submit_forge_pull_request_review, list_forge_pull_requests,
-    verify_forge_connection,
+    verify_forge_connection, list_forge_pipelines,
 )
 
 
@@ -799,3 +799,98 @@ def test_connect_forge_rejects_control_characters_before_identity_verification(m
     assert exc.value.status_code == 400
     assert verified == []
     assert store.saved is False
+
+
+def test_bitbucket_pipeline_list_normalizes_uuid_state_and_result(monkeypatch):
+    import rama_server.repository_hub as hub
+
+    monkeypatch.setattr(
+        hub, "forge_get",
+        lambda *args, **kwargs: {"values": [{
+            "uuid": "{12345678-1234-4234-8234-123456789abc}",
+            "build_number": 19,
+            "state": {"name": "COMPLETED", "result": {"name": "SUCCESSFUL"}},
+            "target": {"ref_name": "main"},
+            "links": {"html": {"href": "https://bitbucket.org/team/demo/pipelines/results/19"}},
+            "created_on": "2026-12-25T00:00:00Z",
+        }]},
+    )
+    rows = list_forge_pipelines(
+        {"base_url": "https://api.bitbucket.org/2.0", "token": "bitbucket-token"},
+        "bitbucket", "team", "demo",
+    )
+    assert rows == [{
+        "id": "{12345678-1234-4234-8234-123456789abc}",
+        "name": "19",
+        "status": "completed",
+        "conclusion": "success",
+        "branch": "main",
+        "url": "https://bitbucket.org/team/demo/pipelines/results/19",
+        "created_at": "2026-12-25T00:00:00Z",
+    }]
+
+
+def test_bitbucket_stop_uses_uuid_and_native_stop_endpoint(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "bitbucket-token"},
+    )
+    monkeypatch.setattr(
+        routes, "forge_write",
+        lambda connection, provider, path, body: calls.append((provider, path, body)) or {},
+    )
+    result = routes.forge_pipeline_action(
+        "bitbucket", "team/demo", "{12345678-1234-4234-8234-123456789abc}",
+        "cancel", None, None,
+    )
+    assert result["ok"] is True
+    assert calls == [(
+        "bitbucket",
+        "/repositories/team/demo/pipelines/%7B12345678-1234-4234-8234-123456789abc%7D/stopPipeline",
+        {},
+    )]
+    with pytest.raises(HTTPException) as bad_uuid:
+        routes.forge_pipeline_action("bitbucket", "team/demo", "not-a-uuid", "cancel", None, None)
+    assert bad_uuid.value.status_code == 422
+    with pytest.raises(HTTPException) as bad_action:
+        routes.forge_pipeline_action(
+            "bitbucket", "team/demo", "{12345678-1234-4234-8234-123456789abc}",
+            "rerun", None, None,
+        )
+    assert bad_action.value.status_code == 501
+
+
+@pytest.mark.parametrize("provider", ["gitea", "forgejo"])
+def test_gitea_and_forgejo_actions_controls_use_native_cancel_and_rerun(monkeypatch, provider):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, selected_provider: {"token": selected_provider + "-token"},
+    )
+    monkeypatch.setattr(
+        routes, "forge_write",
+        lambda connection, selected_provider, path, body:
+            calls.append((connection["token"], selected_provider, path, body)) or {},
+    )
+    canceled = routes.forge_pipeline_action(
+        provider, "team/demo", "41", "cancel", None, None,
+    )
+    rerun = routes.forge_pipeline_action(
+        provider, "team/demo", "42", "rerun", None, None,
+    )
+    assert canceled["ok"] is True
+    assert rerun["ok"] is True
+    assert calls == [
+        (provider + "-token", provider, "/repos/team/demo/actions/runs/41/cancel", {}),
+        (provider + "-token", provider, "/repos/team/demo/actions/runs/42/rerun", {}),
+    ]
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as bad_id:
+        routes.forge_pipeline_action(provider, "team/demo", "0", "cancel", None, None)
+    assert bad_id.value.status_code == 422

@@ -514,20 +514,43 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: int,
 
 
 @router.post("/forges/{provider}/repositories/{full_name:path}/pipelines/{run_id}/{action}", dependencies=[forge_rate])
-def forge_pipeline_action(provider: str, full_name: str, run_id: int,
-                          action: str, request: Request,
-                          p: Principal = Depends(session_only)) -> dict:
+def forge_pipeline_action(provider: str, full_name: str, run_id: str,
+                           action: str, request: Request,
+                           p: Principal = Depends(session_only)) -> dict:
     owner, repo = _parse_forge_repository(provider, full_name)
-    if not 1 <= run_id <= 2_147_483_647:
+    raw_id = str(run_id).strip()
+
+    if provider == "bitbucket":
+        # Bitbucket IDs are UUIDs (normally returned with braces). Its public
+        # pipeline API exposes stopPipeline, but not a full-run rerun endpoint.
+        bare_uuid = raw_id[1:-1] if raw_id.startswith("{") and raw_id.endswith("}") else raw_id
+        if (
+            raw_id.startswith("{") != raw_id.endswith("}")
+            or not re.fullmatch(
+                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                bare_uuid,
+            )
+        ):
+            raise HTTPException(422, "Bitbucket pipeline ID must be a UUID.")
+        if action != "cancel":
+            raise HTTPException(501, "Bitbucket Cloud currently supports stopping active pipelines only.")
+        connection = _forge_connection(request, p, provider)
+        pipeline_uuid = quote("{" + bare_uuid + "}", safe="")
+        path = f"/repositories/{owner}/{repo}/pipelines/{pipeline_uuid}/stopPipeline"
+        try:
+            result = forge_write(connection, provider, path, {})
+            return {"ok": True, "action": action, "run_id": raw_id, "result": result}
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
+
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", raw_id) or int(raw_id) > 2_147_483_647:
         raise HTTPException(422, "Pipeline/run ID must be a positive integer.")
+    numeric_id = int(raw_id)
 
     if provider == "gitlab":
         # GitLab retry re-runs failed/canceled jobs within a pipeline; it is
         # not equivalent to GitHub's full workflow rerun or manual dispatch.
-        gitlab_actions = {
-            "rerun-failed": "retry",
-            "cancel": "cancel",
-        }
+        gitlab_actions = {"rerun-failed": "retry", "cancel": "cancel"}
         endpoint = gitlab_actions.get(action)
         if endpoint is None:
             raise HTTPException(404, "Unsupported GitLab pipeline action.")
@@ -536,20 +559,35 @@ def forge_pipeline_action(provider: str, full_name: str, run_id: int,
         try:
             result = forge_write(
                 connection, provider,
-                f"/projects/{project}/pipelines/{run_id}/{endpoint}", {},
+                f"/projects/{project}/pipelines/{numeric_id}/{endpoint}", {},
             )
-            return {"ok": True, "action": action, "run_id": run_id, "result": result}
+            return {"ok": True, "action": action, "run_id": numeric_id, "result": result}
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
+
+    if provider in {"gitea", "forgejo"}:
+        # Gitea documents both endpoints; Forgejo v16 added cancellation and
+        # v17 added rerun for completed workflow runs.
+        actions = {"cancel": "cancel", "rerun": "rerun"}
+        endpoint = actions.get(action)
+        if endpoint is None:
+            raise HTTPException(404, "Unsupported Actions workflow-run action.")
+        connection = _forge_connection(request, p, provider)
+        try:
+            result = forge_write(
+                connection, provider,
+                f"/repos/{owner}/{repo}/actions/runs/{numeric_id}/{endpoint}", {},
+            )
+            return {"ok": True, "action": action, "run_id": numeric_id, "result": result}
         except RepositoryHubError as exc:
             raise _map_error(exc) from None
 
     if provider != "github":
-        raise HTTPException(
-            501, "Pipeline controls are currently supported for GitHub Actions and GitLab."
-        )
+        raise HTTPException(501, "Pipeline controls are not supported for this provider.")
     endpoints = {
-        "rerun": f"/repos/{owner}/{repo}/actions/runs/{run_id}/rerun",
-        "rerun-failed": f"/repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
-        "cancel": f"/repos/{owner}/{repo}/actions/runs/{run_id}/cancel",
+        "rerun": f"/repos/{owner}/{repo}/actions/runs/{numeric_id}/rerun",
+        "rerun-failed": f"/repos/{owner}/{repo}/actions/runs/{numeric_id}/rerun-failed-jobs",
+        "cancel": f"/repos/{owner}/{repo}/actions/runs/{numeric_id}/cancel",
     }
     path = endpoints.get(action)
     if not path:
@@ -558,10 +596,9 @@ def forge_pipeline_action(provider: str, full_name: str, run_id: int,
     try:
         result, status, _ = github_repository_request(connection["token"], "POST", path, None, {})
         return {"ok": status in {200, 201, 202}, "action": action,
-                "run_id": run_id, "result": result}
+                "run_id": numeric_id, "result": result}
     except GitHubOAuthError as exc:
         raise _oauth_http(exc) from None
-
 
 @router.post("/forges/{provider}/repositories/{full_name:path}/workflows/{workflow_id}/dispatch", dependencies=[forge_rate])
 def dispatch_forge_workflow(provider: str, full_name: str, workflow_id: str,
