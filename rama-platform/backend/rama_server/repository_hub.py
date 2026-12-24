@@ -690,7 +690,23 @@ def copilot_context(repo_path: str | Path, task: str) -> dict:
         "source_snippets": snippets,
         "recent_commits": overview["recent_commits"],
         "diff_stat": overview["diff_stat"],
-        "quality": {"score": report["score"], "findings": report["findings"][:80]},
+        "quality": {
+            "score": report["score"],
+            "findings": [
+                {
+                    **finding,
+                    "path": (
+                        "[REDACTED_PATH]"
+                        if re.search(
+                            r"(^|/)\.env($|\.)|(^|/)(id_rsa|id_ed25519|credentials|secrets)(/|\.|$)|\.(pem|p12|pfx|key)$",
+                            str(finding.get("path", "")), re.I,
+                        )
+                        else finding.get("path", "")
+                    ),
+                }
+                for finding in report["findings"][:80]
+            ],
+        },
         "source_limits": {
             "files_included": len(snippets),
             "max_file_bytes": max_file_bytes,
@@ -736,41 +752,112 @@ def regression_plan(repo_path: str | Path, good_commit: str, bad_commit: str) ->
             "safety_note": "Rama has not changed the repository's bisect state. Run in a disposable worktree and reset when finished."}
 
 
+def _line_edits(base_lines: list[str], variant_lines: list[str], side: str) -> list[tuple[int, int, list[str], str]]:
+    from difflib import SequenceMatcher
+
+    matcher = SequenceMatcher(a=base_lines, b=variant_lines, autojunk=False)
+    return [
+        (start, end, variant_lines[replacement_start:replacement_end], side)
+        for opcode, start, end, replacement_start, replacement_end in matcher.get_opcodes()
+        if opcode != "equal"
+    ]
+
+
+def _apply_line_edits(
+    base_lines: list[str], start: int, end: int,
+    edits: list[tuple[int, int, list[str], str]],
+) -> list[str]:
+    result: list[str] = []
+    cursor = start
+    for edit_start, edit_end, replacement, _side in sorted(edits, key=lambda item: (item[0], item[1])):
+        result.extend(base_lines[cursor:edit_start])
+        result.extend(replacement)
+        cursor = edit_end
+    result.extend(base_lines[cursor:end])
+    return result
+
+
+def _terminated(lines: list[str]) -> list[str]:
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        return [*lines[:-1], lines[-1] + "\n"]
+    return lines
+
+
+def _three_way_text_merge(base: str, ours: str, theirs: str) -> tuple[str, int]:
+    """Merge independent line edits and mark only genuinely overlapping edits."""
+    base_lines = base.splitlines(keepends=True)
+    ours_edits = _line_edits(base_lines, ours.splitlines(keepends=True), "ours")
+    theirs_edits = _line_edits(base_lines, theirs.splitlines(keepends=True), "theirs")
+    events = sorted([*ours_edits, *theirs_edits], key=lambda item: (item[0], item[1], item[3]))
+
+    groups: list[list[tuple[int, int, list[str], str]]] = []
+    for event in events:
+        if not groups:
+            groups.append([event])
+            continue
+        current = groups[-1]
+        group_start = min(item[0] for item in current)
+        group_end = max(item[1] for item in current)
+        start, end = event[0], event[1]
+        overlaps = (
+            start < group_end
+            or (start == end and group_start <= start <= group_end)
+            or (group_start == group_end and start == group_start)
+        )
+        if overlaps:
+            current.append(event)
+        else:
+            groups.append([event])
+
+    output: list[str] = []
+    cursor = 0
+    conflicts = 0
+    for group in groups:
+        start = min(item[0] for item in group)
+        end = max(item[1] for item in group)
+        output.extend(base_lines[cursor:start])
+        base_segment = base_lines[start:end]
+        ours_group = [item for item in group if item[3] == "ours"]
+        theirs_group = [item for item in group if item[3] == "theirs"]
+        ours_segment = _apply_line_edits(base_lines, start, end, ours_group) if ours_group else base_segment
+        theirs_segment = _apply_line_edits(base_lines, start, end, theirs_group) if theirs_group else base_segment
+
+        if not ours_group:
+            output.extend(theirs_segment)
+        elif not theirs_group or ours_segment == theirs_segment:
+            output.extend(ours_segment)
+        else:
+            conflicts += 1
+            output.append("<<<<<<< ours\n")
+            output.extend(_terminated(ours_segment))
+            output.append("||||||| base\n")
+            output.extend(_terminated(base_segment))
+            output.append("=======\n")
+            output.extend(_terminated(theirs_segment))
+            output.append(">>>>>>> theirs\n")
+        cursor = end
+
+    output.extend(base_lines[cursor:])
+    return "".join(output), conflicts
+
+
 def merge_preview(base: str, ours: str, theirs: str) -> dict:
     values = {"base": base, "ours": ours, "theirs": theirs}
-    total = sum(len(v.encode("utf-8")) for v in values.values())
+    if not all(isinstance(value, str) for value in values.values()):
+        raise RepositoryHubError("Three-way merge inputs must be text.")
+    total = sum(len(value.encode("utf-8")) for value in values.values())
     if total > MAX_MERGE_BYTES * 3:
         raise RepositoryHubError("The three input versions exceed the 3 MB merge-workbench limit.")
-    git = shutil.which("git")
-    if not git:
-        raise RepositoryHubError("Git is required for three-way merge previews.")
-    env = {key: value for key, value in os.environ.items()
-           if key.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "PATHEXT",
-                              "COMSPEC", "TEMP", "TMP", "HOME", "USERPROFILE"}}
-    env.setdefault("PATH", os.defpath)
-    env["HOME"] = tempfile.gettempdir()
-    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_CONFIG_SYSTEM": os.devnull, "GIT_TERMINAL_PROMPT": "0",
-                "LC_ALL": "C"})
-    with tempfile.TemporaryDirectory(prefix="rama-merge-") as folder:
-        root = Path(folder)
-        base_path, ours_path, theirs_path = (root / "base", root / "ours", root / "theirs")
-        for path, value in ((base_path, base), (ours_path, ours), (theirs_path, theirs)):
-            path.write_text(value, encoding="utf-8")
-        try:
-            proc = subprocess.run([git, "merge-file", "--stdout", "--diff3",
-                                   str(ours_path), str(base_path), str(theirs_path)],
-                                  capture_output=True, text=True, timeout=10, env=env)
-        except (OSError, subprocess.SubprocessError):
-            raise RepositoryHubError("Git merge preview could not be completed.") from None
-    if proc.returncode not in {0, 1}:
-        raise RepositoryHubError("Git could not merge these text inputs.")
-    merged = proc.stdout
-    conflicts = merged.count("<<<<<<< ") > 0
-    return {"clean": proc.returncode == 0 and not conflicts, "has_conflicts": conflicts,
-            "merged_text": merged, "conflict_count": merged.count("<<<<<<< "),
-            "mode": "preview-only", "message": "No conflicts." if not conflicts else "Resolve marked conflict sections before saving."}
-
+    merged, conflict_count = _three_way_text_merge(base, ours, theirs)
+    conflicts = conflict_count > 0
+    return {
+        "clean": not conflicts,
+        "has_conflicts": conflicts,
+        "merged_text": merged,
+        "conflict_count": conflict_count,
+        "mode": "preview-only",
+        "message": "No conflicts." if not conflicts else "Resolve marked conflict sections before saving.",
+    }
 
 def os_devnull() -> str:
     import os

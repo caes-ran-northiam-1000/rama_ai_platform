@@ -212,7 +212,8 @@ export default function RepositoryHubPage() {
         }
         inputs = parsed as Record<string, string>
       } catch (e) {
-        throw new Error(e instanceof Error ? e.message : 'Workflow inputs must be valid JSON.')
+        if (e instanceof Error) throw e
+        throw new Error('Workflow inputs must be valid JSON.', { cause: e })
       }
       await rama(remoteRoot() + '/workflows/' + enc(workflowId) + '/dispatch', {
         body: { ref: dispatchRef.trim(), inputs },

@@ -24,6 +24,11 @@ LOCKED_FIELDS = {"key", "kind"}          # overrides may not change identity
 
 def _expand(value, root: Path):
     if isinstance(value, str):
+        if value == "${ROOT}":
+            return str(root)
+        if value.startswith("${ROOT}/") or value.startswith("${ROOT}\\"):
+            suffix = value[len("${ROOT}"):].lstrip("/\\")
+            return str(root / Path(suffix))
         value = value.replace("${ROOT}", str(root))
         return str(Path(value).expanduser()) if value.startswith("~") else value
     if isinstance(value, list):

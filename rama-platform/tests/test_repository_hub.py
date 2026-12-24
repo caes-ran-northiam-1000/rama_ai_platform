@@ -153,9 +153,18 @@ def test_pull_request_review_body_is_required_and_bounded():
 
 def test_gitlab_merge_request_uses_iid_not_global_database_id(monkeypatch):
     import rama_server.repository_hub as hub
-    monkeypatch.setattr(hub, 'forge_get', lambda connection, provider, path, query=None: [{'id': 12345, 'iid': 9, 'title': 'MR', 'state': 'opened', 'web_url': 'https://gitlab.example/team/demo/-/merge_requests/9'}])
-    rows = list_forge_pull_requests({'base_url': 'https://gitlab.com/api/v4', 'token': 'x'}, 'gitlab')
+    captured = {}
+    def fake_get(connection, provider, path, query=None):
+        captured.update(provider=provider, path=path, query=query)
+        return [{'id': 12345, 'iid': 9, 'title': 'MR', 'state': 'opened',
+                 'web_url': 'https://gitlab.example/team/demo/-/merge_requests/9'}]
+    monkeypatch.setattr(hub, 'forge_get', fake_get)
+    rows = list_forge_pull_requests(
+        {'base_url': 'https://gitlab.com/api/v4', 'token': 'x'},
+        'gitlab', 'team', 'demo',
+    )
     assert rows[0]['id'] == 9
+    assert captured['path'] == '/projects/team%2Fdemo/merge_requests'
 
 
 def test_forge_review_allows_approval_without_comment(monkeypatch):
