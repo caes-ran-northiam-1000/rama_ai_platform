@@ -97,7 +97,7 @@ def test_linux_installer_accepts_arm64_release_package(tmp_path: Path):
     target_installer.chmod(0o755)
     (package_dir / "RamaLaunchpad").write_bytes(b"arm64-app")
     (package_dir / "rama-launchpad-update").write_bytes(b"arm64-updater")
-    (package_dir / "uninstall.sh").write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    (package_dir / "uninstall.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (package_dir / "RAMA-PLATFORM.json").write_text(json.dumps({
         "schema_version": 1,
         "platform": "linux",
@@ -111,8 +111,8 @@ def test_linux_installer_accepts_arm64_release_package(tmp_path: Path):
     fake_bin.mkdir()
     uname = fake_bin / "uname"
     uname.write_text(
-        "#!/bin/sh\\n"
-        'case "$1" in -s) echo Linux ;; -m) echo aarch64 ;; *) exit 2 ;; esac\\n',
+        "#!/bin/sh\n"
+        'case "$1" in -s) echo Linux ;; -m) echo aarch64 ;; *) exit 2 ;; esac\n',
         encoding="utf-8",
     )
     uname.chmod(0o755)
