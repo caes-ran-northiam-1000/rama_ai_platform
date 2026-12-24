@@ -6,7 +6,7 @@ import './RepositoryHubPage.css'
 
 type Forge = { id: string; name: string; connected: boolean; base_url?: string | null; updated_at?: number | null }
 type RemoteRepo = { id: string | number; full_name: string; name?: string; description?: string | null; html_url?: string; default_branch?: string; private?: boolean }
-type ChangeItem = { id: string | number; title?: string; state?: string; status?: string; conclusion?: string; branch?: string; url?: string; author?: string; created_at?: string; updated_at?: string }
+type ChangeItem = { id: string | number; title?: string; name?: string; state?: string; status?: string; conclusion?: string; branch?: string; url?: string; author?: string; created_at?: string; updated_at?: string }
 type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[] }
 type Workflow = { id: number | string; name: string; path?: string; state?: string; url?: string }
 type ActionJob = { id: number; name: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; steps?: { name?: string; status?: string; conclusion?: string }[] }
