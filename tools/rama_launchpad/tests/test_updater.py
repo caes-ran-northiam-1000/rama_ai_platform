@@ -8,6 +8,7 @@ from rama_launchpad_core.updater import (
     MAX_ASSET_BYTES,
     UpdateError,
     desktop_asset_name,
+    desktop_platform_identity,
     read_checksum_manifest,
     stage_verified_asset,
     verify_asset,
@@ -56,6 +57,9 @@ def test_stage_rejects_invalid_size_limits(tmp_path):
 
 
 def test_automatic_asset_selection_matches_supported_platforms():
+    assert desktop_platform_identity("Windows", "AMD64") == ("windows", "x86_64")
+    assert desktop_platform_identity("Linux", "x86_64") == ("linux", "x86_64")
+    assert desktop_platform_identity("Darwin", "arm64") == ("macos", "arm64")
     assert desktop_asset_name("Windows", "AMD64") == "RamaLaunchpad-windows-x64.zip"
     assert desktop_asset_name("Linux", "x86_64") == "RamaLaunchpad-linux-x64.zip"
     assert desktop_asset_name("Darwin", "arm64") == "RamaLaunchpad-macos-arm64.zip"
@@ -99,10 +103,12 @@ def test_automatic_update_requires_manifest(tmp_path, monkeypatch):
         updater.update_to_latest("example/repo", "stable", tmp_path / "update.zip")
 
 
-def _write_test_package(path):
+def _write_test_package(path, *, platform_name=None, architecture=None, include_descriptor=True):
+    import json
     import zipfile
     import rama_launchpad_core.updater as updater
 
+    host_platform, host_architecture = updater.desktop_platform_identity()
     app_name = "RamaLaunchpad.exe" if updater.platform.system() == "Windows" else "RamaLaunchpad"
     updater_name = "rama-launchpad-update.exe" if updater.platform.system() == "Windows" else "rama-launchpad-update"
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -112,6 +118,15 @@ def _write_test_package(path):
         archive.writestr("pyproject.toml", b"[project]")
         archive.writestr("install.sh", b"#!/bin/sh\\necho install\\n")
         archive.writestr("uninstall.sh", b"#!/bin/sh\\necho uninstall\\n")
+        if include_descriptor:
+            archive.writestr("RAMA-PLATFORM.json", json.dumps({
+                "schema_version": 1,
+                "platform": platform_name or host_platform,
+                "architecture": architecture or host_architecture,
+                "asset_name": updater.desktop_asset_name(),
+                "application": app_name,
+                "updater": updater_name,
+            }))
     return app_name, updater_name, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -127,6 +142,40 @@ def test_install_verified_package_installs_only_expected_binaries(tmp_path):
     assert result["application_path"] == str(install_dir / app_name)
     assert (install_dir / app_name).read_bytes() == b"new-launchpad-binary"
     assert (install_dir / updater_name).read_bytes() == b"new-updater-binary"
+
+
+def test_install_verified_package_rejects_another_platform(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    host_platform, _ = updater.desktop_platform_identity()
+    other_platform = "linux" if host_platform != "linux" else "windows"
+    package = tmp_path / "wrong-platform.zip"
+    _app, _updater, digest = _write_test_package(package, platform_name=other_platform)
+    install_dir = tmp_path / "install"
+
+    with pytest.raises(UpdateError, match="targets .* this host requires"):
+        updater.install_verified_package(package, digest, install_dir)
+    assert not install_dir.exists()
+
+
+def test_install_verified_package_rejects_another_architecture(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    _host_platform, host_architecture = updater.desktop_platform_identity()
+    other_architecture = "arm64" if host_architecture != "arm64" else "x86_64"
+    package = tmp_path / "wrong-architecture.zip"
+    _app, _updater, digest = _write_test_package(package, architecture=other_architecture)
+    with pytest.raises(UpdateError, match="targets .* this host requires"):
+        updater.install_verified_package(package, digest, tmp_path / "install")
+
+
+def test_install_verified_package_rejects_missing_platform_descriptor(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "legacy-without-platform.json.zip"
+    _app, _updater, digest = _write_test_package(package, include_descriptor=False)
+    with pytest.raises(UpdateError, match="missing its required platform descriptor"):
+        updater.install_verified_package(package, digest, tmp_path / "install")
 
 
 def test_install_verified_package_keeps_previous_application_for_rollback(tmp_path):

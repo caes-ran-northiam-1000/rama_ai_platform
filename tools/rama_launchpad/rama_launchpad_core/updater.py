@@ -178,17 +178,30 @@ def read_checksum_manifest(text: str, asset_name: str) -> str:
 
 
 
+def desktop_platform_identity(system: str | None = None, machine: str | None = None) -> tuple[str, str]:
+    """Return the normalized OS and CPU architecture for published desktop builds."""
+    os_name = (system or platform.system()).casefold()
+    raw_arch = (machine or platform.machine()).casefold()
+    arch = "x86_64" if raw_arch in {"amd64", "x86_64"} else (
+        "arm64" if raw_arch in {"arm64", "aarch64"} else raw_arch
+    )
+    if os_name == "windows" and arch == "x86_64":
+        return "windows", arch
+    if os_name == "linux" and arch == "x86_64":
+        return "linux", arch
+    if os_name == "darwin" and arch == "arm64":
+        return "macos", arch
+    raise UpdateError(f"No signed-by-checksum Rama desktop package is published for {os_name}/{raw_arch}.")
+
+
 def desktop_asset_name(system: str | None = None, machine: str | None = None) -> str:
     """Choose only a published desktop asset that matches this host."""
-    os_name = (system or platform.system()).casefold()
-    arch = (machine or platform.machine()).casefold()
-    if os_name == "windows" and arch in {"amd64", "x86_64"}:
+    platform_name, architecture = desktop_platform_identity(system, machine)
+    if platform_name == "windows":
         return "RamaLaunchpad-windows-x64.zip"
-    if os_name == "linux" and arch in {"amd64", "x86_64"}:
+    if platform_name == "linux":
         return "RamaLaunchpad-linux-x64.zip"
-    if os_name == "darwin" and arch in {"arm64", "aarch64"}:
-        return "RamaLaunchpad-macos-arm64.zip"
-    raise UpdateError(f"No signed-by-checksum Rama desktop package is published for {os_name}/{arch}.")
+    return "RamaLaunchpad-macos-arm64.zip"
 
 
 def _github_release(repository: str, channel: str) -> dict:
@@ -314,6 +327,7 @@ def _safe_package_members(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo
         "install-macos.sh", "uninstall-macos.sh",
         "install-windows.ps1", "uninstall-windows.ps1",
         "install.sh", "uninstall.sh", "install.ps1", "uninstall.ps1",
+        "RAMA-PLATFORM.json",
     }
     members: dict[str, zipfile.ZipInfo] = {}
     total_size = 0
@@ -336,6 +350,42 @@ def _safe_package_members(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo
             raise UpdateError("Update package exceeds the 1 GB unpacked size limit.")
         members[name] = info
     return members
+
+
+def _validate_package_platform(archive: zipfile.ZipFile,
+                               members: dict[str, zipfile.ZipInfo]) -> dict:
+    """Reject a verified ZIP unless its embedded build identity matches this host."""
+    info = members.get("RAMA-PLATFORM.json")
+    if info is None:
+        raise UpdateError("Update package is missing its required platform descriptor.")
+    if info.file_size < 1 or info.file_size > 4096:
+        raise UpdateError("Update package platform descriptor has an invalid size.")
+    try:
+        with archive.open(info, "r") as handle:
+            raw = handle.read(4097)
+        descriptor = json.loads(raw.decode("utf-8-sig"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RuntimeError):
+        raise UpdateError("Update package platform descriptor is not valid JSON.") from None
+    if not isinstance(descriptor, dict) or type(descriptor.get("schema_version")) is not int:
+        raise UpdateError("Update package platform descriptor has an unsupported schema.")
+    if descriptor["schema_version"] != 1:
+        raise UpdateError("Update package platform descriptor has an unsupported schema.")
+
+    expected_platform, expected_architecture = desktop_platform_identity()
+    actual_platform = descriptor.get("platform")
+    actual_architecture = descriptor.get("architecture")
+    if (actual_platform, actual_architecture) != (expected_platform, expected_architecture):
+        raise UpdateError(
+            f"Update package targets {actual_platform}/{actual_architecture}; "
+            f"this host requires {expected_platform}/{expected_architecture}."
+        )
+    app_name = "RamaLaunchpad.exe" if expected_platform == "windows" else "RamaLaunchpad"
+    updater_name = "rama-launchpad-update.exe" if expected_platform == "windows" else "rama-launchpad-update"
+    if (descriptor.get("asset_name") != desktop_asset_name()
+            or descriptor.get("application") != app_name
+            or descriptor.get("updater") != updater_name):
+        raise UpdateError("Update package descriptor does not match the expected host release asset.")
+    return descriptor
 
 
 def _replace_installed_file(staged: Path, target: Path) -> Path | None:
@@ -379,6 +429,7 @@ def install_verified_package(package: str | Path, expected_sha256: str,
     try:
         with zipfile.ZipFile(package_path, "r") as archive:
             members = _safe_package_members(archive)
+            _validate_package_platform(archive, members)
             required = {app_name, updater_name}
             missing = sorted(required.difference(members))
             if missing:

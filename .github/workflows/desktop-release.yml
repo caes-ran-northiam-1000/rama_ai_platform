@@ -16,10 +16,16 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            platform: linux
+            architecture: x86_64
             asset: RamaLaunchpad-linux-x64.zip
           - os: windows-latest
+            platform: windows
+            architecture: x86_64
             asset: RamaLaunchpad-windows-x64.zip
           - os: macos-latest
+            platform: macos
+            architecture: arm64
             asset: RamaLaunchpad-macos-arm64.zip
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -59,6 +65,16 @@ jobs:
             cp installers/uninstall-macos.sh release-package/uninstall.sh
           fi
           chmod +x release-package/install.sh release-package/uninstall.sh
+          cat > release-package/RAMA-PLATFORM.json <<EOF
+          {
+            "schema_version": 1,
+            "platform": "${{ matrix.platform }}",
+            "architecture": "${{ matrix.architecture }}",
+            "asset_name": "${{ matrix.asset }}",
+            "application": "RamaLaunchpad",
+            "updater": "rama-launchpad-update"
+          }
+          EOF
           zip -j "$RUNNER_TEMP/${{ matrix.asset }}" release-package/*
           cd "$RUNNER_TEMP"
           shasum -a 256 "${{ matrix.asset }}" > "SHA256SUMS-${{ matrix.os }}.txt"
@@ -74,6 +90,14 @@ jobs:
           Copy-Item pyproject.toml release-package/
           Copy-Item installers/install-windows.ps1 release-package/install.ps1
           Copy-Item installers/uninstall-windows.ps1 release-package/uninstall.ps1
+          @{
+            schema_version = 1
+            platform = "${{ matrix.platform }}"
+            architecture = "${{ matrix.architecture }}"
+            asset_name = "${{ matrix.asset }}"
+            application = "RamaLaunchpad.exe"
+            updater = "rama-launchpad-update.exe"
+          } | ConvertTo-Json -Compress | Set-Content release-package/RAMA-PLATFORM.json -Encoding utf8NoBOM
           Compress-Archive -Path release-package/* -DestinationPath "$env:RUNNER_TEMP/${{ matrix.asset }}"
           $hash = (Get-FileHash "$env:RUNNER_TEMP/${{ matrix.asset }}" -Algorithm SHA256).Hash.ToLower()
           "$hash  ${{ matrix.asset }}" | Set-Content "$env:RUNNER_TEMP/SHA256SUMS-${{ matrix.os }}.txt"
