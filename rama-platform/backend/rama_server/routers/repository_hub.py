@@ -16,7 +16,7 @@ from ..repository_hub import (
     fetch_latest_release, git_overview, list_forge_pipelines,
     list_forge_pull_requests, list_forge_repositories, merge_preview,
     quality_report, regression_plan, forge_pull_request_detail,
-    submit_forge_pull_request_review, verify_forge_connection, forge_write,
+    submit_forge_pull_request_review, verify_forge_connection, forge_write, forge_get,
 )
 from ..v5.eng.worktrees import WorktreeError, WorktreeManager
 from . import v5_eng
@@ -700,7 +700,7 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
             if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
                 total_count = raw_total
             link_header = str((headers or {}).get("Link") or (headers or {}).get("link") or "")
-            has_next = bool(re.search(r'<[^>]+>;\\s*rel="next"', link_header))
+            has_next = bool(re.search(r'<[^>]+>;\s*rel="next"', link_header))
             if (total_count is not None and len(all_rows) >= total_count) or not has_next:
                 break
         truncated = (

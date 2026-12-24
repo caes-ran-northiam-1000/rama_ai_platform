@@ -518,6 +518,7 @@ def list_forge_pipelines(connection: dict, provider: str, owner: str, repo: str)
     if provider == "gitlab":
         path = "/projects/" + quote(owner + "/" + repo, safe="") + "/pipelines"
         data = forge_get(connection, provider, path, {"per_page": 20})
+        rows = data if isinstance(data, list) else []
     elif provider == "bitbucket":
         data = forge_get(connection, provider, f"/repositories/{owner}/{repo}/pipelines/",
                          {"pagelen": 20})
