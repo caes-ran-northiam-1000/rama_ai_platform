@@ -9,7 +9,7 @@ The Repository Hub is the product surface for repository collaboration and engin
 - **Worktree Task Orchestrator:** create and remove user/repository-scoped isolated Git worktrees at a selected base commit. It does not write task changes into the registered working tree.
 - **AI Repository Copilot:** build a bounded evidence pack from a registered local repository (languages, entry points, commits, file tree, quality findings and selected text-source excerpts) and open it as a task in Rama chat.
 - **Multi-Forge Integration:** reuse the existing account-scoped GitHub OAuth connection, plus per-user encrypted credentials for GitLab, Bitbucket Cloud, Gitea and Forgejo.
-- **Git intelligence:** inspect branch/status/commit context, create a known-good/known-bad bisect plan, preview a three-way text merge and run a bounded repository hygiene scan.
+- **Git intelligence:** inspect branch/status/commit context, guide a known-good/known-bad binary-search investigation, preview and resolve a three-way text merge, save reviewed results into isolated task worktrees, and run a bounded repository hygiene scan.
 
 ## Connection and access model
 
@@ -40,8 +40,8 @@ Local repository intelligence is available only for repositories already registe
 - Forge API calls are bounded by timeouts and response-size limits. Credential-bearing HTTP redirects are blocked unless a redirect target is one of the explicitly supported GitHub release asset hosts in the desktop updater.
 - Copilot context is read-only. Source excerpts are limited by file size and total context size; symlinks, binary files, likely credential files and paths outside the registered repository are skipped. Credential-like literals are redacted before the prompt is sent to the regular Rama model.
 - Repository quality findings are static signals, not a replacement for a dedicated SAST, dependency, license, secret-scanning or human security review. Findings identify paths and line numbers but never return matched secret values.
-- Git bisect currently generates an ancestry-validated manual plan. It does not change the user's bisect state or run arbitrary project scripts.
-- Three-way merge is a preview-only operation. Conflict markers are returned for review; no repository files or commits are changed.
+- Git bisect creates an ancestry-validated commit range and guides the user through midpoint good/bad decisions. Tests remain user-controlled and should run in a disposable task worktree; Rama does not execute arbitrary project scripts or change the registered repository's bisect state.
+- Three-way merge previews independent edits and marks genuine conflicts. Users can edit the result and save it into a selected per-user task worktree. Existing files require a SHA-256 compare-and-swap precondition; symlink traversal, Git metadata paths, unbounded and non-text files are rejected. The registered working tree is never written and no commit is created.
 - Worktrees are stored below a per-user/per-repository data-root directory. Task IDs are restricted to safe path segments and base revisions must be 7–40 character hexadecimal commit IDs. The worktree list reports clean/dirty state and changed-file entry counts. Deletion checks for modified and untracked files first; dirty task worktrees are preserved until the user saves/commits or explicitly handles those changes.
 - GitHub inline review comments are validated against the pull request's changed-file list and the exact file-line/side positions parsed from its unified diff before submission. GitHub still performs its own final diff-position validation. COMMENT and REQUEST_CHANGES submissions also require a non-empty top-level review summary, in addition to any queued inline comments.
 - GitHub Actions write operations require the connected token to have the corresponding repository Actions permission. A request being accepted by GitHub is not proof that the workflow itself succeeded.
@@ -156,6 +156,7 @@ first-launch warning.
 - GET /api/v6/repository/forges/{provider}/repositories/{owner}/{repo}/pipelines
 - GET /api/v6/repository/repos/{repo_id}/git|quality|worktrees
 - POST /api/v6/repository/repos/{repo_id}/copilot/context|bisect/plan|worktrees
+- GET|POST /api/v6/repository/repos/{repo_id}/worktrees/{worktree_id}/file
 - POST /api/v6/repository/merge/preview
 - GET /api/v6/repository/releases/latest
 

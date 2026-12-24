@@ -24,10 +24,14 @@ module (external publishing stays a separate approval-gated action).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import shutil
+import stat
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 log = logging.getLogger("rama.v5.eng.worktrees")
@@ -117,6 +121,7 @@ class WorktreeManager:
         # scratch HOME for git children spawned against this manager
         self._home = self.iso_root / ".git-home"
         self._home.mkdir(exist_ok=True)
+        self._file_write_lock = threading.RLock()
 
     # ------------------------------------------------------------ paths
 
@@ -195,6 +200,195 @@ class WorktreeManager:
             )
         changes = [line for line in (proc.stdout or "").splitlines() if line]
         return {"dirty": bool(changes), "change_count": len(changes)}
+
+    def _task_file_target(
+        self, repo_path: str | os.PathLike, worktree_id: str,
+        relative_path: str, *, create_parents: bool,
+    ) -> tuple[Path, bool]:
+        """Resolve a regular file inside one of this manager's live worktrees.
+
+        The repository membership check prevents callers from using an
+        arbitrary directory inside the isolation root as a task workspace.
+        Every existing path segment is checked with lstat so symlinks cannot
+        redirect file reads or writes outside the worktree.
+        """
+        if not isinstance(relative_path, str) or not relative_path \
+                or len(relative_path) > 1000 or relative_path.startswith("/") \
+                or "\\" in relative_path \
+                or any(ord(char) < 32 or ord(char) == 127 for char in relative_path):
+            raise WorktreeError("The worktree file path must be a safe relative path.")
+        parts = relative_path.split("/")
+        if any(part in {"", ".", ".."} or ":" in part or part.casefold() == ".git"
+               for part in parts):
+            raise WorktreeError("The worktree file path contains an unsafe segment.")
+
+        wt = self._resolve_candidate(worktree_id)
+        if not wt.is_dir():
+            raise WorktreeError(f"worktree does not exist: {wt}")
+        try:
+            registered = {Path(path).resolve() for path in self.list_worktrees(repo_path)}
+        except (OSError, RuntimeError) as exc:
+            raise WorktreeError(f"cannot verify repository worktrees: {exc}") from exc
+        root = wt.resolve()
+        if root not in registered:
+            raise WorktreeError("The selected directory is not an active worktree of this repository.")
+
+        parent = root
+        for part in parts[:-1]:
+            child = parent / part
+            try:
+                metadata = child.lstat()
+            except FileNotFoundError:
+                if not create_parents:
+                    return root.joinpath(*parts), False
+                try:
+                    child.mkdir()
+                    metadata = child.lstat()
+                except OSError as exc:
+                    raise WorktreeError(f"cannot create worktree directory: {exc}") from exc
+            except OSError as exc:
+                raise WorktreeError(f"cannot inspect worktree path: {exc}") from exc
+            if stat.S_ISLNK(metadata.st_mode):
+                raise WorktreeError("Symlinks are not allowed in worktree file paths.")
+            if not stat.S_ISDIR(metadata.st_mode):
+                raise WorktreeError("A worktree file path parent is not a directory.")
+            resolved = child.resolve()
+            if resolved != root and root not in resolved.parents:
+                raise WorktreeError("The worktree file path escapes its task workspace.")
+            parent = child
+
+        target = parent / parts[-1]
+        try:
+            metadata = target.lstat()
+        except FileNotFoundError:
+            return target, False
+        except OSError as exc:
+            raise WorktreeError(f"cannot inspect worktree file: {exc}") from exc
+        if stat.S_ISLNK(metadata.st_mode):
+            raise WorktreeError("Symlink targets cannot be read or replaced from the merge workbench.")
+        if not stat.S_ISREG(metadata.st_mode):
+            raise WorktreeError("The worktree merge target must be a regular file.")
+        return target, True
+
+    def read_text_file(
+        self, repo_path: str | os.PathLike, worktree_id: str,
+        relative_path: str, *, max_bytes: int = 1024 * 1024,
+    ) -> dict[str, object]:
+        """Read a bounded UTF-8 file from a live, owned task worktree."""
+        target, exists = self._task_file_target(
+            repo_path, worktree_id, relative_path, create_parents=False
+        )
+        if not exists:
+            return {"path": relative_path, "exists": False, "content": "",
+                    "sha256": None, "size_bytes": 0}
+        try:
+            metadata = target.lstat()
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > max_bytes:
+                raise WorktreeError("The worktree file is not regular text or exceeds the 1 MB limit.")
+            raw = target.read_bytes()
+        except WorktreeError:
+            raise
+        except OSError as exc:
+            raise WorktreeError(f"cannot read worktree file: {exc}") from exc
+        if len(raw) > max_bytes or b"\x00" in raw:
+            raise WorktreeError("The worktree file is binary or exceeds the 1 MB limit.")
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise WorktreeError("The worktree file is not valid UTF-8 text.") from None
+        return {"path": relative_path, "exists": True, "content": content,
+                "sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
+
+    def write_text_file(
+        self, repo_path: str | os.PathLike, worktree_id: str,
+        relative_path: str, content: str, *,
+        expected_sha256: str | None = None,
+        max_bytes: int = 1024 * 1024,
+    ) -> dict[str, object]:
+        """Atomically write reviewed text into an isolated worktree.
+
+        Existing files require a hash returned by read_text_file. The hash
+        is checked again immediately before replacement to reject stale
+        edits. New files are created only when no expected hash is supplied.
+        This method never writes to the registered repository working tree.
+        """
+        if not isinstance(content, str):
+            raise WorktreeError("The merge result must be text.")
+        raw = content.encode("utf-8")
+        if len(raw) > max_bytes:
+            raise WorktreeError("The merge result exceeds the 1 MB worktree file limit.")
+        if expected_sha256 is not None and (
+            len(expected_sha256) != 64
+            or any(char not in "0123456789abcdefABCDEF" for char in expected_sha256)
+        ):
+            raise WorktreeError("The expected file hash must be a 64-character SHA-256 digest.")
+
+        with self._file_write_lock:
+            target, existed = self._task_file_target(
+                repo_path, worktree_id, relative_path, create_parents=True
+            )
+            old_mode = 0o644
+            if existed:
+                if expected_sha256 is None:
+                    raise WorktreeError("The target file already exists; load it before replacing it.")
+                try:
+                    metadata = target.lstat()
+                    current = target.read_bytes()
+                except OSError as exc:
+                    raise WorktreeError(f"cannot verify existing worktree file: {exc}") from exc
+                if not stat.S_ISREG(metadata.st_mode) or len(current) > max_bytes:
+                    raise WorktreeError("The existing worktree target is not a regular bounded text file.")
+                try:
+                    current.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise WorktreeError("The existing worktree target is not UTF-8 text.") from None
+                if hashlib.sha256(current).hexdigest().casefold() != expected_sha256.casefold():
+                    raise WorktreeError("The worktree file changed since it was loaded. Reload it before saving.")
+                old_mode = stat.S_IMODE(metadata.st_mode)
+            elif expected_sha256 is not None:
+                raise WorktreeError("The worktree file was removed since it was loaded. Reload it before saving.")
+
+            temporary: str | None = None
+            try:
+                fd, temporary = tempfile.mkstemp(prefix=".rama-merge-", suffix=".tmp",
+                                                 dir=str(target.parent))
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(raw)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.chmod(temporary, old_mode)
+                # Re-check the optimistic concurrency guard immediately before
+                # the atomic replace so stale editor contents are not applied.
+                try:
+                    latest_meta = target.lstat()
+                    latest_exists = True
+                except FileNotFoundError:
+                    latest_meta = None
+                    latest_exists = False
+                if latest_exists != existed:
+                    raise WorktreeError("The worktree target changed during save. Reload it and try again.")
+                if existed:
+                    if latest_meta is None or not stat.S_ISREG(latest_meta.st_mode):
+                        raise WorktreeError("The worktree target is no longer a regular file.")
+                    latest = target.read_bytes()
+                    if hashlib.sha256(latest).hexdigest().casefold() != str(expected_sha256).casefold():
+                        raise WorktreeError("The worktree file changed during save. Reload it and try again.")
+                os.replace(temporary, target)
+                temporary = None
+            except WorktreeError:
+                raise
+            except OSError as exc:
+                raise WorktreeError(f"cannot save merge result into task worktree: {exc}") from exc
+            finally:
+                if temporary:
+                    try:
+                        os.unlink(temporary)
+                    except OSError:
+                        pass
+
+            status = self.inspect(self._resolve_candidate(worktree_id))
+            return {"path": relative_path, "sha256": hashlib.sha256(raw).hexdigest(),
+                    "size_bytes": len(raw), **status}
 
     def remove(self, repo_path: str | os.PathLike,
                patch_id: str | os.PathLike, *, force: bool = False) -> bool:

@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   formatReviewPatch,
   getReviewLinePositions,
+  applyBisectDecision,
   isValidBaseCommit,
+  isValidWorktreeFilePath,
   isValidWorktreeTaskId,
+  nextBisectIndex,
 } from './RepositoryHubPage'
 
 describe('Repository Hub review and worktree helpers', () => {
@@ -67,5 +70,29 @@ describe('Repository Hub review and worktree helpers', () => {
     expect(isValidBaseCommit('main')).toBe(false)
     expect(isValidBaseCommit('abc123')).toBe(false)
     expect(isValidBaseCommit('g'.repeat(40))).toBe(false)
+  })
+})
+
+
+describe('Repository Hub investigation helpers', () => {
+  it('rejects unsafe worktree file paths', () => {
+    expect(isValidWorktreeFilePath('src/app.py')).toBe(true)
+    expect(isValidWorktreeFilePath('docs/readme.md')).toBe(true)
+    expect(isValidWorktreeFilePath('../outside.txt')).toBe(false)
+    expect(isValidWorktreeFilePath('/etc/passwd')).toBe(false)
+    expect(isValidWorktreeFilePath('.git/config')).toBe(false)
+    expect(isValidWorktreeFilePath('src\\app.py')).toBe(false)
+    expect(isValidWorktreeFilePath('src//app.py')).toBe(false)
+  })
+
+  it('moves through bisection candidates by midpoint and narrows to first bad', () => {
+    expect(nextBisectIndex(-1, 6)).toBe(2)
+    const afterBad = applyBisectDecision(-1, 6, 2, 'bad')
+    expect(afterBad).toEqual({ low: -1, high: 2, current: 0, firstBadIndex: null })
+    const afterGood = applyBisectDecision(afterBad.low, afterBad.high, 0, 'good')
+    expect(afterGood).toEqual({ low: 0, high: 2, current: 1, firstBadIndex: null })
+    const finished = applyBisectDecision(afterGood.low, afterGood.high, 1, 'bad')
+    expect(finished).toEqual({ low: 0, high: 1, current: null, firstBadIndex: 1 })
+    expect(nextBisectIndex(-1, 0)).toBeNull()
   })
 })

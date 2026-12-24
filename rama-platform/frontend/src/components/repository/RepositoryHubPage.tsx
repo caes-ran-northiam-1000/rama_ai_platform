@@ -14,6 +14,8 @@ type ActionJob = { id: number; name: string; status?: string; conclusion?: strin
 type GitOverview = { branch?: string | null; head_commit?: string | null; dirty?: boolean; status?: string; branches?: string[]; recent_commits?: string[][]; diff_stat?: string }
 type Quality = { score: number; counts: Record<string, number>; findings: { severity: string; category: string; path: string; message: string }[] }
 type ManagedWorktree = { id: string; path: string; dirty: boolean; change_count: number }
+type WorktreeFile = { path: string; exists: boolean; content: string; sha256?: string | null; size_bytes?: number }
+type BisectProgress = { low: number; high: number; current: number | null }
 type Release = { available: boolean; tag?: string; name?: string; html_url?: string; published_at?: string; body?: string; assets?: { name: string; size?: number; download_url?: string }[]; integrity?: string; automatic_install?: boolean; message?: string }
 
 const FORGE_CHOICES = [
@@ -95,6 +97,29 @@ export const isValidWorktreeTaskId = (value: string) =>
   /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,31}$/.test(value.trim())
 export const isValidBaseCommit = (value: string) =>
   /^[a-fA-F0-9]{7,40}$/.test(value.trim())
+export const isValidWorktreeFilePath = (value: string) => {
+  const parts = value.split('/')
+  return value.length > 0 && value.length <= 1000 &&
+    !value.startsWith('/') && !value.includes('\\') &&
+    !/[\u0000-\u001f\u007f]/.test(value) &&
+    parts.every(part => part.length > 0 && part !== '.' && part !== '..' &&
+      !part.includes(':') && part.toLowerCase() !== '.git')
+}
+export const nextBisectIndex = (low: number, high: number): number | null =>
+  high - low > 1 ? Math.floor((low + high) / 2) : null
+export const applyBisectDecision = (
+  low: number, high: number, current: number, decision: 'good' | 'bad',
+): BisectProgress & { firstBadIndex: number | null } => {
+  const nextLow = decision === 'good' ? current : low
+  const nextHigh = decision === 'bad' ? current : high
+  const next = nextBisectIndex(nextLow, nextHigh)
+  return {
+    low: nextLow,
+    high: nextHigh,
+    current: next,
+    firstBadIndex: next === null ? nextHigh : null,
+  }
+}
 
 export default function RepositoryHubPage() {
   const app = useAppActions()
@@ -131,10 +156,17 @@ export default function RepositoryHubPage() {
   const [goodCommit, setGoodCommit] = useState('')
   const [badCommit, setBadCommit] = useState('')
   const [bisectPlan, setBisectPlan] = useState<Record<string, unknown> | null>(null)
+  const [bisectCandidates, setBisectCandidates] = useState<string[][]>([])
+  const [bisectProgress, setBisectProgress] = useState<BisectProgress | null>(null)
+  const [bisectHistory, setBisectHistory] = useState<{ index: number; decision: 'good' | 'bad' }[]>([])
   const [baseText, setBaseText] = useState('')
   const [oursText, setOursText] = useState('')
   const [theirsText, setTheirsText] = useState('')
   const [mergeResult, setMergeResult] = useState<Record<string, unknown> | null>(null)
+  const [mergeOutput, setMergeOutput] = useState('')
+  const [mergeTargetWorktree, setMergeTargetWorktree] = useState('')
+  const [mergeTargetPath, setMergeTargetPath] = useState('')
+  const [mergeTargetSha, setMergeTargetSha] = useState<string | null>(null)
   const [release, setRelease] = useState<Release | null>(null)
   const [releaseChannel, setReleaseChannel] = useState<'stable' | 'beta'>('stable')
   const [busy, setBusy] = useState('')
@@ -145,6 +177,11 @@ export default function RepositoryHubPage() {
   const connectedForge = Boolean(selectedForge?.connected)
   const localRepo = useMemo(() => localRepos.find(x => x.id === localRepoId) ?? null, [localRepos, localRepoId])
   const selectedRemote = useMemo(() => remoteRepos.find(x => x.full_name === remoteRepo) ?? null, [remoteRepos, remoteRepo])
+  const currentBisectCandidate = bisectProgress?.current === null || bisectProgress?.current === undefined
+    ? null : bisectCandidates[bisectProgress.current]
+  const firstBadCandidate = bisectProgress && bisectProgress.current === null
+    ? bisectCandidates[bisectProgress.high] : null
+  const mergeOutputHasConflictMarkers = /^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)/m.test(mergeOutput)
 
   const loadForges = useCallback(async () => {
     const result = await rama<{ items: Forge[] }>('/api/v6/repository/forges')
@@ -337,6 +374,7 @@ export default function RepositoryHubPage() {
         rama<{ items: ManagedWorktree[] }>('/api/v6/repository/repos/' + id + '/worktrees'),
       ])
       setGit(gitState); setQuality(qualityState); setWorktrees(treeState.items ?? [])
+      setMergeTargetWorktree(current => current || treeState.items?.[0]?.id || '')
       setWorktreeBaseCommit(current => current || gitState.head_commit || '')
     }, 'Repository intelligence refreshed.')
   }
@@ -389,7 +427,45 @@ export default function RepositoryHubPage() {
         body: { good_commit: goodCommit.trim(), bad_commit: badCommit.trim() },
       })
       setBisectPlan(result)
-    }, 'Regression investigation plan prepared. No repository state was changed.')
+      const candidates = Array.isArray(result.candidate_commits)
+        ? (result.candidate_commits as unknown[]).filter((row): row is string[] =>
+            Array.isArray(row) && row.every(value => typeof value === 'string'))
+        : []
+      setBisectCandidates(candidates)
+      setBisectHistory([])
+      setBisectProgress(candidates.length
+        ? { low: -1, high: candidates.length - 1, current: nextBisectIndex(-1, candidates.length - 1) }
+        : null)
+    }, 'Guided regression bisection prepared. Run your deterministic test in an isolated worktree.')
+  }
+
+  const markBisectCandidate = (decision: 'good' | 'bad') => {
+    if (!bisectProgress || bisectProgress.current === null) return
+    const index = bisectProgress.current
+    setBisectHistory(previous => [...previous, { index, decision }])
+    setBisectProgress(applyBisectDecision(
+      bisectProgress.low, bisectProgress.high, index, decision,
+    ))
+  }
+
+  const loadMergeTarget = async () => {
+    if (!localRepo || !mergeTargetWorktree || !isValidWorktreeFilePath(mergeTargetPath)) {
+      setError('Select a task worktree and enter a safe relative file path.')
+      return
+    }
+    await run('merge-file-load', async () => {
+      const result = await rama<WorktreeFile>(
+        '/api/v6/repository/repos/' + enc(localRepo.id) + '/worktrees/' +
+          enc(mergeTargetWorktree) + '/file?path=' + enc(mergeTargetPath),
+      )
+      setOursText(result.content || '')
+      setMergeTargetSha(result.exists ? result.sha256 || null : null)
+      setMergeResult(null)
+      setMergeOutput('')
+      setNotice(result.exists
+        ? 'Loaded the current task-worktree file as Ours. Its SHA-256 is pinned for a safe replace.'
+        : 'The target does not exist yet. Saving will create it inside the selected task worktree.')
+    }, 'Task-worktree merge target loaded.')
   }
 
   const previewMerge = async () => {
@@ -398,7 +474,24 @@ export default function RepositoryHubPage() {
         body: { base: baseText, ours: oursText, theirs: theirsText },
       })
       setMergeResult(result)
-    }, 'Three-way merge preview generated. No files were written.')
+      setMergeOutput(String(result.merged_text || ''))
+    }, 'Three-way merge preview generated. Review or resolve the output before saving it to a task worktree.')
+  }
+
+  const saveMergeOutput = async () => {
+    if (!localRepo || !mergeTargetWorktree || !isValidWorktreeFilePath(mergeTargetPath) ||
+        !mergeResult || mergeOutputHasConflictMarkers) return
+    await run('merge-save', async () => {
+      const result = await rama<{ sha256: string; dirty: boolean; change_count: number }>(
+        '/api/v6/repository/repos/' + enc(localRepo.id) + '/worktrees/' +
+          enc(mergeTargetWorktree) + '/file',
+        { method: 'POST', body: {
+          path: mergeTargetPath, content: mergeOutput, expected_sha256: mergeTargetSha,
+        } },
+      )
+      setMergeTargetSha(result.sha256)
+      await loadLocalIntelligence()
+    }, 'Reviewed merge result saved to the isolated task worktree. The registered repository was not changed and no commit was created.')
   }
 
   return <div className="page repository-hub-page">
@@ -545,7 +638,7 @@ export default function RepositoryHubPage() {
       <div className="repo-hub-inline">
         <label>Registered repository<select className="input" value={localRepoId} onChange={e => {
           setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([]); setWorktreeBaseCommit('')
-          setBisectPlan(null); setGoodCommit(''); setBadCommit(''); setMergeResult(null)
+          setBisectPlan(null); setBisectCandidates([]); setBisectProgress(null); setBisectHistory([]); setGoodCommit(''); setBadCommit(''); setMergeResult(null); setMergeOutput(''); setMergeTargetWorktree(''); setMergeTargetPath(''); setMergeTargetSha(null)
         }}>
           <option value="">Select a registered repository</option>
           {localRepos.map(r => <option value={r.id} key={r.id}>{r.name} · {r.path}</option>)}
@@ -584,21 +677,51 @@ export default function RepositoryHubPage() {
         <label>Regressed commit<input className="input mono" value={badCommit} onChange={e => setBadCommit(e.target.value)} placeholder="40-character commit SHA" /></label>
         <button className="btn" disabled={!localRepo || !goodCommit.trim() || !badCommit.trim() || !!busy} onClick={() => void planBisect()}>{busy === 'bisect' ? 'Planning…' : 'Prepare bisect plan'}</button>
       </div>
-      {bisectPlan && <pre className="repo-hub-result">{JSON.stringify(bisectPlan, null, 2)}</pre>}
+       {bisectPlan && <div className="repo-hub-state">
+         <p><strong>{bisectCandidates.length}</strong> commits in the known-good to regressed range. Test the midpoint below in a disposable task worktree, then record the result.</p>
+         {currentBisectCandidate && <div className="repo-hub-bisect-current">
+           <h3>Test this midpoint</h3>
+           <code>{currentBisectCandidate[0]}</code>
+           <p>{currentBisectCandidate[2] || 'Commit under investigation'}</p>
+           <div className="repo-hub-actions">
+             <button className="btn" disabled={!!busy} onClick={() => markBisectCandidate('good')}>Mark good</button>
+             <button className="btn danger-outline" disabled={!!busy} onClick={() => markBisectCandidate('bad')}>Mark bad</button>
+             <button className="btn" onClick={() => setWorktreeBaseCommit(currentBisectCandidate[0])}>Use as task worktree base</button>
+           </div>
+         </div>}
+         {firstBadCandidate && <p className="repo-hub-bisect-result"><strong>First bad commit identified:</strong> <code>{firstBadCandidate[0]}</code> — {firstBadCandidate[2] || 'No commit subject available.'}</p>}
+         {bisectHistory.length > 0 && <ol>{bisectHistory.map((step, index) => <li key={index}><code>{bisectCandidates[step.index]?.[1] || bisectCandidates[step.index]?.[0]}</code> marked {step.decision}</li>)}</ol>}
+         <details><summary>Full ancestry-validated commit range and manual commands</summary><pre className="repo-hub-result">{JSON.stringify(bisectPlan, null, 2)}</pre></details>
+       </div>}
     </section>
 
     <section className="repo-hub-section">
-      <div className="repo-hub-section-head"><div><h2>Three-Way Merge Workbench</h2><p>Preview a text merge with diff3 conflict markers. This tool never writes to a repository or commits the result.</p></div></div>
+      <div className="repo-hub-section-head"><div><h2>Three-Way Merge Workbench</h2><p>Preview, manually resolve conflict markers, then save the reviewed output to a selected isolated task worktree. No commit is created and the registered repository is never written.</p></div></div>
+      <div className="repo-hub-inline">
+        <label>Task worktree<select className="input" value={mergeTargetWorktree} onChange={e => { setMergeTargetWorktree(e.target.value); setMergeTargetSha(null); setMergeResult(null); setMergeOutput('') }}>
+          <option value="">Select an isolated task worktree</option>
+          {worktrees.map(item => <option value={item.id} key={item.id}>{item.id}{item.dirty ? ' · dirty' : ' · clean'}</option>)}
+        </select></label>
+        <label>Target file path<input className="input mono" value={mergeTargetPath} onChange={e => { setMergeTargetPath(e.target.value); setMergeTargetSha(null); setMergeResult(null); setMergeOutput('') }} placeholder="src/example.py" /></label>
+        <button className="btn" disabled={!localRepo || !mergeTargetWorktree || !isValidWorktreeFilePath(mergeTargetPath) || !!busy} onClick={() => void loadMergeTarget()}>{busy === 'merge-file-load' ? 'Loading…' : 'Load target as Ours'}</button>
+      </div>
+      {worktrees.length === 0 && <p className="muted">Create an isolated task worktree above before saving a merge result.</p>}
       <div className="repo-hub-merge-grid">
         <label>Base version<textarea className="input mono" rows={8} value={baseText} onChange={e => setBaseText(e.target.value)} /></label>
         <label>Ours<textarea className="input mono" rows={8} value={oursText} onChange={e => setOursText(e.target.value)} /></label>
         <label>Theirs<textarea className="input mono" rows={8} value={theirsText} onChange={e => setTheirsText(e.target.value)} /></label>
       </div>
       <button className="btn primary" disabled={!baseText || !oursText || !theirsText || !!busy} onClick={() => void previewMerge()}>{busy === 'merge' ? 'Merging…' : 'Preview three-way merge'}</button>
-      {mergeResult && <div className="repo-hub-state"><h3>{mergeResult.clean ? 'Clean merge' : 'Conflicts need resolution'}</h3><pre className="repo-hub-result">{String(mergeResult.merged_text || '')}</pre></div>}
+      {mergeResult && <div className="repo-hub-state">
+        <h3>{mergeResult.clean ? 'Clean merge' : 'Conflicts need resolution'}</h3>
+        <p className="muted">{String(mergeResult.message || '')} Edit the output below and remove all conflict markers before saving.</p>
+        <label>Reviewed / resolved output<textarea className="input mono" rows={12} value={mergeOutput} onChange={e => setMergeOutput(e.target.value)} /></label>
+        {mergeOutputHasConflictMarkers && <p className="notice error">Conflict markers remain. Resolve them before saving.</p>}
+        <button className="btn primary" disabled={!localRepo || !mergeTargetWorktree || !isValidWorktreeFilePath(mergeTargetPath) || mergeOutputHasConflictMarkers || !!busy} onClick={() => void saveMergeOutput()}>{busy === 'merge-save' ? 'Saving…' : 'Save reviewed result to task worktree'}</button>
+      </div>}
     </section>
 
-    <section className="repo-hub-section">
+<section className="repo-hub-section">
       <div className="repo-hub-section-head"><div><h2>Release Management and Updates</h2><p>Check published Rama releases, platform assets and checksum-manifest availability. Packages are not installed without a verified, explicit user action.</p></div>
         <label>Release channel<select className="input" value={releaseChannel} onChange={e => {
           const channel = e.target.value === 'beta' ? 'beta' : 'stable'

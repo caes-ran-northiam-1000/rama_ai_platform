@@ -51,6 +51,27 @@ class MergePreviewIn(BaseModel):
     theirs: str = Field(max_length=1024 * 1024)
 
 
+class WorktreeFileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=1000)
+    content: str = Field(max_length=1024 * 1024)
+    expected_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+
+    @field_validator("path")
+    @classmethod
+    def validate_relative_path(cls, value: str) -> str:
+        parts = value.split("/")
+        if (
+            value.startswith("/")
+            or "\\" in value
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or any(not part or part in {".", ".."} or ":" in part or part.casefold() == ".git"
+                   for part in parts)
+        ):
+            raise ValueError("Worktree file path must be a safe repository-relative path.")
+        return value
+
+
 class PullRequestInlineCommentIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: str = Field(min_length=1, max_length=1000)
@@ -601,6 +622,36 @@ def create_worktree(repo_id: str, body: WorktreeIn, request: Request,
         raise _map_error(exc if isinstance(exc, WorktreeError) else WorktreeError(str(exc)[:300])) from None
 
 
+@router.get("/repos/{repo_id}/worktrees/{worktree_id}/file", dependencies=[forge_rate])
+def read_worktree_file(repo_id: str, worktree_id: str, path: str, request: Request,
+                       p: Principal = Depends(eng_dep)) -> dict:
+    repo = _repo(request, repo_id, p)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{1,31}", worktree_id):
+        raise HTTPException(422, "Invalid worktree ID.")
+    manager = _worktree_manager(request, p, repo_id)
+    try:
+        return manager.read_text_file(repo["path"], worktree_id, path)
+    except Exception as exc:
+        raise _map_error(exc if isinstance(exc, WorktreeError) else WorktreeError(str(exc)[:300])) from None
+
+
+@router.post("/repos/{repo_id}/worktrees/{worktree_id}/file", dependencies=[forge_rate])
+def write_worktree_file(repo_id: str, worktree_id: str, body: WorktreeFileIn,
+                        request: Request,
+                        p: Principal = Depends(eng_dep)) -> dict:
+    repo = _repo(request, repo_id, p)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{1,31}", worktree_id):
+        raise HTTPException(422, "Invalid worktree ID.")
+    manager = _worktree_manager(request, p, repo_id)
+    try:
+        return manager.write_text_file(
+            repo["path"], worktree_id, body.path, body.content,
+            expected_sha256=body.expected_sha256,
+        )
+    except Exception as exc:
+        raise _map_error(exc if isinstance(exc, WorktreeError) else WorktreeError(str(exc)[:300])) from None
+
+
 @router.delete("/repos/{repo_id}/worktrees/{worktree_id}", dependencies=[forge_rate])
 def remove_worktree(repo_id: str, worktree_id: str, request: Request,
                     p: Principal = Depends(eng_dep)) -> dict:
@@ -638,4 +689,4 @@ def repository_hub_health() -> dict:
     return {"ok": True, "version": "rama.repository-hub/1",
             "features": ["copilot-context", "multi-forge", "pull-requests",
                          "actions-pipelines", "worktrees", "bisect-plans",
-                         "three-way-merge-preview", "release-checks"]}
+                         "three-way-merge-preview", "three-way-merge-apply", "release-checks"]}

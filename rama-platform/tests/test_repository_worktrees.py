@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -121,3 +122,71 @@ def test_inspect_rejects_paths_outside_the_isolation_root(tmp_path):
 
     with pytest.raises(WorktreeError, match="escapes isolation root"):
         manager.inspect(outside)
+
+
+def test_merge_worktree_file_read_create_and_compare_and_swap(tmp_path):
+    repo, base = _repo(tmp_path)
+    manager = WorktreeManager(tmp_path / "isolated-worktrees")
+    worktree = manager.add(repo, "task-merge", base)
+
+    missing = manager.read_text_file(repo, "task-merge", "src/result.py")
+    assert missing == {
+        "path": "src/result.py", "exists": False, "content": "",
+        "sha256": None, "size_bytes": 0,
+    }
+
+    created = manager.write_text_file(repo, "task-merge", "src/result.py", "print('merged')\n")
+    assert created["sha256"] == hashlib.sha256(b"print('merged')\n").hexdigest()
+    assert created["dirty"] is True
+    assert (worktree / "src" / "result.py").read_text(encoding="utf-8") == "print('merged')\n"
+
+    loaded = manager.read_text_file(repo, "task-merge", "src/result.py")
+    assert loaded["exists"] is True
+    assert loaded["content"] == "print('merged')\n"
+
+    saved = manager.write_text_file(
+        repo, "task-merge", "src/result.py", "print('resolved')\n",
+        expected_sha256=loaded["sha256"],
+    )
+    assert saved["sha256"] == hashlib.sha256(b"print('resolved')\n").hexdigest()
+    assert manager.read_text_file(repo, "task-merge", "src/result.py")["content"] == "print('resolved')\n"
+
+    with pytest.raises(WorktreeError, match="changed since it was loaded"):
+        manager.write_text_file(
+            repo, "task-merge", "src/result.py", "stale\n",
+            expected_sha256=loaded["sha256"],
+        )
+
+
+def test_merge_worktree_file_rejects_traversal_git_metadata_and_symlinks(tmp_path):
+    repo, base = _repo(tmp_path)
+    manager = WorktreeManager(tmp_path / "isolated-worktrees")
+    worktree = manager.add(repo, "task-paths", base)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "sentinel.txt").write_text("untouched\n", encoding="utf-8")
+
+    for unsafe in ("../outside/sentinel.txt", "/tmp/escape", ".git/config", "src\\escape.txt"):
+        with pytest.raises(WorktreeError):
+            manager.read_text_file(repo, "task-paths", unsafe)
+
+    link = worktree / "linked"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable on this platform")
+    with pytest.raises(WorktreeError, match="Symlinks"):
+        manager.write_text_file(repo, "task-paths", "linked/sentinel.txt", "overwrite\n")
+    assert (outside / "sentinel.txt").read_text(encoding="utf-8") == "untouched\n"
+
+
+def test_merge_worktree_file_requires_a_live_worktree_of_the_registered_repo(tmp_path):
+    repo, base = _repo(tmp_path)
+    other_root = tmp_path / "other"
+    other_root.mkdir()
+    other, _ = _repo(other_root)
+    manager = WorktreeManager(tmp_path / "isolated-worktrees")
+    manager.add(repo, "task-owned", base)
+
+    with pytest.raises(WorktreeError, match="active worktree"):
+        manager.read_text_file(other, "task-owned", "README.md")
