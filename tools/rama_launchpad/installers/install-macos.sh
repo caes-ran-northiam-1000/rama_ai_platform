@@ -12,12 +12,12 @@ case "$(uname -m)" in
   arm64|aarch64) HOST_ARCH="arm64" ;;
   *) echo "No Rama Launchpad macOS package is published for this CPU architecture." >&2; exit 1 ;;
 esac
-for expected in
-  '"schema_version": 1'
-  '"platform": "macos"'
-  '"architecture": "arm64"'
-  '"asset_name": "RamaLaunchpad-macos-arm64.zip"'
-  '"application": "RamaLaunchpad"'
+for expected in \
+  '"schema_version": 1' \
+  '"platform": "macos"' \
+  '"architecture": "arm64"' \
+  '"asset_name": "RamaLaunchpad-macos-arm64.zip"' \
+  '"application": "RamaLaunchpad"' \
   '"updater": "rama-launchpad-update"'
 do
   grep -Fq -- "$expected" "$DESCRIPTOR" || {
