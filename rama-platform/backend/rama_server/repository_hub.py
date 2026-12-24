@@ -800,7 +800,8 @@ def fetch_latest_release(repository: str, channel: str = "stable") -> dict:
     if not isinstance(releases, list):
         raise RepositoryHubError("GitHub returned an unexpected releases response.")
     chosen = next((r for r in releases if not r.get("draft") and
-                   (channel == "beta" or not r.get("prerelease"))), None)
+                   ((channel == "beta" and r.get("prerelease")) or
+                    (channel == "stable" and not r.get("prerelease")))), None)
     if not chosen:
         return {"available": False, "repository": repository, "channel": channel,
                 "message": "No published release is available for this channel."}

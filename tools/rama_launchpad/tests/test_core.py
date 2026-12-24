@@ -177,7 +177,7 @@ class ProbeTests(unittest.TestCase):
 
 class WindowsProcessSnapshotTests(unittest.TestCase):
     def test_powershell_process_rows_are_normalized_and_self_excluded(self):
-        from rama_launchpad_core.core.procs import parse_windows_process_rows
+        from rama_launchpad_core.core.procs import parse_windows_process_rows, build_process_command
         payload = json.dumps([
             {"ProcessId": 10, "Name": "python.exe",
              "CommandLine": '"C:\\Python\\python.exe" -m rama_server serve'},
@@ -191,6 +191,23 @@ class WindowsProcessSnapshotTests(unittest.TestCase):
         self.assertEqual(rows[0][1][0], r"C:\Python\python.exe")
         self.assertIn("rama_server", rows[0][2])
         self.assertEqual(rows[1][1], ["idle.exe"])
+
+    def test_windows_batch_command_uses_cmd_wrapper(self):
+        from rama_launchpad_core.core.procs import build_process_command
+        result = build_process_command(
+            [r"C:\Program Files\nodejs\npm.cmd", "run", "dev", "--", "--host", "127.0.0.1"],
+            windows=True,
+        )
+        self.assertEqual(result[1:4], ["/d", "/s", "/c"])
+        self.assertIn("npm.cmd", result[4])
+        self.assertIn("Program Files", result[4])
+
+    def test_windows_batch_command_rejects_shell_metacharacters(self):
+        from rama_launchpad_core.core.procs import build_process_command
+        with self.assertRaises(ValueError):
+            build_process_command(["npm.cmd", "run", "dev", "&", "whoami"], windows=True)
+        with self.assertRaises(ValueError):
+            build_process_command(["npm.cmd", "run", "%PATH%"], windows=True)
 
     def test_malformed_powershell_output_is_safe(self):
         from rama_launchpad_core.core.procs import parse_windows_process_rows

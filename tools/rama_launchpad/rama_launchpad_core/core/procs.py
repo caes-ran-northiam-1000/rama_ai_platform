@@ -52,6 +52,28 @@ def parse_windows_process_rows(output: str, current_pid: int | None = None) -> l
             rows.append((pid, argv, full))
     return rows
 
+def build_process_command(command: list[str], *, windows: bool | None = None) -> list[str]:
+    """Prepare a process argv, safely adapting Windows batch shims.
+
+    CreateProcess cannot launch .cmd/.bat files directly. For those files we
+    use COMSPEC with explicit quoting and reject cmd.exe metacharacters in all
+    arguments. Normal executables continue to launch without a shell.
+    """
+    if not isinstance(command, list) or not command:
+        raise ValueError("A non-empty process command list is required.")
+    args = [str(value) for value in command]
+    if any("\x00" in value or "\r" in value or "\n" in value for value in args):
+        raise ValueError("Process command arguments cannot contain NUL or newlines.")
+    is_windows = os.name == "nt" if windows is None else windows
+    if not is_windows or not args[0].casefold().endswith((".cmd", ".bat")):
+        return args
+    forbidden = set("&|<>^%!")
+    if any(any(char in forbidden for char in value) for value in args):
+        raise ValueError("Windows batch commands cannot contain shell metacharacters.")
+    command_line = subprocess.list2cmdline(args)
+    comspec = os.environ.get("COMSPEC") or "cmd.exe"
+    return [comspec, "/d", "/s", "/c", f'"{command_line}"']
+
 class ProcessTable:
     """One cached ``ps`` snapshot shared by every card (instead of a pgrep each)."""
 
@@ -239,6 +261,7 @@ class ProcessManager:
         with open(log, "ab") as lf:
             lf.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} launch: {spec['cmd']} ---\n".encode())
             lf.flush()
+            launch_command = build_process_command(spec["cmd"])
             options = {
                 "cwd": str(self.cwd_for(spec)), "env": self.build_env(spec),
                 "stdin": subprocess.DEVNULL, "stdout": lf, "stderr": subprocess.STDOUT,
@@ -247,7 +270,7 @@ class ProcessManager:
                 options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             else:
                 options["start_new_session"] = True
-            proc = subprocess.Popen(spec["cmd"], **options)
+            proc = subprocess.Popen(launch_command, **options)
         previous = self.managed.get(key)
         managed = Managed(proc, time.time(), log,
                           restarts=(previous.restarts if previous else 0))

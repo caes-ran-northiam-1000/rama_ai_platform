@@ -210,7 +210,8 @@ def _github_release(repository: str, channel: str) -> dict:
         raise UpdateError("GitHub returned an unexpected releases response.")
     release = next((item for item in releases
                     if isinstance(item, dict) and not item.get("draft")
-                    and (channel == "beta" or not item.get("prerelease"))), None)
+                    and ((channel == "beta" and item.get("prerelease"))
+                         or (channel == "stable" and not item.get("prerelease")))), None)
     if not release:
         raise UpdateError("No published release is available for the selected channel.")
     assets = release.get("assets") if isinstance(release.get("assets"), list) else []
