@@ -174,7 +174,7 @@ export default function RepositoryHubPage() {
   }
 
   const submitReview = async () => {
-    if (!prDetail || !reviewBody.trim()) return
+    if (!prDetail || (reviewEvent !== 'APPROVE' && !reviewBody.trim())) return
     await run('pr-review', async () => {
       await rama(remoteRoot() + '/pull-requests/' + enc(String(prDetail.number)) + '/reviews', {
         body: { event: reviewEvent, body: reviewBody.trim() },
