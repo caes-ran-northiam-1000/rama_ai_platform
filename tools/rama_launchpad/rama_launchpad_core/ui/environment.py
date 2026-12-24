@@ -74,15 +74,24 @@ NODE = _find_executable("node")
 def _frontend_env() -> dict[str, str]:
     """Build environment variables for the frontend development server."""
     path_entries = [
-        str(Path(executable).parent)
-        for executable in (NPM, NODE)
-        if os.sep in executable
+        parent for executable in (NPM, NODE)
+        if (parent := _executable_parent(executable)) is not None
     ]
     path_entries.extend(os.environ.get("PATH", "").split(os.pathsep))
     return {
         "VITE_API_PROXY_TARGET": BACKEND_URL,
         "PATH": os.pathsep.join(dict.fromkeys(path for path in path_entries if path)),
     }
+
+
+def _executable_parent(executable: str) -> str | None:
+    """Return an executable's directory while accepting POSIX or Windows paths."""
+    if not executable or executable == Path(executable).name:
+        return None
+    # A POSIX path can appear in tests or an imported configuration on Windows.
+    if "/" in executable and "\\" not in executable:
+        return executable.rsplit("/", 1)[0] or "/"
+    return str(Path(executable).parent)
 
 
 def _runtime_env(root: Path = ROOT) -> dict[str, str]:
@@ -92,8 +101,8 @@ def _runtime_env(root: Path = ROOT) -> dict[str, str]:
     if not config.is_absolute():
         config = root / config
     llama_server = _find_executable("llama-server")
-    runtime_path = ([str(Path(llama_server).parent)] if os.sep in llama_server
-                    else []) + os.environ.get("PATH", "").split(os.pathsep)
+    llama_server_dir = _executable_parent(llama_server)
+    runtime_path = ([llama_server_dir] if llama_server_dir else []) + os.environ.get("PATH", "").split(os.pathsep)
     return {
         "RAMA_CONFIG": str(config.resolve()),
         "RAMA_PROJECT_ROOT": str(root),

@@ -7,7 +7,11 @@ from pathlib import Path
 
 
 def domain() -> str:
-    return f"gui/{os.getuid()}"
+    # LaunchAgents use the real per-user UID on macOS. The fallback keeps the
+    # helper testable when a Windows runner simulates the Darwin code path.
+    getuid = getattr(os, "getuid", None)
+    uid = getuid() if callable(getuid) else os.environ.get("UID", str(os.getpid()))
+    return f"gui/{uid}"
 
 
 def _run(args, timeout=5, text=False):

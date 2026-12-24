@@ -60,7 +60,7 @@ class AppStoreTests(unittest.TestCase):
         self.assertEqual(set(by), {"a", "c"})
         self.assertEqual(by["a"]["name"], "Renamed")
         self.assertEqual(by["a"]["kind"], "app")            # locked field untouched
-        self.assertEqual(by["a"]["cwd"], "/r/sub")
+        self.assertEqual(by["a"]["cwd"], str(Path("/r") / "sub"))
         self.assertEqual(len(warns), 4)
         self.assertEqual(self.BASE[0]["name"], "A")           # input not mutated
 
@@ -110,7 +110,7 @@ class ProcessTests(unittest.TestCase):
         keys = [app["key"] for app in apps]
         self.assertLess(keys.index("vision"), keys.index("platform"))
         vision = next(app for app in apps if app["key"] == "vision")
-        self.assertEqual(vision["cmd"], ["rama-server", "--root", "/repo", "vision-serve"])
+        self.assertEqual(vision["cmd"], ["rama-server", "--root", str(Path("/repo")), "vision-serve"])
         self.assertEqual(vision["probe"], "http://127.0.0.1:8080/health")
         self.assertFalse(vision.get("external_stop", False))
 
@@ -144,7 +144,8 @@ class LaunchdTests(unittest.TestCase):
     def test_autorestart_is_rate_limited(self):
         with tempfile.TemporaryDirectory() as d:
             pm = ProcessManager(Path(d), Path(d))
-            pm.launch({"key": "c", "cmd": [sys.executable, "-c", "pass"]})
+            managed = pm.launch({"key": "c", "cmd": [sys.executable, "-c", "pass"]})
+            managed.proc.wait(timeout=5)  # release the inherited log handle before TemporaryDirectory cleanup on Windows
             results = [pm.may_autorestart("c", limit=2) for _ in range(4)]
             self.assertEqual(results, [True, True, False, False])
 

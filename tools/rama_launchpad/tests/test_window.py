@@ -264,7 +264,7 @@ class TerminalIntegrationTests(unittest.TestCase):
         win._terminal.append_message("one"); win._terminal.append_message("two")
         with patch("rama_launchpad_core.terminal.widget.QFileDialog.getSaveFileName", return_value=(str(self_path), "")):
             win._terminal.export_dialog()
-        text = self_path.read_text()
+        text = self_path.read_text(encoding="utf-8")
         self.assertNotIn("\\n", text); self.assertGreater(len(text.splitlines()), 1)
         win.close()
 
