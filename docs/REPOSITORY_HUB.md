@@ -5,7 +5,7 @@ The Repository Hub is the product surface for repository collaboration and engin
 ## Capabilities
 
 - **GitHub Pull Request Review Studio:** open PR metadata, changed-file patches, reviews and discussion; submit top-level reviews and up to 30 line-specific inline comments in a single GitHub review. Inline comments are restricted to files changed in that PR; GitLab, Bitbucket and Gitea/Forgejo retain their native top-level review/comment capabilities.
-- **CI/CD Pipeline Control Center:** discover pipeline runs across connected forges; for GitHub, inspect jobs/steps, dispatch manual workflows, cancel runs, rerun failed jobs or rerun all jobs; for GitLab, cancel pipelines or retry failed/canceled jobs using GitLab's native pipeline API.
+- **CI/CD Pipeline Control Center:** discover pipeline runs across connected forges; for GitHub, inspect jobs/steps, dispatch manual workflows, cancel runs, rerun failed jobs or rerun all jobs; for GitLab, inspect pipeline jobs (including retried jobs), cancel pipelines or retry failed/canceled jobs using GitLab's native pipeline API.
 - **Worktree Task Orchestrator:** create and remove user/repository-scoped isolated Git worktrees at a selected base commit. It does not write task changes into the registered working tree.
 - **AI Repository Copilot:** build a bounded evidence pack from a registered local repository (languages, entry points, commits, file tree, quality findings and selected text-source excerpts) and open it as a task in Rama chat.
 - **Multi-Forge Integration:** reuse the existing account-scoped GitHub OAuth connection, plus per-user encrypted credentials for GitLab, Bitbucket Cloud, Gitea and Forgejo.
@@ -49,13 +49,13 @@ Local repository intelligence is available only for repositories already registe
 
 ## Provider feature coverage
 
-| Provider | Repository listing | PR/MR detail | Comments / approvals | Pipeline summaries | Dispatch / controls |
-|---|---:|---:|---:|---:|---:|
-| GitHub | Yes | Yes | Top-level reviews and line-specific inline comments | GitHub Actions | Dispatch, cancel, rerun failed or all |
-| GitLab | Yes | Yes | Comments and approval; request-changes is not a native action here | Yes | Cancel, retry failed/canceled jobs |
-| Bitbucket Cloud | Yes | Yes | Comments and approval; request-changes is not exposed here | Yes | Stop active pipeline |
-| Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Cancel active run; rerun completed run |
-| Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Cancel active run; rerun completed run (v17+) |
+| Provider | Repository listing | PR/MR detail | Comments / approvals | Pipeline summaries | Job inspection | Dispatch / controls |
+|---|---:|---:|---:|---:|---:|---:|
+| GitHub | Yes | Yes | Top-level reviews and line-specific inline comments | GitHub Actions | Jobs and steps | Dispatch, cancel, rerun failed or all |
+| GitLab | Yes | Yes | Comments and approval; request-changes is not a native action here | Yes | Pipeline jobs, including retried jobs | Cancel, retry failed/canceled jobs |
+| Bitbucket Cloud | Yes | Yes | Comments and approval; request-changes is not exposed here | Yes | Not currently exposed in Rama | Stop active pipeline |
+| Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Not currently exposed in Rama | Cancel active run; rerun completed run |
+| Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Not currently exposed in Rama | Cancel active run; rerun completed run (v17+) |
 
 GitLab nested-group repositories are addressed through validated, bounded namespace paths. GitLab retry re-runs failed or canceled jobs in the selected pipeline; it is not a full pipeline re-dispatch. GitHub retains its separate rerun-all and manual dispatch operations. Bitbucket Cloud exposes a stop operation for active pipelines, not a full-run rerun operation. Gitea exposes workflow-run cancel and rerun endpoints. Forgejo v16 added workflow-run cancellation and v17 added full-run reruns; older Forgejo instances may not support both operations. These operations use the connected forge token and remain subject to provider-side permissions.
 
