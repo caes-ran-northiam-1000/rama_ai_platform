@@ -15,7 +15,7 @@ from ..repository_hub import (
     fetch_latest_release, git_overview, list_forge_pipelines,
     list_forge_pull_requests, list_forge_repositories, merge_preview,
     quality_report, regression_plan, forge_pull_request_detail,
-    submit_forge_pull_request_review,
+    submit_forge_pull_request_review, verify_forge_connection,
 )
 from ..v5.eng.worktrees import WorktreeError, WorktreeManager
 from . import v5_eng
@@ -211,10 +211,14 @@ def connect_forge(provider: str, body: ForgeConnectionIn, request: Request,
     if provider == "github":
         raise HTTPException(409, "Connect GitHub through Settings → GitHub. Rama reuses the encrypted OAuth device-flow connection.")
     try:
-        result = _forge_store(request).save(p.user_id, provider, body.token, body.base_url)
+        store = _forge_store(request)
+        api_base = store.validate_base_url(provider, body.base_url)
+        candidate = {"provider": provider, "base_url": api_base, "token": body.token.strip()}
+        identity = verify_forge_connection(candidate, provider)
+        result = store.save(p.user_id, provider, body.token, body.base_url)
     except RepositoryHubError as exc:
         raise _map_error(exc) from None
-    return result
+    return {**result, "account": identity["account"]}
 
 
 @router.delete("/forges/{provider}/connection", dependencies=[forge_rate])

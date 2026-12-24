@@ -11,6 +11,7 @@ from rama_server.repository_hub import (
     ForgeConnectionStore, RepositoryHubError, copilot_context, git_overview,
     merge_preview, quality_report, regression_plan, forge_pull_request_detail,
     submit_forge_pull_request_review, list_forge_pull_requests,
+    verify_forge_connection,
 )
 
 
@@ -24,6 +25,111 @@ def test_forge_credentials_are_encrypted_and_user_scoped(tmp_path):
     with sqlite3.connect(db) as conn:
         value = conn.execute("SELECT encrypted_token FROM forge_connections").fetchone()[0]
     assert "gitea-token-that-is-not-short" not in value
+
+
+@pytest.mark.parametrize(
+    ("provider", "profile", "expected_account"),
+    [
+        ("gitlab", {"username": "alice", "name": "Alice"}, "alice"),
+        ("bitbucket", {"nickname": "alice-cloud", "display_name": "Alice"}, "alice-cloud"),
+        ("gitea", {"login": "alice-gitea", "full_name": "Alice"}, "alice-gitea"),
+        ("forgejo", {"login": "alice-forgejo", "full_name": "Alice"}, "alice-forgejo"),
+    ],
+)
+def test_forge_connection_verifies_authenticated_user_profile(
+    monkeypatch, provider, profile, expected_account,
+):
+    import rama_server.repository_hub as hub
+
+    calls = []
+    def fake_get(connection, selected_provider, path, query=None):
+        calls.append((connection, selected_provider, path))
+        return profile
+    monkeypatch.setattr(hub, "forge_get", fake_get)
+
+    result = verify_forge_connection(
+        {"base_url": "https://git.example/api", "token": "secret-token-value"},
+        provider,
+    )
+
+    assert result == {"account": expected_account}
+    assert calls[0][1:] == (provider, "/user")
+    assert calls[0][0]["token"] == "secret-token-value"
+
+
+@pytest.mark.parametrize("profile", [None, [], {}, {"username": {"unexpected": "object"}}])
+def test_forge_connection_rejects_unrecognized_user_profile(monkeypatch, profile):
+    import rama_server.repository_hub as hub
+
+    monkeypatch.setattr(hub, "forge_get", lambda *args, **kwargs: profile)
+    with pytest.raises(RepositoryHubError, match="authenticated"):
+        verify_forge_connection(
+            {"base_url": "https://git.example/api", "token": "secret-token-value"},
+            "gitea",
+        )
+
+
+def test_connect_forge_does_not_store_an_unverified_replacement_token(monkeypatch):
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+    from rama_server.routers import repository_hub as routes
+
+    class FakeStore:
+        saved = False
+
+        def validate_base_url(self, provider, base_url):
+            return "https://git.example/api/v1"
+
+        def save(self, *args):
+            self.saved = True
+            raise AssertionError("invalid credentials must not be persisted")
+
+    store = FakeStore()
+    monkeypatch.setattr(routes, "_forge_store", lambda request: store)
+    def reject_candidate(connection, provider):
+        raise RepositoryHubError("Forge rejected the token or its permissions.")
+    monkeypatch.setattr(routes, "verify_forge_connection", reject_candidate)
+
+    with pytest.raises(HTTPException) as exc:
+        routes.connect_forge(
+            "gitea",
+            routes.ForgeConnectionIn(token="replacement-token-value"),
+            None,
+            SimpleNamespace(user_id="alice"),
+        )
+
+    assert exc.value.status_code == 400
+    assert store.saved is False
+
+
+def test_connect_forge_saves_only_after_identity_validation(monkeypatch):
+    from types import SimpleNamespace
+    from rama_server.routers import repository_hub as routes
+
+    class FakeStore:
+        saved = False
+
+        def validate_base_url(self, provider, base_url):
+            return "https://git.example/api/v1"
+
+        def save(self, user_id, provider, token, base_url):
+            self.saved = True
+            return {"provider": provider, "connected": True, "base_url": "https://git.example/api/v1"}
+
+    store = FakeStore()
+    monkeypatch.setattr(routes, "_forge_store", lambda request: store)
+    monkeypatch.setattr(routes, "verify_forge_connection", lambda connection, provider: {"account": "alice"})
+
+    result = routes.connect_forge(
+        "gitea",
+        routes.ForgeConnectionIn(token="replacement-token-value"),
+        None,
+        SimpleNamespace(user_id="alice"),
+    )
+
+    assert store.saved is True
+    assert result["connected"] is True
+    assert result["account"] == "alice"
 
 
 def test_self_hosted_forge_requires_https_and_host_allowlist(tmp_path):

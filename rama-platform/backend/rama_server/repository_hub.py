@@ -193,6 +193,26 @@ def forge_get(connection: dict, provider: str, path: str, query: dict | None = N
         raise RepositoryHubError("Forge returned an invalid JSON response.") from None
 
 
+def verify_forge_connection(connection: dict, provider: str) -> dict:
+    """Verify a stored-token candidate by reading the authenticated user's profile."""
+    if provider not in FORGE_PROVIDERS:
+        raise RepositoryHubError("Unsupported forge provider.")
+    profile = forge_get(connection, provider, "/user")
+    if not isinstance(profile, dict):
+        raise RepositoryHubError("Forge did not return an authenticated user profile.")
+    account = next((
+        profile.get(key) for key in (
+            "username", "login", "nickname", "account_id", "uuid", "id", "name",
+        )
+        if isinstance(profile.get(key), (str, int))
+        and not isinstance(profile.get(key), bool)
+        and str(profile.get(key)).strip()
+    ), None)
+    if account is None:
+        raise RepositoryHubError("Forge did not return a recognizable authenticated account.")
+    return {"account": str(account).strip()[:160]}
+
+
 def _repo_parts(owner: str, repo: str, provider: str | None = None) -> tuple[str, str]:
     owner_parts = owner.split("/") if provider == "gitlab" else [owner]
     if (

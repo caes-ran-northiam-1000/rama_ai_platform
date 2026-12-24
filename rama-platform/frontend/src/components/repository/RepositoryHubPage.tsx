@@ -233,12 +233,12 @@ export default function RepositoryHubPage() {
       return
     }
     await run('connect', async () => {
-      await rama('/api/v6/repository/forges/' + forge + '/connection', {
+      const result = await rama<{ account: string }>('/api/v6/repository/forges/' + forge + '/connection', {
         method: 'PUT', body: { token, ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) },
       })
       setToken('')
       await loadForges()
-      setNotice('Forge connected. Credentials are encrypted and scoped to your Rama account.')
+      setNotice('Forge connection verified for ' + result.account + '. Credentials are encrypted and scoped to your Rama account.')
     })
   }
 

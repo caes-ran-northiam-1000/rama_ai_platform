@@ -15,7 +15,7 @@ The Repository Hub is the product surface for repository collaboration and engin
 
 GitHub is connected through **Settings → GitHub**. Repository Hub reuses that OAuth connection; it does not ask for a second GitHub token.
 
-GitLab, Bitbucket Cloud, Gitea and Forgejo tokens are stored encrypted in a dedicated per-user SQLite store under Rama's platform data directory. The API never returns token material. Removing a connection deletes that user's credential record. Use tokens with the minimum repository permissions needed for the operations you plan to use.
+GitLab, Bitbucket Cloud, Gitea and Forgejo tokens are verified against the provider's authenticated-user endpoint before they are stored in a dedicated per-user SQLite store under Rama's platform data directory. An invalid replacement token does not overwrite an existing working connection. The API never returns token material. Removing a connection deletes that user's credential record. Use tokens with the minimum repository permissions needed for the operations you plan to use.
 
 Bitbucket Cloud always uses its official API. GitLab SaaS uses https://gitlab.com/api/v4 by default. Self-hosted GitLab, Gitea and Forgejo require an administrator-controlled host allowlist. For example, add this section to the active Rama config/config.json (merge it with the existing JSON object):
 
