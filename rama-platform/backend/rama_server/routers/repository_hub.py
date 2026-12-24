@@ -329,15 +329,14 @@ def forge_pull_request_detail_route(provider: str, full_name: str, number: int,
         if provider == "github":
             root = f"/repos/{owner}/{repo}/pulls/{number}"
             detail, _, _ = github_repository_request(connection["token"], "GET", root, None, None)
-            files, _, _ = github_repository_request(connection["token"], "GET", root + "/files",
-                                                    {"per_page": 100}, None)
-            reviews, _, _ = github_repository_request(connection["token"], "GET", root + "/reviews",
-                                                      {"per_page": 100}, None)
-            issue_comments, _, _ = github_repository_request(
-                connection["token"], "GET", f"/repos/{owner}/{repo}/issues/{number}/comments",
-                {"per_page": 50}, None)
-            inline_comments, _, _ = github_repository_request(
-                connection["token"], "GET", root + "/comments", {"per_page": 50}, None)
+            files, files_truncated = _github_list_pages(connection["token"], root + "/files")
+            reviews, reviews_truncated = _github_list_pages(
+                connection["token"], root + "/reviews", max_pages=5, per_page=100)
+            issue_comments, issue_comments_truncated = _github_list_pages(
+                connection["token"], f"/repos/{owner}/{repo}/issues/{number}/comments",
+                max_pages=5, per_page=100)
+            inline_comments, inline_comments_truncated = _github_list_pages(
+                connection["token"], root + "/comments", max_pages=5, per_page=100)
             if not isinstance(detail, dict):
                 raise RepositoryHubError("GitHub returned an invalid pull request.")
             return {
@@ -350,19 +349,24 @@ def forge_pull_request_detail_route(provider: str, full_name: str, number: int,
                 "mergeable": detail.get("mergeable"),
                 "files": [{"filename": x.get("filename"), "status": x.get("status"),
                            "additions": x.get("additions"), "deletions": x.get("deletions"),
-                           "patch": x.get("patch")} for x in (files if isinstance(files, list) else [])],
+                           "patch": x.get("patch")} for x in files],
                 "reviews": [{"id": x.get("id"), "state": x.get("state"), "body": x.get("body"),
                              "author": ((x.get("user") or {}).get("login")),
                              "submitted_at": x.get("submitted_at")}
-                            for x in (reviews if isinstance(reviews, list) else [])],
+                            for x in reviews],
                 "comments": [
                     {"id": x.get("id"), "body": x.get("body"),
                      "author": ((x.get("user") or {}).get("login")),
                      "created_at": x.get("created_at"), "path": x.get("path"),
                      "line": x.get("line"), "html_url": x.get("html_url")}
-                    for x in ((issue_comments if isinstance(issue_comments, list) else [])
-                              + (inline_comments if isinstance(inline_comments, list) else []))
+                    for x in (issue_comments + inline_comments)
                 ],
+                "pagination": {
+                    "files_truncated": files_truncated,
+                    "reviews_truncated": reviews_truncated,
+                    "issue_comments_truncated": issue_comments_truncated,
+                    "inline_comments_truncated": inline_comments_truncated,
+                },
             }
         return forge_pull_request_detail(connection, provider, owner, repo, number)
     except HTTPException:
@@ -371,6 +375,35 @@ def forge_pull_request_detail_route(provider: str, full_name: str, number: int,
         if isinstance(exc, GitHubOAuthError):
             raise _oauth_http(exc) from None
         raise _map_error(exc if isinstance(exc, RepositoryHubError) else RepositoryHubError(str(exc)[:300])) from None
+
+
+GITHUB_API_PAGE_SIZE = 100
+GITHUB_API_MAX_PAGES = 30
+
+
+def _github_list_pages(token: str, path: str, *, max_pages: int = GITHUB_API_MAX_PAGES,
+                       per_page: int = GITHUB_API_PAGE_SIZE) -> tuple[list[dict], bool]:
+    """Read a GitHub list endpoint through its Link header with a strict page cap.
+
+    Returns (items, truncated). The cap keeps a pathological API response from
+    causing unbounded calls; callers can surface truncation rather than silently
+    presenting a partial list as complete.
+    """
+    if not 1 <= max_pages <= 30 or not 1 <= per_page <= 100:
+        raise RepositoryHubError("GitHub pagination limits are outside the supported range.")
+    items: list[dict] = []
+    for page in range(1, max_pages + 1):
+        payload, _status, headers = github_repository_request(
+            token, "GET", path, {"per_page": per_page, "page": page}, None,
+        )
+        if not isinstance(payload, list):
+            raise RepositoryHubError("GitHub returned an invalid paginated list response.")
+        items.extend(row for row in payload if isinstance(row, dict))
+        link_header = str((headers or {}).get("Link") or (headers or {}).get("link") or "")
+        has_next = bool(re.search(r'<[^>]+>;\\s*rel="next"', link_header))
+        if not has_next:
+            return items, False
+    return items, has_next
 
 
 def _review_diff_positions(patch: str) -> set[tuple[int, str]]:
@@ -414,17 +447,26 @@ def submit_pull_request_review(provider: str, full_name: str, number: int,
                 )
             payload = {"event": body.event, "body": body.body}
             if body.comments:
-                changed_files, _, _ = github_repository_request(
-                    connection["token"], "GET", f"/repos/{owner}/{repo}/pulls/{number}/files",
-                    {"per_page": 100}, None)
-                if not isinstance(changed_files, list):
-                    raise RepositoryHubError("GitHub returned an invalid changed-file list.")
+                changed_files, files_truncated = _github_list_pages(
+                    connection["token"], f"/repos/{owner}/{repo}/pulls/{number}/files")
+                if files_truncated:
+                    # We can still review files included in the fetched pages,
+                    # but must not claim that an absent path is definitely unchanged.
+                    body_paths = {item.path for item in body.comments}
+                else:
+                    body_paths = {item.path for item in body.comments}
                 changed_by_path = {
                     str(item.get("filename", "")): item
                     for item in changed_files if isinstance(item, dict) and item.get("filename")
                 }
-                unknown_paths = sorted({item.path for item in body.comments} - set(changed_by_path))
+                unknown_paths = sorted(body_paths - set(changed_by_path))
                 if unknown_paths:
+                    if files_truncated:
+                        raise HTTPException(
+                            422,
+                            "Rama inspected the first 3,000 changed files, but could not verify: "
+                            + ", ".join(unknown_paths[:5]) + ". Review a smaller PR or use the forge UI.",
+                        )
                     raise HTTPException(
                         422,
                         "Inline review comments must target files changed in this pull request: "

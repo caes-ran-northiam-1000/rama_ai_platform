@@ -398,6 +398,56 @@ def test_three_way_merge_preview_rejects_excessive_line_counts():
         merge_preview(base, base + "ours\n", base + "theirs\n")
 
 
+def test_github_list_pages_follows_link_header_and_reports_cap(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(routes, "GITHUB_API_PAGE_SIZE", 2)
+    monkeypatch.setattr(routes, "GITHUB_API_MAX_PAGES", 3)
+    calls = []
+
+    def fake_request(token, method, path, query, payload):
+        page = query["page"]
+        calls.append(page)
+        rows = [{"id": page * 10 + index} for index in range(2)]
+        link = '<https://api.github.com/repos/team/demo/issues?page=2>; rel="next"' if page < 4 else ""
+        return rows, 200, {"Link": link}
+
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+    items, truncated = routes._github_list_pages("github-token", "/repos/team/demo/issues")
+
+    assert calls == [1, 2, 3]
+    assert [item["id"] for item in items] == [10, 11, 20, 21, 30, 31]
+    assert truncated is True
+
+
+def test_github_list_pages_stops_when_link_header_has_no_next(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+
+    def fake_request(token, method, path, query, payload):
+        calls.append(query["page"])
+        return [{"id": 1}], 200, {}
+
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+    items, truncated = routes._github_list_pages("github-token", "/repos/team/demo/pulls/7/files")
+
+    assert items == [{"id": 1}]
+    assert truncated is False
+    assert calls == [1]
+
+
+def test_github_list_pages_rejects_non_list_payload(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(
+        routes, "github_repository_request",
+        lambda *args: ({"message": "invalid"}, 200, {}),
+    )
+    with pytest.raises(RepositoryHubError, match="invalid paginated list"):
+        routes._github_list_pages("github-token", "/repos/team/demo/pulls/7/files")
+
+
 def test_github_pull_request_review_submits_validated_inline_comments(monkeypatch):
     from rama_server.routers import repository_hub as routes
 
