@@ -97,9 +97,6 @@ def test_device_flow_stores_encrypted_tokens_and_never_returns_them(app_factory,
             app.state.settings.secret_key, connection["encrypted_refresh_token"]
         ) == "ghr_refresh-token-secret"
         assert {"repo", "workflow", "read:org", "offline_access"} <= set(connection["scopes"])
-        assert client.app.state.platform.get_github_device_flow if hasattr(
-            client.app.state.platform, "get_github_device_flow"
-        ) else True
 
 
 def test_device_poll_honors_slow_down_and_pending(app_factory, monkeypatch):
