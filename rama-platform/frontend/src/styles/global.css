@@ -3406,3 +3406,29 @@ html { scroll-behavior: smooth; }
   .setup-readiness ul { grid-template-columns: minmax(0, 1fr); }
   .voice-mode-card { padding: 16px; }
 }
+
+
+/* GitHub OAuth integration */
+.github-integration { gap: 12px; }
+.github-account-identity { display: flex; align-items: center; gap: 10px; }
+.github-account-identity img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border); }
+.github-account-identity > span { display: grid; gap: 2px; }
+.github-account-identity small { color: var(--muted); font-size: 0.78rem; }
+.github-device-card, .github-scope-notice { display: grid; gap: 9px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.github-device-card > p, .github-scope-notice p { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.55; }
+.github-device-code { width: fit-content; padding: 8px 14px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 1.3rem; font-weight: 700; letter-spacing: 0.12em; }
+.github-device-card .settings-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.github-scope-notice { margin-top: 3px; }
+.github-scope-notice strong { font-size: 0.9rem; }
+.github-scope-notice code { color: var(--text); }
+.github-repository-list { display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.github-repository-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; }
+.github-repository-row:hover { background: var(--surface-2); border-color: var(--accent); }
+.github-repository-row > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.github-repository-row strong { overflow-wrap: anywhere; font-size: 0.88rem; }
+.github-repository-row small { color: var(--muted); font-size: 0.78rem; }
+.github-repository-branch { flex-shrink: 0; color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 600px) {
+  .github-integration .settings-section-tools { align-items: flex-start; flex-direction: column; }
+  .github-repository-row { align-items: flex-start; flex-direction: column; }
+}
