@@ -79,6 +79,7 @@ class Settings:
     vision_model_path: Path | None = None
     vision_projector_path: Path | None = None
     vision_port: int = 8080
+    github_client_id: str = ""
     secret_key: str = ""
 
     @property
@@ -286,6 +287,14 @@ def load_settings(config_path: str | Path | None = None, project_root: str | Pat
         if host and host not in s.allowed_hosts:
             s.allowed_hosts.append(host)
     s.data_root.mkdir(parents=True, exist_ok=True)
+    integrations = raw.get("integrations") if isinstance(raw.get("integrations"), dict) else {}
+    github_integration = integrations.get("github") if isinstance(integrations.get("github"), dict) else {}
+    s.github_client_id = str(
+        os.environ.get("RAMA_GITHUB_CLIENT_ID")
+        or github_integration.get("client_id")
+        or server.get("github_client_id")
+        or ""
+    ).strip()
     s.secret_key = os.environ.get("RAMA_SECRET_KEY") or _persistent_secret(s.data_root)
     return s
 
