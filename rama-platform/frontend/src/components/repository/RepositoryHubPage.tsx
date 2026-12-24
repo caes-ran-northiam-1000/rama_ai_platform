@@ -1,0 +1,456 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { rama } from '../../lib/api/ramaAdapter'
+import { engineering, type EngRepo } from '../../lib/engineering/engineering'
+import { useAppActions } from '../../lib/store/AppStore'
+import './RepositoryHubPage.css'
+
+type Forge = { id: string; name: string; connected: boolean; base_url?: string | null; updated_at?: number | null }
+type RemoteRepo = { id: string | number; full_name: string; name?: string; description?: string | null; html_url?: string; default_branch?: string; private?: boolean }
+type ChangeItem = { id: string | number; title?: string; state?: string; status?: string; conclusion?: string; branch?: string; url?: string; author?: string; created_at?: string; updated_at?: string }
+type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[] }
+type Workflow = { id: number | string; name: string; path?: string; state?: string; url?: string }
+type ActionJob = { id: number; name: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; steps?: { name?: string; status?: string; conclusion?: string }[] }
+type GitOverview = { branch?: string | null; head_commit?: string | null; dirty?: boolean; status?: string; branches?: string[]; recent_commits?: string[][]; diff_stat?: string }
+type Quality = { score: number; counts: Record<string, number>; findings: { severity: string; category: string; path: string; message: string }[] }
+type Release = { available: boolean; tag?: string; name?: string; html_url?: string; published_at?: string; body?: string; assets?: { name: string; size?: number; download_url?: string }[]; integrity?: string; automatic_install?: boolean; message?: string }
+
+const FORGE_CHOICES = [
+  { id: 'github', name: 'GitHub' }, { id: 'gitlab', name: 'GitLab' },
+  { id: 'bitbucket', name: 'Bitbucket' }, { id: 'gitea', name: 'Gitea' },
+  { id: 'forgejo', name: 'Forgejo' },
+]
+const err = (e: unknown) => e instanceof Error ? e.message : 'The request could not be completed.'
+const fmtDate = (value?: string | number | null) => {
+  if (!value) return '—'
+  const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+}
+const enc = (value: string) => encodeURIComponent(value)
+
+export default function RepositoryHubPage() {
+  const app = useAppActions()
+  const [forges, setForges] = useState<Forge[]>([])
+  const [forge, setForge] = useState('github')
+  const [token, setToken] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [remoteRepos, setRemoteRepos] = useState<RemoteRepo[]>([])
+  const [remoteRepo, setRemoteRepo] = useState('')
+  const [pullRequests, setPullRequests] = useState<ChangeItem[]>([])
+  const [pipelines, setPipelines] = useState<ChangeItem[]>([])
+  const [prDetail, setPrDetail] = useState<PullRequestDetail | null>(null)
+  const [reviewBody, setReviewBody] = useState('')
+  const [reviewEvent, setReviewEvent] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT')
+  const [workflows, setWorkflows] = useState<Workflow[]>([])
+  const [workflowId, setWorkflowId] = useState('')
+  const [dispatchRef, setDispatchRef] = useState('main')
+  const [dispatchInputs, setDispatchInputs] = useState('{}')
+  const [selectedRunId, setSelectedRunId] = useState('')
+  const [runJobs, setRunJobs] = useState<ActionJob[]>([])
+  const [localRepos, setLocalRepos] = useState<EngRepo[]>([])
+  const [localRepoId, setLocalRepoId] = useState('')
+  const [git, setGit] = useState<GitOverview | null>(null)
+  const [quality, setQuality] = useState<Quality | null>(null)
+  const [worktrees, setWorktrees] = useState<{ id: string; path: string }[]>([])
+  const [copilotTask, setCopilotTask] = useState('Review this repository and identify the highest-value improvements. Explain the evidence and propose a safe, tested implementation plan.')
+  const [goodCommit, setGoodCommit] = useState('')
+  const [badCommit, setBadCommit] = useState('')
+  const [bisectPlan, setBisectPlan] = useState<Record<string, unknown> | null>(null)
+  const [baseText, setBaseText] = useState('')
+  const [oursText, setOursText] = useState('')
+  const [theirsText, setTheirsText] = useState('')
+  const [mergeResult, setMergeResult] = useState<Record<string, unknown> | null>(null)
+  const [release, setRelease] = useState<Release | null>(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const selectedForge = useMemo(() => forges.find(x => x.id === forge), [forges, forge])
+  const connectedForge = Boolean(selectedForge?.connected)
+  const localRepo = useMemo(() => localRepos.find(x => x.id === localRepoId) ?? null, [localRepos, localRepoId])
+  const selectedRemote = useMemo(() => remoteRepos.find(x => x.full_name === remoteRepo) ?? null, [remoteRepos, remoteRepo])
+
+  const loadForges = useCallback(async () => {
+    const result = await rama<{ items: Forge[] }>('/api/v6/repository/forges')
+    setForges(result.items ?? [])
+  }, [])
+
+  const loadLocalRepos = useCallback(async () => {
+    const result = await engineering.listRepos()
+    if (result.ok) {
+      setLocalRepos(result.value.items)
+      setLocalRepoId(current => current || result.value.items[0]?.id || '')
+    }
+  }, [])
+
+  const loadRelease = useCallback(async () => {
+    const result = await rama<Release>('/api/v6/repository/releases/latest')
+    setRelease(result)
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    Promise.all([loadForges(), loadLocalRepos(), loadRelease()]).catch(e => {
+      if (live) setError(err(e))
+    })
+    return () => { live = false }
+  }, [loadForges, loadLocalRepos, loadRelease])
+
+  const run = async (key: string, fn: () => Promise<void>, message?: string) => {
+    setBusy(key); setError(''); setNotice('')
+    try {
+      await fn()
+      if (message) setNotice(message)
+    } catch (e) { setError(err(e)) }
+    finally { setBusy('') }
+  }
+
+  const loadRemoteRepos = async (provider = forge) => {
+    await run('repositories', async () => {
+      const result = await rama<{ items: RemoteRepo[] }>('/api/v6/repository/forges/' + provider + '/repositories')
+      setRemoteRepos(result.items ?? [])
+      setRemoteRepo(result.items?.[0]?.full_name ?? '')
+      setPullRequests([]); setPipelines([])
+    }, 'Repository list refreshed.')
+  }
+
+  const connect = async () => {
+    if (forge === 'github') {
+      app.setView('settings')
+      return
+    }
+    await run('connect', async () => {
+      await rama('/api/v6/repository/forges/' + forge + '/connection', {
+        method: 'PUT', body: { token, ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) },
+      })
+      setToken('')
+      await loadForges()
+      setNotice('Forge connected. Credentials are encrypted and scoped to your Rama account.')
+    })
+  }
+
+  const disconnect = async () => {
+    if (forge === 'github') { app.setView('settings'); return }
+    await run('disconnect', async () => {
+      await rama('/api/v6/repository/forges/' + forge + '/connection', { method: 'DELETE' })
+      setRemoteRepos([]); setPullRequests([]); setPipelines([])
+      await loadForges()
+    }, 'Forge disconnected from this Rama account.')
+  }
+
+  const remoteRoot = () => {
+    if (!selectedRemote) throw new Error('Select a remote repository first.')
+    const parts = selectedRemote.full_name.split('/')
+    if (parts.length !== 2) throw new Error('This forge returned a repository name that cannot be addressed safely.')
+    return '/api/v6/repository/forges/' + forge + '/repositories/' + enc(parts[0]) + '/' + enc(parts[1])
+  }
+
+  const loadForgeWork = async () => {
+    if (!selectedRemote) return
+    await run('remote-work', async () => {
+      const root = remoteRoot()
+      const [prs, runs, flow] = await Promise.all([
+        rama<{ items: ChangeItem[] }>(root + '/pull-requests'),
+        rama<{ items: ChangeItem[] }>(root + '/pipelines'),
+        forge === 'github'
+          ? rama<{ items: Workflow[] }>(root + '/workflows')
+          : Promise.resolve({ items: [] as Workflow[] }),
+      ])
+      setPullRequests(prs.items ?? [])
+      setPipelines(runs.items ?? [])
+      setWorkflows(flow.items ?? [])
+      setWorkflowId(flow.items?.[0] ? String(flow.items[0].id) : '')
+      setPrDetail(null)
+      setRunJobs([])
+      setSelectedRunId('')
+    }, 'Pull requests, workflows and pipeline activity loaded.')
+  }
+
+  const loadPullRequest = async (id: string | number) => {
+    await run('pr-detail', async () => {
+      const result = await rama<PullRequestDetail>(remoteRoot() + '/pull-requests/' + enc(String(id)))
+      setPrDetail(result)
+      setReviewBody('')
+    })
+  }
+
+  const submitReview = async () => {
+    if (!prDetail || !reviewBody.trim()) return
+    await run('pr-review', async () => {
+      await rama(remoteRoot() + '/pull-requests/' + enc(String(prDetail.number)) + '/reviews', {
+        body: { event: reviewEvent, body: reviewBody.trim() },
+      })
+      const result = await rama<PullRequestDetail>(remoteRoot() + '/pull-requests/' + enc(String(prDetail.number)))
+      setPrDetail(result)
+      setReviewBody('')
+    }, 'Review submitted to the forge.')
+  }
+
+  const loadRunJobs = async (runId: string | number) => {
+    await run('run-jobs', async () => {
+      const result = await rama<{ items: ActionJob[] }>(remoteRoot() + '/pipelines/' + enc(String(runId)) + '/jobs')
+      setSelectedRunId(String(runId))
+      setRunJobs(result.items ?? [])
+    })
+  }
+
+  const controlWorkflowRun = async (runId: string | number, action: 'rerun' | 'rerun-failed' | 'cancel') => {
+    await run('run-action', async () => {
+      await rama(remoteRoot() + '/pipelines/' + enc(String(runId)) + '/' + action, { method: 'POST', body: {} })
+      setNotice('Workflow action sent. Refresh pipeline activity to confirm the new run state.')
+    })
+  }
+
+  const dispatchWorkflow = async () => {
+    if (!workflowId.trim()) return
+    await run('dispatch', async () => {
+      let inputs: Record<string, string>
+      try {
+        const parsed: unknown = JSON.parse(dispatchInputs || '{}')
+        if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object'
+            || Object.values(parsed).some(value => typeof value !== 'string')) {
+          throw new Error('Inputs must be a JSON object with string values.')
+        }
+        inputs = parsed as Record<string, string>
+      } catch (e) {
+        throw new Error(e instanceof Error ? e.message : 'Workflow inputs must be valid JSON.')
+      }
+      await rama(remoteRoot() + '/workflows/' + enc(workflowId) + '/dispatch', {
+        body: { ref: dispatchRef.trim(), inputs },
+      })
+    }, 'Workflow dispatch requested. Check the Actions run list for its result.')
+  }
+
+  const loadLocalIntelligence = async () => {
+    if (!localRepo) return
+    await run('local-intel', async () => {
+      const id = enc(localRepo.id)
+      const [gitState, qualityState, treeState] = await Promise.all([
+        rama<GitOverview>('/api/v6/repository/repos/' + id + '/git'),
+        rama<Quality>('/api/v6/repository/repos/' + id + '/quality'),
+        rama<{ items: { id: string; path: string }[] }>('/api/v6/repository/repos/' + id + '/worktrees'),
+      ])
+      setGit(gitState); setQuality(qualityState); setWorktrees(treeState.items ?? [])
+    }, 'Repository intelligence refreshed.')
+  }
+
+  const openCopilot = async () => {
+    if (!localRepo) return
+    await run('copilot', async () => {
+      const result = await rama<{ prompt: string }>('/api/v6/repository/repos/' + enc(localRepo.id) + '/copilot/context', {
+        body: { task: copilotTask },
+      })
+      const thread = await app.newThread()
+      app.setDraft(thread.id, result.prompt)
+      app.setView('chat')
+    })
+  }
+
+  const createWorktree = async () => {
+    if (!localRepo || !git?.head_commit) return
+    const id = 'task-' + Date.now().toString(36)
+    await run('worktree', async () => {
+      await rama('/api/v6/repository/repos/' + enc(localRepo.id) + '/worktrees', {
+        body: { id, base_commit: git.head_commit },
+      })
+      await loadLocalIntelligence()
+    }, 'Isolated task worktree created.')
+  }
+
+  const removeWorktree = async (id: string) => {
+    if (!localRepo) return
+    await run('remove-worktree', async () => {
+      await rama('/api/v6/repository/repos/' + enc(localRepo.id) + '/worktrees/' + enc(id), { method: 'DELETE' })
+      await loadLocalIntelligence()
+    }, 'Worktree removed.')
+  }
+
+  const planBisect = async () => {
+    if (!localRepo) return
+    await run('bisect', async () => {
+      const result = await rama<Record<string, unknown>>('/api/v6/repository/repos/' + enc(localRepo.id) + '/bisect/plan', {
+        body: { good_commit: goodCommit.trim(), bad_commit: badCommit.trim() },
+      })
+      setBisectPlan(result)
+    }, 'Regression investigation plan prepared. No repository state was changed.')
+  }
+
+  const previewMerge = async () => {
+    await run('merge', async () => {
+      const result = await rama<Record<string, unknown>>('/api/v6/repository/merge/preview', {
+        body: { base: baseText, ours: oursText, theirs: theirsText },
+      })
+      setMergeResult(result)
+    }, 'Three-way merge preview generated. No files were written.')
+  }
+
+  return <div className="page repository-hub-page">
+    <header className="page-header-row">
+      <div>
+        <span className="eyebrow">Rama developer platform</span>
+        <h1 className="page-title">Repository Hub</h1>
+        <p className="page-sub">AI-assisted repository engineering, multi-forge collaboration, regression analysis, release intelligence and isolated workspaces.</p>
+      </div>
+      <button className="btn" onClick={() => void Promise.all([loadForges(), loadLocalRepos(), loadRelease()]).catch(e => setError(err(e)))} disabled={!!busy}>Refresh all</button>
+    </header>
+    {error && <div className="notice error" role="alert">{error}</div>}
+    {notice && <div className="notice" role="status">{notice}</div>}
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head">
+        <div><h2>Multi-Forge Integration Platform</h2><p>Connect the code hosts your team uses. Tokens are encrypted server-side and isolated per Rama user.</p></div>
+      </div>
+      <div className="repo-hub-connect">
+        <label>Forge<select className="input" value={forge} onChange={e => { setForge(e.target.value); setRemoteRepos([]); setPullRequests([]); setPipelines([]); setWorkflows([]); setPrDetail(null); setRunJobs([]); setSelectedRunId(''); setReviewEvent('COMMENT') }}>
+          {FORGE_CHOICES.map(x => <option value={x.id} key={x.id}>{x.name}</option>)}
+        </select></label>
+        <div className="repo-hub-status">
+          <span className={'badge ' + (connectedForge ? 'ok' : '')}>{connectedForge ? 'Connected' : 'Not connected'}</span>
+          <span className="muted">{selectedForge?.base_url || (forge === 'github' ? 'GitHub OAuth in Settings' : 'Official provider API')}</span>
+        </div>
+        {forge !== 'github' && <label>Access token<input className="input" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Paste a scoped repository access token" /></label>}
+        {(forge === 'gitlab' || forge === 'gitea' || forge === 'forgejo') && <label>Forge API URL<input className="input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://git.example.com (GitLab API v4 is added automatically)" /></label>}
+        <div className="repo-hub-actions">
+          {forge === 'github'
+            ? <button className="btn primary" onClick={() => app.setView('settings')}>Manage GitHub OAuth</button>
+            : <button className="btn primary" disabled={!token.trim() || !!busy} onClick={() => void connect()}>{busy === 'connect' ? 'Connecting…' : connectedForge ? 'Update connection' : 'Connect forge'}</button>}
+          {connectedForge && <button className="btn" disabled={!!busy} onClick={() => void disconnect()}>Disconnect</button>}
+          <button className="btn" disabled={!connectedForge || !!busy} onClick={() => void loadRemoteRepos()}>{busy === 'repositories' ? 'Loading…' : 'Load repositories'}</button>
+        </div>
+      </div>
+      {remoteRepos.length > 0 && <div className="repo-hub-remote">
+        <label>Repository<select className="input" value={remoteRepo} onChange={e => { setRemoteRepo(e.target.value); setPrDetail(null); setPullRequests([]); setPipelines([]); setWorkflows([]); setRunJobs([]); setSelectedRunId('') }}>
+          {remoteRepos.map(r => <option key={String(r.id)} value={r.full_name}>{r.full_name}</option>)}
+        </select></label>
+        <button className="btn" disabled={!selectedRemote || !!busy} onClick={() => void loadForgeWork()}>{busy === 'remote-work' ? 'Loading…' : 'Open collaboration activity'}</button>
+        <div className="repo-hub-columns">
+          <div><h3>GitHub Pull Request Review Studio</h3>
+            {pullRequests.length === 0 ? <p className="muted">Load collaboration activity to see open reviews.</p> : <ul>{pullRequests.map(x => <li key={String(x.id)}>
+              <button className="repo-hub-link" onClick={() => void loadPullRequest(x.id)} disabled={!!busy}>{x.title || ('Request #' + x.id)}</button>
+              <small>{x.state} · {x.author || 'unknown author'}</small>
+            </li>)}</ul>}
+          </div>
+          <div><h3>GitHub Actions Control Center</h3>
+            {pipelines.length === 0 ? <p className="muted">No pipeline runs returned, or activity has not been loaded.</p> : <ul>{pipelines.map(x => <li key={String(x.id)}>
+              {forge === 'github' ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
+              <small>{x.status}{x.conclusion ? ' · ' + x.conclusion : ''}{x.branch ? ' · ' + x.branch : ''}</small>
+              {forge === 'github' && <span className="repo-hub-action-buttons">
+                {x.status === 'in_progress' || x.status === 'queued'
+                  ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'cancel')}>Cancel</button>
+                  : <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>}
+                <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
+              </span>}
+            </li>)}</ul>}
+          </div>
+        </div>
+        {prDetail && <div className="repo-hub-pr-studio">
+          <div className="repo-hub-section-head">
+            <div><h3>#{prDetail.number} · {prDetail.title}</h3><p>{prDetail.author || 'Unknown author'} · {prDetail.head_branch || 'head'} → {prDetail.base_branch || 'base'} · {prDetail.state}</p></div>
+            {prDetail.url && <a href={prDetail.url} target="_blank" rel="noreferrer noopener">Open on forge</a>}
+          </div>
+          {prDetail.body && <pre>{prDetail.body}</pre>}
+          <h4>Changed files ({prDetail.files.length})</h4>
+          <div className="repo-hub-pr-files">{prDetail.files.map((file, i) => <details key={(file.filename || 'file') + i}>
+            <summary>{file.filename || 'Changed file'} · {file.status || 'changed'} {file.additions !== undefined ? '+' + file.additions : ''} {file.deletions !== undefined ? '-' + file.deletions : ''}</summary>
+            {file.patch ? <pre>{file.patch}</pre> : <p className="muted">No text patch is available for this file.</p>}
+          </details>)}</div>
+          <h4>Reviews and discussion ({prDetail.reviews.length + prDetail.comments.length})</h4>
+          <div className="repo-hub-review-history">
+            {prDetail.reviews.map((review, i) => <article key={'review-' + (review.id || i)}><strong>{review.author || 'Reviewer'} · {review.state || 'review'}</strong><p>{review.body || 'No comment.'}</p></article>)}
+            {prDetail.comments.map((comment, i) => <article key={'comment-' + (comment.id || i)}><strong>{comment.author || 'Commenter'} · {fmtDate(comment.created_at)}</strong><p>{comment.path ? comment.path + (comment.line ? ':' + comment.line : '') + ' · ' : ''}{comment.body || ''}</p></article>)}
+          </div>
+          <div className="repo-hub-review-compose">
+            <label>Review action<select className="input" value={reviewEvent} onChange={e => setReviewEvent(e.target.value as 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES')}>
+              <option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES" disabled={forge === 'gitlab' || forge === 'bitbucket'}>Request changes</option>
+            </select></label>
+            <label>Review message<textarea className="input" rows={3} value={reviewBody} onChange={e => setReviewBody(e.target.value)} placeholder="Summarize your review and any requested changes." /></label>
+            <button className="btn primary" disabled={(reviewEvent !== 'APPROVE' && !reviewBody.trim()) || !!busy} onClick={() => void submitReview()}>{busy === 'pr-review' ? 'Submitting…' : 'Submit review'}</button>
+          </div>
+        </div>}
+        {selectedRunId && <div className="repo-hub-run-jobs">
+          <h3>Workflow run {selectedRunId} · Jobs</h3>
+          {runJobs.length === 0 ? <p className="muted">No jobs were returned for this run.</p> : <ul>{runJobs.map(job => <li key={job.id}>
+            <strong>{job.name}</strong><span>{job.status}{job.conclusion ? ' · ' + job.conclusion : ''}</span>
+            <ul>{(job.steps || []).map((step, i) => <li key={i}>{step.name} · {step.status}{step.conclusion ? ' · ' + step.conclusion : ''}</li>)}</ul>
+          </li>)}</ul>}
+        </div>}
+        {forge === 'github' && workflows.length > 0 && <div className="repo-hub-dispatch">
+          <h3>Manual workflow dispatch</h3>
+          <div className="repo-hub-inline">
+            <label>Workflow<select className="input" value={workflowId} onChange={e => setWorkflowId(e.target.value)}>
+              {workflows.map(w => <option key={String(w.id)} value={String(w.id)}>{w.name} · {w.path || w.id}</option>)}
+            </select></label>
+            <label>Ref (branch or tag)<input className="input" value={dispatchRef} onChange={e => setDispatchRef(e.target.value)} /></label>
+          </div>
+          <label>Inputs (JSON object)<textarea className="input mono" rows={2} value={dispatchInputs} onChange={e => setDispatchInputs(e.target.value)} /></label>
+          <button className="btn primary" disabled={!dispatchRef.trim() || !!busy} onClick={() => void dispatchWorkflow()}>{busy === 'dispatch' ? 'Dispatching…' : 'Dispatch workflow'}</button>
+        </div>}
+      </div>}
+    </section>
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head"><div><h2>AI Repository Copilot</h2><p>Builds an evidence-backed context pack from a registered local repository and opens it in Rama chat for model reasoning.</p></div></div>
+      <div className="repo-hub-inline">
+        <label>Registered repository<select className="input" value={localRepoId} onChange={e => { setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([]) }}>
+          <option value="">Select a registered repository</option>
+          {localRepos.map(r => <option value={r.id} key={r.id}>{r.name} · {r.path}</option>)}
+        </select></label>
+        <button className="btn" disabled={!localRepo || !!busy} onClick={() => void loadLocalIntelligence()}>{busy === 'local-intel' ? 'Scanning…' : 'Scan repository'}</button>
+      </div>
+      <label>Copilot task<textarea className="input" rows={3} value={copilotTask} onChange={e => setCopilotTask(e.target.value)} /></label>
+      <button className="btn primary" disabled={!localRepo || !copilotTask.trim() || !!busy} onClick={() => void openCopilot()}>{busy === 'copilot' ? 'Preparing context…' : 'Open task in Rama Copilot'}</button>
+      {git && <div className="repo-hub-state">
+        <h3>{localRepo?.name} · {git.branch || 'detached HEAD'} {git.dirty ? '· uncommitted changes' : '· clean working tree'}</h3>
+        <p className="muted">HEAD {git.head_commit || '—'}</p>
+        <pre>{git.status || 'No working-tree status.'}</pre>
+        {git.diff_stat && <pre>{git.diff_stat}</pre>}
+        <h4>Recent commits</h4><ul>{(git.recent_commits || []).map((x, i) => <li key={i}><code>{x[1] || x[0]}</code> {x[3] || ''}</li>)}</ul>
+      </div>}
+      {quality && <div className="repo-hub-quality"><h3>Security and quality intelligence · {quality.score}/100</h3><p>High {quality.counts.high || 0} · Medium {quality.counts.medium || 0} · Low {quality.counts.low || 0}</p>
+        {quality.findings.length === 0 ? <p>No metadata-level quality signals were found.</p> : <ul>{quality.findings.map((f, i) => <li key={i}><span className={'badge ' + (f.severity === 'high' ? 'error' : '')}>{f.severity}</span> <strong>{f.category}</strong> {f.path && <code>{f.path}</code>} — {f.message}</li>)}</ul>}
+      </div>}
+    </section>
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head"><div><h2>Worktree Task Orchestrator</h2><p>Spawn and retire isolated detached Git worktrees. The registered working tree is not changed.</p></div></div>
+      <div className="repo-hub-actions">
+        <button className="btn" disabled={!localRepo || !git?.head_commit || !!busy} onClick={() => void createWorktree()}>{busy === 'worktree' ? 'Creating…' : 'Create task worktree at HEAD'}</button>
+        <button className="btn" disabled={!localRepo || !!busy} onClick={() => void loadLocalIntelligence()}>Refresh worktrees</button>
+      </div>
+      {worktrees.length === 0 ? <p className="muted">No managed task worktrees are listed.</p> : <ul className="repo-hub-worktrees">{worktrees.map(w => <li key={w.id}><span><strong>{w.id}</strong><small>{w.path}</small></span><button className="btn danger-outline" disabled={!!busy} onClick={() => void removeWorktree(w.id)}>Remove</button></li>)}</ul>}
+    </section>
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head"><div><h2>Git Bisect and Regression Investigation</h2><p>Prepare an ancestry-aware bisection plan from a known-good and regressed revision. Execution is deliberately isolated/manual.</p></div></div>
+      <div className="repo-hub-inline">
+        <label>Known-good commit<input className="input mono" value={goodCommit} onChange={e => setGoodCommit(e.target.value)} placeholder="40-character commit SHA" /></label>
+        <label>Regressed commit<input className="input mono" value={badCommit} onChange={e => setBadCommit(e.target.value)} placeholder="40-character commit SHA" /></label>
+        <button className="btn" disabled={!localRepo || !goodCommit.trim() || !badCommit.trim() || !!busy} onClick={() => void planBisect()}>{busy === 'bisect' ? 'Planning…' : 'Prepare bisect plan'}</button>
+      </div>
+      {bisectPlan && <pre className="repo-hub-result">{JSON.stringify(bisectPlan, null, 2)}</pre>}
+    </section>
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head"><div><h2>Three-Way Merge Workbench</h2><p>Preview a text merge with diff3 conflict markers. This tool never writes to a repository or commits the result.</p></div></div>
+      <div className="repo-hub-merge-grid">
+        <label>Base version<textarea className="input mono" rows={8} value={baseText} onChange={e => setBaseText(e.target.value)} /></label>
+        <label>Ours<textarea className="input mono" rows={8} value={oursText} onChange={e => setOursText(e.target.value)} /></label>
+        <label>Theirs<textarea className="input mono" rows={8} value={theirsText} onChange={e => setTheirsText(e.target.value)} /></label>
+      </div>
+      <button className="btn primary" disabled={!baseText || !oursText || !theirsText || !!busy} onClick={() => void previewMerge()}>{busy === 'merge' ? 'Merging…' : 'Preview three-way merge'}</button>
+      {mergeResult && <div className="repo-hub-state"><h3>{mergeResult.clean ? 'Clean merge' : 'Conflicts need resolution'}</h3><pre className="repo-hub-result">{String(mergeResult.merged_text || '')}</pre></div>}
+    </section>
+
+    <section className="repo-hub-section">
+      <div className="repo-hub-section-head"><div><h2>Release Management and Updates</h2><p>Check published Rama releases, platform assets and checksum-manifest availability. Packages are not installed without a verified, explicit user action.</p></div>
+        <button className="btn" disabled={!!busy} onClick={() => void run('release', loadRelease, 'Release information refreshed.')}>{busy === 'release' ? 'Checking…' : 'Check for updates'}</button>
+      </div>
+      {release?.available ? <div className="repo-hub-release">
+        <h3>{release.name || release.tag}</h3><p>{release.tag} · Published {fmtDate(release.published_at)}</p>
+        <p><span className={'badge ' + (release.integrity === 'checksum-manifest-published' ? 'ok' : 'error')}>{release.integrity}</span></p>
+        {release.body && <pre>{release.body}</pre>}
+        <div className="repo-hub-assets">{(release.assets || []).map(a => <a key={a.name} href={a.download_url} target="_blank" rel="noreferrer noopener">{a.name} · {Math.max(1, Math.round((a.size || 0) / 1024))} KB</a>)}</div>
+        {release.html_url && <a href={release.html_url} target="_blank" rel="noreferrer noopener">Open release notes</a>}
+      </div> : <p className="muted">{release?.message || (release ? 'No stable release is available.' : 'Checking published releases…')}</p>}
+    </section>
+  </div>
+}

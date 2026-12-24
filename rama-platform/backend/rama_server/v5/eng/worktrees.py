@@ -37,7 +37,7 @@ GIT_TIMEOUT_S = 60
 
 #: Env vars allowed to reach the git child. Everything else — including
 #: provider keys, tokens, and daemon secrets — is dropped.
-_ENV_ALLOWLIST = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ")
+_ENV_ALLOWLIST = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "SYSTEMROOT", "WINDIR", "PATHEXT", "COMSPEC")
 
 
 def git_env(home: str | os.PathLike | None = None) -> dict[str, str]:
@@ -47,20 +47,23 @@ def git_env(home: str | os.PathLike | None = None) -> dict[str, str]:
     ``HOME`` so git cannot read or write a real user ``~/.gitconfig``.
     """
     env = {k: os.environ[k] for k in _ENV_ALLOWLIST if k in os.environ}
-    env.setdefault("PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin")
+    env.setdefault("PATH", os.defpath)
     env["HOME"] = str(home) if home else os.devnull
     env.update({
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_SYSTEM": os.devnull,
         "GIT_TERMINAL_PROMPT": "0",
-        "GIT_ASKPASS": "/bin/false",
-        "GIT_SSH_COMMAND": "/bin/false",
         "GIT_LITERAL_PATHSPECS": "1",
         "GIT_GLOB_PATHSPECS": "0",
         "GIT_NOGLOB_PATHSPECS": "1",
         "LC_ALL": "C",
     })
+    if os.name == "nt":
+        env["GIT_SSH_COMMAND"] = "ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectTimeout=3"
+    else:
+        env["GIT_ASKPASS"] = "/bin/false"
+        env["GIT_SSH_COMMAND"] = "/bin/false"
     return env
 
 
@@ -76,7 +79,7 @@ def run_git(repo: str | os.PathLike, *args: str,
     ``subprocess.SubprocessError``/``OSError`` on spawn failure — callers
     inspect ``returncode``.
     """
-    cmd = [GIT, "-c", "core.hooksPath=/dev/null",
+    cmd = [GIT, "-c", f"core.hooksPath={os.devnull}",
            "-C", str(repo), *args]
     return subprocess.run(
         cmd, input=input_text, capture_output=True, text=True,

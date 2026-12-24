@@ -35,7 +35,7 @@ from .routers import (account, admin, auth, chat, eval as eval_router, feedback,
                       v5_research, v5_compute, v5_capabilities,
                       v5_activity, v5_trust, v5_agents, v5_agent_catalog,
                       v5_observability, v5_assets, v5_documents, v5_delegation,
-                      v5_artifact_store, github_integration)
+                      v5_artifact_store, github_integration, repository_hub)
 from .sydney.integration import build_sydney_runtime
 from .sydney.orgs.routers.orgs import router as sydney_orgs_router
 from .sydney.routers.sydney import router as sydney_router
@@ -310,7 +310,7 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
     app.add_middleware(SecurityHeadersMiddleware, hsts=s.is_https)
     if s.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
-                           allow_methods=["GET", "POST", "PATCH", "DELETE"],
+                           allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                            allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Rama-Admin-Key"])
     if "*" not in s.allowed_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=s.allowed_hosts)
@@ -321,6 +321,7 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
     for r in (system, auth, account, chat, knowledge, feedback, models, admin, eval_router, openai, logs, monitor, v3, v4, github_integration):
         app.include_router(r.router)
     app.include_router(aib_router)
+    app.include_router(repository_hub.router)
     app.include_router(sydney_orgs_router, prefix="/api/sydney")
     app.include_router(sydney_router, prefix="/api/sydney")
     app.include_router(sydney_workspace_router, prefix="/api/sydney/workspace")

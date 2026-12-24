@@ -1,6 +1,7 @@
 """Health probes (HTTP) run concurrently."""
 from __future__ import annotations
 import time
+import os
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,19 +27,45 @@ def probe_many(urls: dict[str, str], timeout: float = 0.4) -> dict[str, int | No
         return {k: f.result() for k, f in futures.items()}
 
 
+def parse_windows_netstat_listeners(output: str, port: int) -> list[int]:
+    """Extract Windows TCP LISTENING PIDs for one local port."""
+    found: set[int] = set()
+    target = str(int(port))
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        local, state, pid = parts[1], parts[-2].upper(), parts[-1]
+        if state != "LISTENING" or not pid.isdigit():
+            continue
+        if local.rsplit(":", 1)[-1] == target:
+            found.add(int(pid))
+    return sorted(found)
+
+
 def port_listeners(port: int) -> list[int]:
-    """PIDs listening on a TCP port (macOS/Linux via ``lsof``); [] when unknown."""
+    """PIDs listening on a TCP port; [] when the OS cannot identify owners."""
     import shutil
     import subprocess
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                ["netstat", "-ano", "-p", "tcp"],
+                capture_output=True, text=True, timeout=5,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        return parse_windows_netstat_listeners(out, port)
     if not shutil.which("lsof"):
         return []
     try:
-        out = subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{int(port)}", "-sTCP:LISTEN"],
-                             capture_output=True, text=True, timeout=3).stdout
-    except Exception:
+        out = subprocess.run(
+            ["lsof", "-nP", "-t", f"-iTCP:{int(port)}", "-sTCP:LISTEN"],
+            capture_output=True, text=True, timeout=3,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
         return []
     return sorted({int(x) for x in out.split() if x.isdigit()})
-
 
 def port_busy(port: int, host: str = "127.0.0.1") -> bool:
     """True when something accepts connections on host:port."""

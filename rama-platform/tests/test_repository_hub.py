@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from rama_server.repository_hub import (
+    ForgeConnectionStore, RepositoryHubError, copilot_context, git_overview,
+    merge_preview, quality_report, regression_plan, forge_pull_request_detail,
+    submit_forge_pull_request_review, list_forge_pull_requests,
+)
+
+
+def test_forge_credentials_are_encrypted_and_user_scoped(tmp_path):
+    db = tmp_path / "forges.sqlite3"
+    store = ForgeConnectionStore(db, "test-secret", allowed_hosts=["git.example.test"])
+    result = store.save("alice", "gitea", "gitea-token-that-is-not-short", "https://git.example.test")
+    assert result["connected"] is True
+    assert store.get("alice", "gitea")["token"] == "gitea-token-that-is-not-short"
+    assert store.get("bob", "gitea") is None
+    with sqlite3.connect(db) as conn:
+        value = conn.execute("SELECT encrypted_token FROM forge_connections").fetchone()[0]
+    assert "gitea-token-that-is-not-short" not in value
+
+
+def test_self_hosted_forge_requires_https_and_host_allowlist(tmp_path):
+    store = ForgeConnectionStore(tmp_path / "db.sqlite3", "secret", allowed_hosts=["git.example.test"])
+    assert store.validate_base_url("gitea", "https://git.example.test") == "https://git.example.test/api/v1"
+    assert store.validate_base_url("gitlab", "https://git.example.test") == "https://git.example.test/api/v4"
+    with pytest.raises(RepositoryHubError, match="allowlisted"):
+        store.validate_base_url("gitea", "https://other.example.test")
+    with pytest.raises(RepositoryHubError, match="HTTPS"):
+        store.validate_base_url("forgejo", "http://git.example.test")
+    with pytest.raises(RepositoryHubError):
+        store.validate_base_url("gitlab", "https://attacker.example/api/v4")
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def _repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    _git(root, "config", "user.email", "tests@example.invalid")
+    _git(root, "config", "user.name", "Rama tests")
+    (root / "README.md").write_text("# Demo\n", encoding="utf-8")
+    (root / "app.py").write_text("def hello():\n    return 'hello'\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_app.py").write_text("def test_hello():\n    assert True\n", encoding="utf-8")
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+    (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+    (root / ".env").write_text("API_TOKEN=do-not-send-this\n", encoding="utf-8")
+    (root / "private_config.py").write_text("API_TOKEN = \"hardcoded-token-value-123456789\"\\n", encoding="utf-8")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-m", "initial")
+    return root
+
+
+def test_git_overview_quality_and_copilot_context_are_bounded(tmp_path):
+    root = _repo(tmp_path)
+    overview = git_overview(root)
+    assert overview["branch"]
+    assert overview["head_commit"]
+    report = quality_report(root)
+    assert report["score"] <= 100
+    assert "high" in report["counts"]
+    assert any(f["category"] == "possible-hardcoded-credential" and f["path"] == "private_config.py" for f in report["findings"])
+    assert "hardcoded-token-value-123456789" not in str(report["findings"])
+    context = copilot_context(root, "Explain the architecture")
+    assert "app.py" in context["prompt"]
+    assert ".env" not in context["prompt"]
+    assert "do-not-send-this" not in context["prompt"]
+    assert "hardcoded-token-value-123456789" not in context["prompt"]
+    assert "[REDACTED]" in context["context"]["source_snippets"]["private_config.py"]
+
+
+def test_bisect_plan_validates_commits_and_does_not_change_repo(tmp_path):
+    root = _repo(tmp_path)
+    good = _git(root, "rev-parse", "HEAD")
+    (root / "app.py").write_text("def hello():\n    raise RuntimeError('regression')\n", encoding="utf-8")
+    _git(root, "add", "app.py")
+    _git(root, "commit", "-m", "regression")
+    bad = _git(root, "rev-parse", "HEAD")
+    status_before = _git(root, "status", "--short")
+    plan = regression_plan(root, good, bad)
+    assert plan["candidate_count"] == 1
+    assert plan["execution_mode"] == "manual-plan-only"
+    assert _git(root, "status", "--short") == status_before
+
+
+def test_three_way_merge_preview_clean_and_conflict():
+    clean = merge_preview("line one\nline two\n", "line one changed\nline two\n",
+                          "line one\nline two changed\n")
+    assert clean["clean"] is True
+    conflict = merge_preview("same\n", "ours\n", "theirs\n")
+    assert conflict["has_conflicts"] is True
+    assert "<<<<<<<" in conflict["merged_text"]
+    assert conflict["mode"] == "preview-only"
+
+
+def test_forge_delete_is_idempotent(tmp_path):
+    store = ForgeConnectionStore(tmp_path / "db.sqlite3", "secret", allowed_hosts=[])
+    assert store.delete("alice", "gitea") is False
+
+
+def test_forge_pull_request_detail_normalizes_gitea_files_reviews_and_comments(monkeypatch):
+    import rama_server.repository_hub as hub
+    def fake_get(connection, provider, path, query=None):
+        if path.endswith('/pulls/7'):
+            return {'number': 7, 'title': 'Improve docs', 'body': 'Please review', 'state': 'open', 'html_url': 'https://git.example/pull/7', 'user': {'login': 'alice'}, 'base': {'ref': 'main'}, 'head': {'ref': 'docs'}}
+        if path.endswith('/files'):
+            return [{'filename': 'README.md', 'status': 'modified', 'additions': 3, 'deletions': 1, 'patch': '@@ -1 +1 @@'}]
+        if path.endswith('/reviews'):
+            return [{'id': 4, 'state': 'APPROVED', 'body': 'Looks good', 'user': {'login': 'bob'}}]
+        if path.endswith('/issues/7/comments'):
+            return [{'id': 8, 'body': 'One note', 'user': {'login': 'carol'}}]
+        if path.endswith('/pulls/7/comments'):
+            return []
+        raise AssertionError(path)
+    monkeypatch.setattr(hub, 'forge_get', fake_get)
+    result = forge_pull_request_detail({'base_url': 'https://git.example/api/v1', 'token': 'x'}, 'gitea', 'team', 'demo', 7)
+    assert result['number'] == 7
+    assert result['base_branch'] == 'main'
+    assert result['files'][0]['filename'] == 'README.md'
+    assert result['reviews'][0]['state'] == 'APPROVED'
+    assert result['comments'][0]['author'] == 'carol'
+
+
+def test_forge_review_uses_native_review_endpoint(monkeypatch):
+    import rama_server.repository_hub as hub
+    captured = {}
+    def fake_write(connection, provider, path, body):
+        captured.update(provider=provider, path=path, body=body)
+        return {'id': 42}
+    monkeypatch.setattr(hub, 'forge_write', fake_write)
+    result = submit_forge_pull_request_review({'base_url': 'https://git.example/api/v1', 'token': 'x'}, 'forgejo', 'team', 'demo', 7, 'REQUEST_CHANGES', 'Please add a test.')
+    assert result == {'submitted': True, 'event': 'REQUEST_CHANGES', 'id': 42}
+    assert captured['path'] == '/repos/team/demo/pulls/7/reviews'
+    assert captured['body']['event'] == 'REQUEST_CHANGES'
+
+
+def test_pull_request_review_body_is_required_and_bounded():
+    with pytest.raises(RepositoryHubError, match='1–10,000'):
+        submit_forge_pull_request_review({'base_url': 'https://git.example/api/v1', 'token': 'x'}, 'forgejo', 'team', 'demo', 7, 'COMMENT', '   ')
+
+
+def test_gitlab_merge_request_uses_iid_not_global_database_id(monkeypatch):
+    import rama_server.repository_hub as hub
+    monkeypatch.setattr(hub, 'forge_get', lambda connection, provider, path, query=None: [{'id': 12345, 'iid': 9, 'title': 'MR', 'state': 'opened', 'web_url': 'https://gitlab.example/team/demo/-/merge_requests/9'}])
+    rows = list_forge_pull_requests({'base_url': 'https://gitlab.com/api/v4', 'token': 'x'}, 'gitlab')
+    assert rows[0]['id'] == 9
+
+
+def test_forge_review_allows_approval_without_comment(monkeypatch):
+    import rama_server.repository_hub as hub
+    captured = {}
+    def fake_write(connection, provider, path, body):
+        captured.update(path=path, body=body)
+        return {'id': 43}
+    monkeypatch.setattr(hub, 'forge_write', fake_write)
+    result = submit_forge_pull_request_review(
+        {'base_url': 'https://git.example/api/v1', 'token': 'x'},
+        'forgejo', 'team', 'demo', 7, 'APPROVE', '')
+    assert result['submitted'] is True
+    assert captured['body'] == {'event': 'APPROVE', 'body': ''}

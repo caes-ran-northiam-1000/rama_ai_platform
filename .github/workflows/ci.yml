@@ -6,7 +6,7 @@ permissions:
 
 on:
   push:
-    branches: [main, master, caes, "caes-*", "cathey_*"]
+    branches: [main, master, caes, "caes-*", "cathey_*", "1000"]
   pull_request:
   schedule:
     # Nightly run so the e2e job (workflow_dispatch/schedule only) executes.
@@ -93,6 +93,35 @@ jobs:
 
       - name: Unit tests (vitest)
         run: npm run test
+
+  launchpad-tests:
+    name: Launchpad desktop tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: tools/rama_launchpad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/rama_launchpad/pyproject.toml
+      - name: Install Launchpad and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Lint Launchpad
+        run: ruff check rama_launchpad_core/core/procs.py rama_launchpad_core/core/deps.py rama_launchpad_core/core/probes.py rama_launchpad_core/updater.py rama_launchpad_core/ui/environment.py tests/test_deps.py tests/test_probes.py tests/test_updater.py
+      - name: Test Launchpad across operating systems
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest tests -q
 
   e2e-browser:
     name: V5 browser journeys (Playwright) — required gate

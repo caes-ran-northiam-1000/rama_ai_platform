@@ -136,6 +136,8 @@ Config: the active runtime config is `config/config.json`; admin overlays are un
 
 ## Notes
 
+- The Repository Hub feature set, forge setup, security boundaries, release workflow and API surface are documented in [docs/REPOSITORY_HUB.md](docs/REPOSITORY_HUB.md).
+
 - Repository ownership, app boundaries, and the Phase A baseline/recovery workflow are documented in [docs/REPOSITORY_WORKFLOW.md](docs/REPOSITORY_WORKFLOW.md).
 - `rama-platform` is the only active web UI/backend. `archive/legacy-rama/` is frozen reference code.
 - The rag_88 desktop client is a GUI client for the same `rama_server` backend; it does not ship its own backend.

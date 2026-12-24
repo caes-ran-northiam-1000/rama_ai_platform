@@ -109,13 +109,58 @@ severity filters, pause/resume, follow mode, and JSON/CSV/TXT export. Its comman
 input deliberately supports safe UI built-ins only; arbitrary shell execution is
 disabled.
 
-## Portability notes
-Some registered apps still point into the `archive/` tree or at a macOS framework Python. Those entries are
-resolved at startup and show "setup needed" when the path is missing; they do not stop the app from starting.
-Review the `get_apps` registry in `rama_launchpad_core/ui/registry.py` before using those entries on another
-machine. Launchd support and the Terminal launcher are macOS-only; elsewhere they are skipped. The original Rama Shell V5 and
-platform modules are not bundled in this archive and must remain available.
-Not every item from the earlier 50-feature roadmap is implemented in this build. Not yet done: moving the
-registry to a data file, a pluggable service backend (systemd, Windows), health-history sparklines, and
-config profiles. The core stack still starts in its fixed order; `depends_on` is validated and available
-to tooling but not yet used to drive the GUI's start sequence.
+## Windows and Linux desktop support
+
+Launchpad's owned-process manager now has platform-specific process discovery and
+shutdown behavior for Windows and POSIX hosts. Windows uses a PowerShell
+`Win32_Process` snapshot, creation-time identity checks, process groups and
+`taskkill /T` escalation for processes Launchpad itself started. Linux and
+macOS use the POSIX process-group path. Git worktree commands preserve the
+minimal environment while carrying the Windows system variables Git needs.
+
+The desktop CI matrix runs the Launchpad lint and test suite on Ubuntu,
+Windows, and macOS. A tagged release builds standalone Launchpad controller
+packages for all three desktop families and attaches SHA-256 manifests to the
+GitHub Release. The package is a controller: the Rama checkout, Python model
+runtime, and platform services remain separate and are discovered through
+`RAMA_ROOT` or the repository-root discovery logic.
+
+### Verified desktop updates
+
+Use the published `SHA256SUMS.txt` entry for the exact asset you downloaded.
+The updater validates the GitHub asset host, blocks untrusted redirects,
+downloads into a temporary file, checks the expected SHA-256, and atomically
+stages the package only after a successful match:
+
+```sh
+rama-launchpad-update verify --path ./RamaLaunchpad.zip --sha256 <64-character-sha256>
+rama-launchpad-update stage --url <github-release-asset-url> --manifest-url <github-release-SHA256SUMS.txt-url> --asset-name RamaLaunchpad-linux-x64.zip --destination ~/.rama_launchpad/updates/RamaLaunchpad.zip
+```
+
+Each desktop release includes both the Launchpad controller and a matching
+`rama-launchpad-update` executable. To automatically select the newest stable
+package for the current Windows/Linux/macOS-ARM64 host, fetch its published
+checksum, verify the asset and stage it in Rama's per-user updates directory:
+
+```sh
+rama-launchpad-update update
+```
+
+To choose a beta channel or a custom staging location, use
+`rama-launchpad-update update --channel beta --destination /path/to/RamaUpdate.zip`.
+The updater discovers the host-matched package and checksum manifest; it does
+not trust a checksum supplied by the download itself. Staging is not
+installation. Review the package and use the platform's installer or a
+deliberate replacement/restart step; Rama never executes a downloaded update
+silently. A missing checksum is a release-quality failure, not a reason to
+bypass verification.
+
+### Portability notes
+
+Some optional registry entries still point into the `archive/` tree or depend
+on machine-specific interpreters and tools. They are resolved at startup and
+show "setup needed" when unavailable. Launchd integration and the Terminal
+launcher remain macOS-specific; Windows and Linux use their native terminals
+and the cross-platform owned-process manager. The original Rama Shell V5 and
+platform modules are not bundled inside the Launchpad controller package and
+must remain available through the Rama checkout.

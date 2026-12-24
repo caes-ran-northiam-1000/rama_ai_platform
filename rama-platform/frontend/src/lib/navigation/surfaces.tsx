@@ -23,6 +23,7 @@ const ShelfPage = lazyWithRetry(() => import('../../components/shelf/ShelfPage')
 const ArtifactStudio = lazyWithRetry(() => import('../../components/artifacts/ArtifactStudio'))
 const ComputePage = lazyWithRetry(() => import('../../components/compute/ComputePage'))
 const EngineeringPage = lazyWithRetry(() => import('../../components/engineering/EngineeringPage'))
+const RepositoryHubPage = lazyWithRetry(() => import('../../components/repository/RepositoryHubPage'))
 const SettingsPage = lazyWithRetry(() => import('../../components/settings/SettingsPage'))
 const AccountAccessPage = lazyWithRetry(() => import('../../components/settings/SettingsPage').then(m => ({ default: m.AccountAccessPage })))
 const StudioPage = lazyWithRetry(() => import('../../components/studio/StudioPage'))
@@ -50,6 +51,7 @@ const COMPONENTS: Record<View, SurfaceComponent> = {
   artifacts: ArtifactStudio,
   compute: ComputePage,
   engineering: EngineeringPage,
+  'repository-hub': RepositoryHubPage,
   settings: SettingsPage,
   account: AccountAccessPage,
   studio: StudioPage,

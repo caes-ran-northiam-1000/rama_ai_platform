@@ -2,6 +2,8 @@
 from __future__ import annotations
 import os
 import re
+import json
+import shutil
 import shlex
 import signal
 import subprocess
@@ -15,6 +17,41 @@ from rama_launchpad_core.core.logs import rotate_log
 
 
 # ── process table ───────────────────────────────────────────────────────────
+def parse_windows_process_rows(output: str, current_pid: int | None = None) -> list[tuple[int, list[str], str]]:
+    """Normalize a PowerShell Win32_Process JSON snapshot."""
+    try:
+        payload = json.loads(output or "[]")
+    except (TypeError, json.JSONDecodeError):
+        return []
+    if isinstance(payload, dict):
+        payload = [payload]
+    if not isinstance(payload, list):
+        return []
+    rows: list[tuple[int, list[str], str]] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        try:
+            pid = int(item.get("ProcessId") or item.get("processId") or 0)
+        except (TypeError, ValueError):
+            continue
+        if pid <= 0 or pid == current_pid:
+            continue
+        command = str(item.get("CommandLine") or "").strip()
+        name = str(item.get("Name") or "").strip()
+        full = command or name
+        if not full:
+            continue
+        try:
+            argv = [part.strip('"') for part in shlex.split(full, posix=False)]
+        except ValueError:
+            argv = full.split()
+        if not argv and name:
+            argv = [name]
+        if argv:
+            rows.append((pid, argv, full))
+    return rows
+
 class ProcessTable:
     """One cached ``ps`` snapshot shared by every card (instead of a pgrep each)."""
 
@@ -28,25 +65,43 @@ class ProcessTable:
         with self._lock:
             if time.monotonic() - self._at < self.ttl:
                 return self._rows
-            rows = []
-            try:
-                out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True,
-                                     text=True, timeout=5).stdout
-            except Exception:
-                out = ""
-            me = os.getpid()
-            for line in out.splitlines():
-                parts = line.strip().split(None, 1)
-                if len(parts) != 2 or not parts[0].isdigit():
-                    continue
-                pid = int(parts[0])
-                if pid == me:
-                    continue
+            rows: list[tuple[int, list[str], str]] = []
+            if os.name == "nt":
+                powershell = shutil.which("pwsh") or shutil.which("powershell")
+                if powershell:
+                    script = (
+                        "Get-CimInstance Win32_Process | "
+                        "Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"
+                    )
+                    try:
+                        out = subprocess.run(
+                            [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                            capture_output=True, text=True, timeout=8,
+                        ).stdout
+                        rows = parse_windows_process_rows(out, os.getpid())
+                    except (OSError, subprocess.SubprocessError):
+                        rows = []
+            else:
                 try:
-                    argv = shlex.split(parts[1])
-                except ValueError:
-                    argv = parts[1].split()
-                rows.append((pid, argv, parts[1]))
+                    out = subprocess.run(
+                        ["ps", "-axo", "pid=,command="], capture_output=True,
+                        text=True, timeout=5,
+                    ).stdout
+                except (OSError, subprocess.SubprocessError):
+                    out = ""
+                me = os.getpid()
+                for line in out.splitlines():
+                    parts = line.strip().split(None, 1)
+                    if len(parts) != 2 or not parts[0].isdigit():
+                        continue
+                    pid = int(parts[0])
+                    if pid == me:
+                        continue
+                    try:
+                        argv = shlex.split(parts[1])
+                    except ValueError:
+                        argv = parts[1].split()
+                    rows.append((pid, argv, parts[1]))
             self._rows, self._at = rows, time.monotonic()
             return rows
 
@@ -56,14 +111,29 @@ class ProcessTable:
 
 
 def process_start_time(pid: int) -> str | None:
-    """Start time of ``pid`` as reported by ps (stable identity), or None if gone."""
+    """Stable process identity for safe delayed termination, or None if unavailable."""
     try:
-        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True,
-                             text=True, timeout=3).stdout.strip()
-    except Exception:
+        if os.name == "nt":
+            powershell = shutil.which("pwsh") or shutil.which("powershell")
+            if not powershell:
+                return None
+            script = (
+                f"$p = Get-CimInstance Win32_Process -Filter 'ProcessId = {int(pid)}' "
+                "| Select-Object -First 1 -ExpandProperty CreationDate; "
+                "if ($p) { $p.ToUniversalTime().ToString('o') }"
+            )
+            out = subprocess.run(
+                [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+        else:
+            out = subprocess.run(
+                ["ps", "-o", "lstart=", "-p", str(int(pid))],
+                capture_output=True, text=True, timeout=3,
+            ).stdout.strip()
+    except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return out or None
-
 
 def derive_pattern(spec: dict) -> tuple[str, bool]:
     """(pattern, is_regex). Curated ``process_pattern`` is a regex over the full
@@ -117,6 +187,7 @@ class Managed:
     restarts: int = 0
     exit_code: int | None = None
     crash_times: deque = field(default_factory=lambda: deque(maxlen=50))
+    stopping: bool = False
 
 
 class ProcessManager:
@@ -168,63 +239,132 @@ class ProcessManager:
         with open(log, "ab") as lf:
             lf.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} launch: {spec['cmd']} ---\n".encode())
             lf.flush()
-            proc = subprocess.Popen(
-                spec["cmd"], cwd=str(self.cwd_for(spec)), env=self.build_env(spec),
-                stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT,
-                start_new_session=True)
-        prev = self.managed.get(key)
-        m = Managed(proc, time.time(), log, restarts=(prev.restarts if prev else 0))
-        self.managed[key] = m
+            options = {
+                "cwd": str(self.cwd_for(spec)), "env": self.build_env(spec),
+                "stdin": subprocess.DEVNULL, "stdout": lf, "stderr": subprocess.STDOUT,
+            }
+            if os.name == "nt":
+                options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            else:
+                options["start_new_session"] = True
+            proc = subprocess.Popen(spec["cmd"], **options)
+        previous = self.managed.get(key)
+        managed = Managed(proc, time.time(), log,
+                          restarts=(previous.restarts if previous else 0))
+        self.managed[key] = managed
         self.table.invalidate()
-        return m
+        return managed
 
     # -- stop
     @staticmethod
     def _signal_group(pid: int, sig: int) -> None:
+        if os.name == "nt":
+            try:
+                os.kill(pid, sig)
+            except (OSError, ProcessLookupError):
+                pass
+            return
         try:
             os.killpg(os.getpgid(pid), sig)
-        except Exception:
-            try: os.kill(pid, sig)
-            except Exception: pass
+        except (OSError, ProcessLookupError):
+            try:
+                os.kill(pid, sig)
+            except (OSError, ProcessLookupError):
+                pass
 
     def stop_owned(self, key: str, grace: float = 3.0) -> bool:
-        """TERM the process group, then KILL after ``grace`` seconds (non-blocking)."""
-        m = self.managed.get(key)
-        if not m or m.proc.poll() is not None:
+        """Gracefully stop an owned process and its child tree."""
+        managed = self.managed.get(key)
+        if not managed or managed.proc.poll() is not None:
             return False
-        self._signal_group(m.proc.pid, signal.SIGTERM)
-
-        def reaper(proc=m.proc):
+        managed.stopping = True
+        if os.name == "nt":
             try:
-                proc.wait(timeout=grace)
-            except subprocess.TimeoutExpired:
-                self._signal_group(proc.pid, signal.SIGKILL)
-                try: proc.wait(timeout=2)
-                except Exception: pass
+                terminated = subprocess.run(
+                    ["taskkill", "/PID", str(managed.proc.pid), "/T"],
+                    capture_output=True, timeout=5,
+                )
+                if terminated.returncode != 0:
+                    managed.proc.terminate()
+            except (OSError, subprocess.SubprocessError):
+                try:
+                    managed.proc.terminate()
+                except OSError:
+                    return False
+
+            def reaper(proc=managed.proc):
+                try:
+                    proc.wait(timeout=grace)
+                except subprocess.TimeoutExpired:
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                            capture_output=True, timeout=5,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        try:
+                            proc.kill()
+                        except OSError:
+                            pass
+                    try:
+                        proc.wait(timeout=2)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+        else:
+            self._signal_group(managed.proc.pid, signal.SIGTERM)
+
+            def reaper(proc=managed.proc):
+                try:
+                    proc.wait(timeout=grace)
+                except subprocess.TimeoutExpired:
+                    self._signal_group(proc.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+                    try:
+                        proc.wait(timeout=2)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
         threading.Thread(target=reaper, daemon=True, name=f"reap-{key}").start()
         return True
 
     def stop_external(self, spec: dict, grace: float = 3.0) -> list[int]:
-        """TERM external matches, then KILL survivors after ``grace`` seconds.
-
-        Each PID is recorded with its start time, and the KILL is sent only if
-        the PID still belongs to that same process (guards against PID reuse).
-        """
+        """Stop exact external matches and escalate only when identity is unchanged."""
         pids = self.external_pids(spec)
         identities = {pid: process_start_time(pid) for pid in pids}
         for pid in pids:
-            try: os.kill(pid, signal.SIGTERM)
-            except Exception: pass
+            if os.name == "nt":
+                try:
+                    result = subprocess.run(
+                        ["taskkill", "/PID", str(pid), "/T"],
+                        capture_output=True, timeout=5,
+                    )
+                    if result.returncode != 0:
+                        os.kill(pid, signal.SIGTERM)
+                except (OSError, subprocess.SubprocessError, ProcessLookupError):
+                    pass
+            else:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except (OSError, ProcessLookupError):
+                    pass
 
         def escalate():
             time.sleep(grace)
             for pid in pids:
-                if identities.get(pid) is None:
+                identity = identities.get(pid)
+                if identity is None or process_start_time(pid) != identity:
                     continue
-                if process_start_time(pid) != identities[pid]:
-                    continue                 # gone, or the PID was reused by something else
-                try: os.kill(pid, signal.SIGKILL)
-                except Exception: pass
+                if os.name == "nt":
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/PID", str(pid), "/T", "/F"],
+                            capture_output=True, timeout=5,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                else:
+                    try:
+                        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+                    except (OSError, ProcessLookupError):
+                        pass
         if pids:
             threading.Thread(target=escalate, daemon=True, name=f"kill-{spec['key']}").start()
         self.table.invalidate()
@@ -242,7 +382,7 @@ class ProcessManager:
             if code is not None and m.exit_code is None:
                 m.exit_code = code
                 self.last_exit[key] = code
-                if code != 0 and code not in (-signal.SIGTERM, -signal.SIGKILL):
+                if code != 0 and not m.stopping and code not in (-getattr(signal, 'SIGTERM', 15), -getattr(signal, 'SIGKILL', 9)):
                     crashed.append((key, code))
         return crashed
 

@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import threading
@@ -172,6 +173,29 @@ class ProbeTests(unittest.TestCase):
             self.assertLess(time.time() - t0, 2.0)
         finally:
             srv.shutdown(); srv.server_close()
+
+
+class WindowsProcessSnapshotTests(unittest.TestCase):
+    def test_powershell_process_rows_are_normalized_and_self_excluded(self):
+        from rama_launchpad_core.core.procs import parse_windows_process_rows
+        payload = json.dumps([
+            {"ProcessId": 10, "Name": "python.exe",
+             "CommandLine": '"C:\\Python\\python.exe" -m rama_server serve'},
+            {"ProcessId": 11, "Name": "powershell.exe",
+             "CommandLine": "powershell -NoProfile"},
+            {"ProcessId": 12, "Name": "idle.exe", "CommandLine": None},
+            {"ProcessId": "invalid", "Name": "bad.exe", "CommandLine": None},
+        ])
+        rows = parse_windows_process_rows(payload, current_pid=11)
+        self.assertEqual([row[0] for row in rows], [10, 12])
+        self.assertEqual(rows[0][1][0], r"C:\Python\python.exe")
+        self.assertIn("rama_server", rows[0][2])
+        self.assertEqual(rows[1][1], ["idle.exe"])
+
+    def test_malformed_powershell_output_is_safe(self):
+        from rama_launchpad_core.core.procs import parse_windows_process_rows
+        self.assertEqual(parse_windows_process_rows("not-json"), [])
+        self.assertEqual(parse_windows_process_rows("[]"), [])
 
 
 if __name__ == "__main__":

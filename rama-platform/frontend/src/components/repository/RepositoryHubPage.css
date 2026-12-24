@@ -1,0 +1,120 @@
+.repository-hub-page {
+  width: min(100%, 1500px);
+  margin-inline: auto;
+  padding-bottom: 40px;
+}
+.repo-hub-section {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--border, rgba(127,127,127,.22));
+  border-radius: 16px;
+  background: var(--panel, rgba(127,127,127,.035));
+}
+.repo-hub-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.repo-hub-section-head h2 { margin: 0 0 5px; font-size: 17px; }
+.repo-hub-section-head p { margin: 0; color: var(--muted, #888); font-size: 13px; line-height: 1.5; }
+.repo-hub-connect, .repo-hub-inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.repo-hub-connect label, .repo-hub-inline label, .repository-hub-page > .repo-hub-section > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted, #888);
+  font-size: 12px;
+}
+.repo-hub-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 38px; }
+.repo-hub-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.repo-hub-remote { display: grid; gap: 12px; }
+.repo-hub-remote > label { display: grid; gap: 6px; max-width: 520px; }
+.repo-hub-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.repo-hub-columns > div { min-width: 0; }
+.repo-hub-columns h3, .repo-hub-state h3, .repo-hub-quality h3 { font-size: 14px; margin: 0 0 10px; }
+.repo-hub-columns ul, .repo-hub-quality ul, .repo-hub-state ul { padding-left: 18px; margin: 0; display: grid; gap: 9px; }
+.repo-hub-columns li, .repo-hub-quality li { line-height: 1.4; overflow-wrap: anywhere; }
+.repo-hub-columns li small { display: block; color: var(--muted, #888); margin-top: 3px; }
+.repo-hub-state, .repo-hub-quality, .repo-hub-release {
+  padding: 14px;
+  border: 1px solid var(--border, rgba(127,127,127,.22));
+  border-radius: 12px;
+  min-width: 0;
+}
+.repo-hub-state pre, .repo-hub-result, .repo-hub-release pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--code-bg, rgba(127,127,127,.08));
+}
+.repo-hub-state h4 { font-size: 12px; margin: 14px 0 8px; }
+.repo-hub-worktrees { list-style: none; padding: 0; display: grid; gap: 8px; }
+.repo-hub-worktrees li {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 10px; border: 1px solid var(--border, rgba(127,127,127,.22)); border-radius: 10px;
+}
+.repo-hub-worktrees li span { min-width: 0; display: grid; gap: 3px; }
+.repo-hub-worktrees small { color: var(--muted, #888); overflow-wrap: anywhere; }
+.repo-hub-merge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.repo-hub-merge-grid label { display: grid; min-width: 0; gap: 6px; color: var(--muted, #888); font-size: 12px; }
+.repo-hub-merge-grid textarea { resize: vertical; min-height: 170px; }
+.repo-hub-release { display: grid; gap: 8px; }
+.repo-hub-release h3, .repo-hub-release p { margin: 0; }
+.repo-hub-assets { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.repo-hub-assets a, .repo-hub-columns a { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .repo-hub-columns { grid-template-columns: 1fr; }
+  .repo-hub-merge-grid { grid-template-columns: 1fr; }
+  .repo-hub-section { padding: 14px; }
+}
+
+.repo-hub-link {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--link, var(--accent, #6ea8fe));
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.repo-hub-link:disabled { opacity: .55; cursor: wait; }
+.repo-hub-pr-studio, .repo-hub-run-jobs, .repo-hub-dispatch {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border, rgba(127,127,127,.22));
+  border-radius: 12px;
+  min-width: 0;
+}
+.repo-hub-pr-studio h3, .repo-hub-pr-studio h4, .repo-hub-run-jobs h3, .repo-hub-dispatch h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.repo-hub-pr-files { display: grid; gap: 8px; }
+.repo-hub-pr-files details { border: 1px solid var(--border, rgba(127,127,127,.22)); border-radius: 9px; padding: 9px; }
+.repo-hub-pr-files summary { cursor: pointer; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.repo-hub-review-history { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+.repo-hub-review-history article { border-left: 2px solid var(--border, rgba(127,127,127,.3)); padding: 7px 10px; background: var(--panel, rgba(127,127,127,.035)); }
+.repo-hub-review-history p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.repo-hub-review-compose { display: grid; gap: 9px; }
+.repo-hub-review-compose label, .repo-hub-dispatch label { display: grid; gap: 6px; color: var(--muted, #888); font-size: 12px; }
+.repo-hub-action-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.repo-hub-run-jobs > ul { display: grid; gap: 8px; padding-left: 18px; }
+.repo-hub-run-jobs li { line-height: 1.5; }
+.repo-hub-run-jobs li > span { margin-left: 8px; color: var(--muted, #888); }
+.repo-hub-run-jobs li > ul { margin: 5px 0 0; color: var(--muted, #888); }

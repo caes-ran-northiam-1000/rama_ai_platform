@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from rama_launchpad_core.config import discover_project_root
+from rama_launchpad_core.core.deps import venv_executable
 from rama_launchpad_core.ui.constants import BACKEND_URL
 from rama_launchpad_core.ui.utils import _find_executable
 
@@ -24,27 +25,47 @@ for _p in (
 os.environ["PYTHONPATH"] = os.pathsep.join(
     p for p in (str(ROOT / "rama-engine"), os.environ.get("PYTHONPATH", "")) if p)
 
-VENV_PY = ROOT / ".venv" / "bin" / "python"
-PY = str(VENV_PY if VENV_PY.exists() else Path(sys.executable))
+VENV_PY = venv_executable(ROOT / ".venv", "python")
+if VENV_PY.is_file():
+    PY = str(VENV_PY)
+elif getattr(sys, "frozen", False):
+    _system_python = _find_executable("python")
+    if _system_python == "python":
+        _system_python = _find_executable("python3")
+    PY = _system_python
+else:
+    PY = str(Path(sys.executable))
 
-# The daemon and backend share the platform environment. Falling back to the
-# GUI/system Python can start a daemon without llama_cpp, leaving a live but
-# unusable socket that the backend cannot recover from.
-ENGINE_PY = str(ROOT / "rama-platform" / ".venv" / "bin" / "python")
+# The runtime daemon and backend share the platform environment. Do not fall
+# back to the controller's Python: a daemon without llama_cpp can leave a live
+# but unusable socket and confuse the backend's recovery logic.
+_PLATFORM_VENV = ROOT / "rama-platform" / ".venv"
+ENGINE_PY_PATH = venv_executable(_PLATFORM_VENV, "python")
+ENGINE_PY = str(ENGINE_PY_PATH)
+PLATFORM_SERVER = venv_executable(_PLATFORM_VENV, "rama-server")
 try:
     _runtime_python = subprocess.run(
         [ENGINE_PY, "-c", "import llama_cpp"],
         capture_output=True, text=True, timeout=8, check=False)
-    ENGINE_PY_READY = _runtime_python.returncode == 0
+    ENGINE_PY_READY = ENGINE_PY_PATH.is_file() and _runtime_python.returncode == 0
 except (OSError, subprocess.TimeoutExpired):
     ENGINE_PY_READY = False
-ENGINE_PY_PROBLEM = (None if ENGINE_PY_READY else
-                     "rama-platform/.venv is missing llama_cpp; run "
-                     "rama-platform/.venv/bin/pip install -e 'rama-platform[gguf]'")
-PLATFORM_SERVER = ROOT / "rama-platform" / ".venv" / "bin" / "rama-server"
+ENGINE_PY_PROBLEM = (
+    None if ENGINE_PY_READY else
+    "rama-platform/.venv is missing llama_cpp or its Python runtime; install the backend "
+    "environment and run: "
+    + f'"{ENGINE_PY}" -m pip install -e "rama-platform[gguf]"'
+)
 
-GUI_PY_CANDIDATES = [Path("/opt/anaconda3/bin/python3"), Path(sys.executable), Path(PY)]
-GUI_PY = str(next((p for p in GUI_PY_CANDIDATES if p.exists()), Path(PY)))
+GUI_PY_CANDIDATES = [
+    Path("/opt/anaconda3/bin/python3"),
+    Path(PY),
+]
+if not getattr(sys, "frozen", False):
+    GUI_PY_CANDIDATES.append(Path(sys.executable))
+elif ENGINE_PY_PATH.is_file():
+    GUI_PY_CANDIDATES.append(ENGINE_PY_PATH)
+GUI_PY = str(next((p for p in GUI_PY_CANDIDATES if p.is_file()), Path(PY)))
 
 NPM = _find_executable("npm")
 NODE = _find_executable("node")
