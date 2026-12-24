@@ -118,10 +118,11 @@ shutdown behavior for Windows and POSIX hosts. Windows uses a PowerShell
 macOS use the POSIX process-group path. Git worktree commands preserve the
 minimal environment while carrying the Windows system variables Git needs.
 
-The desktop CI matrix runs the Launchpad lint and test suite on Ubuntu,
-Windows, and macOS. A tagged release builds standalone Launchpad controller
-packages for all three desktop families and attaches SHA-256 manifests to the
-GitHub Release. The package is a controller: the Rama checkout, Python model
+The desktop CI matrix runs the Launchpad lint and test suite on Ubuntu x64,
+Ubuntu ARM64, Windows x64, and macOS ARM64. A tagged release builds standalone
+Launchpad controller packages for Linux x64, Linux ARM64, Windows x64 and macOS
+ARM64, and attaches SHA-256 manifests to the GitHub Release. The Linux ARM64
+package requires glibc 2.39 or newer. The package is a controller: the Rama checkout, Python model
 runtime, and platform services remain separate and are discovered through
 `RAMA_ROOT` or the repository-root discovery logic.
 
@@ -144,8 +145,10 @@ verify its hash with the operating system's trusted checksum tool and compare
 the result with the exact asset entry in SHA256SUMS.txt:
 
 ~~~sh
-# Linux
+# Linux x64
 sha256sum RamaLaunchpad-linux-x64.zip
+# Linux ARM64
+sha256sum RamaLaunchpad-linux-arm64.zip
 # macOS
 shasum -a 256 RamaLaunchpad-macos-arm64.zip
 ~~~

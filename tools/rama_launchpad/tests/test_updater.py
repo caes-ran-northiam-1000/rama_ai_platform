@@ -59,12 +59,15 @@ def test_stage_rejects_invalid_size_limits(tmp_path):
 def test_automatic_asset_selection_matches_supported_platforms():
     assert desktop_platform_identity("Windows", "AMD64") == ("windows", "x86_64")
     assert desktop_platform_identity("Linux", "x86_64") == ("linux", "x86_64")
+    assert desktop_platform_identity("Linux", "aarch64") == ("linux", "arm64")
+    assert desktop_platform_identity("Linux", "arm64") == ("linux", "arm64")
     assert desktop_platform_identity("Darwin", "arm64") == ("macos", "arm64")
     assert desktop_asset_name("Windows", "AMD64") == "RamaLaunchpad-windows-x64.zip"
     assert desktop_asset_name("Linux", "x86_64") == "RamaLaunchpad-linux-x64.zip"
+    assert desktop_asset_name("Linux", "aarch64") == "RamaLaunchpad-linux-arm64.zip"
     assert desktop_asset_name("Darwin", "arm64") == "RamaLaunchpad-macos-arm64.zip"
     with pytest.raises(UpdateError, match="No signed-by-checksum"):
-        desktop_asset_name("Linux", "aarch64")
+        desktop_asset_name("Linux", "ppc64le")
 
 
 def test_automatic_update_only_selects_known_platform_assets(monkeypatch, tmp_path):

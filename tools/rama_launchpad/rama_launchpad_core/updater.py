@@ -187,7 +187,7 @@ def desktop_platform_identity(system: str | None = None, machine: str | None = N
     )
     if os_name == "windows" and arch == "x86_64":
         return "windows", arch
-    if os_name == "linux" and arch == "x86_64":
+    if os_name == "linux" and arch in {"x86_64", "arm64"}:
         return "linux", arch
     if os_name == "darwin" and arch == "arm64":
         return "macos", arch
@@ -200,7 +200,10 @@ def desktop_asset_name(system: str | None = None, machine: str | None = None) ->
     if platform_name == "windows":
         return "RamaLaunchpad-windows-x64.zip"
     if platform_name == "linux":
-        return "RamaLaunchpad-linux-x64.zip"
+        return (
+            "RamaLaunchpad-linux-arm64.zip"
+            if architecture == "arm64" else "RamaLaunchpad-linux-x64.zip"
+        )
     return "RamaLaunchpad-macos-arm64.zip"
 
 

@@ -81,6 +81,71 @@ def test_shell_installers_reject_a_package_for_another_platform(
 
 
 @pytest.mark.skipif(
+    platform.system() != "Linux",
+    reason="Linux ARM64 installer integration runs on a native Linux test host.",
+)
+def test_linux_installer_accepts_arm64_release_package(tmp_path: Path):
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("Bash is unavailable on this runner.")
+
+    package_dir = tmp_path / "package"
+    package_dir.mkdir()
+    installer = Path(__file__).resolve().parents[1] / "installers" / "install-linux.sh"
+    target_installer = package_dir / installer.name
+    shutil.copy2(installer, target_installer)
+    target_installer.chmod(0o755)
+    (package_dir / "RamaLaunchpad").write_bytes(b"arm64-app")
+    (package_dir / "rama-launchpad-update").write_bytes(b"arm64-updater")
+    (package_dir / "uninstall.sh").write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    (package_dir / "RAMA-PLATFORM.json").write_text(json.dumps({
+        "schema_version": 1,
+        "platform": "linux",
+        "architecture": "arm64",
+        "asset_name": "RamaLaunchpad-linux-arm64.zip",
+        "application": "RamaLaunchpad",
+        "updater": "rama-launchpad-update",
+    }), encoding="utf-8")
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    uname = fake_bin / "uname"
+    uname.write_text(
+        "#!/bin/sh\\n"
+        'case "$1" in -s) echo Linux ;; -m) echo aarch64 ;; *) exit 2 ;; esac\\n',
+        encoding="utf-8",
+    )
+    uname.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    install_dir = tmp_path / "install"
+    data_dir = tmp_path / "xdg-data"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "XDG_DATA_HOME": str(data_dir),
+        "RAMA_LAUNCHPAD_INSTALL_DIR": str(install_dir),
+        "PATH": str(fake_bin) + os.pathsep + os.environ.get("PATH", ""),
+    }
+    result = subprocess.run(
+        [bash, str(target_installer)],
+        cwd=package_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (install_dir / "RamaLaunchpad").read_bytes() == b"arm64-app"
+    assert (install_dir / "rama-launchpad-update").read_bytes() == b"arm64-updater"
+    assert (install_dir / "uninstall.sh").is_file()
+    assert (home / ".local" / "bin" / "rama-launchpad").is_symlink()
+    assert (data_dir / "applications" / "rama-launchpad.desktop").is_file()
+
+
+@pytest.mark.skipif(
     platform.system() != "Windows" or not (shutil.which("pwsh") or shutil.which("powershell")),
     reason="Windows PowerShell is required for this installer integration test.",
 )

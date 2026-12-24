@@ -10,14 +10,21 @@ DESCRIPTOR="$PACKAGE_DIR/RAMA-PLATFORM.json"
 [[ -f "$DESCRIPTOR" ]] || { echo "Rama platform descriptor is missing; use a current release package." >&2; exit 1; }
 [[ "$(uname -s)" == "Linux" ]] || { echo "This installer is only for Linux." >&2; exit 1; }
 case "$(uname -m)" in
-  x86_64|amd64) HOST_ARCH="x86_64" ;;
+  x86_64|amd64)
+    HOST_ARCH="x86_64"
+    ASSET_NAME="RamaLaunchpad-linux-x64.zip"
+    ;;
+  aarch64|arm64)
+    HOST_ARCH="arm64"
+    ASSET_NAME="RamaLaunchpad-linux-arm64.zip"
+    ;;
   *) echo "No Rama Launchpad Linux package is published for this CPU architecture." >&2; exit 1 ;;
 esac
 for expected in \
   '"schema_version": 1' \
   '"platform": "linux"' \
-  '"architecture": "x86_64"' \
-  '"asset_name": "RamaLaunchpad-linux-x64.zip"' \
+  "\"architecture\": \"$HOST_ARCH\"" \
+  "\"asset_name\": \"$ASSET_NAME\"" \
   '"application": "RamaLaunchpad"' \
   '"updater": "rama-launchpad-update"'
 do

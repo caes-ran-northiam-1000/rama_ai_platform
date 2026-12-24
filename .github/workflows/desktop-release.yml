@@ -19,6 +19,10 @@ jobs:
             platform: linux
             architecture: x86_64
             asset: RamaLaunchpad-linux-x64.zip
+          - os: ubuntu-24.04-arm
+            platform: linux
+            architecture: arm64
+            asset: RamaLaunchpad-linux-arm64.zip
           - os: windows-latest
             platform: windows
             architecture: x86_64

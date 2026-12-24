@@ -62,9 +62,9 @@ GitLab nested-group repositories are addressed through validated, bounded namesp
 ## Release and desktop updates
 
 Tag a version such as v2.1.0 to invoke the Desktop Release workflow. It builds
-the Launchpad controller and updater on Windows x64, Linux x64 and macOS ARM64,
-then publishes per-user installer/uninstaller scripts and SHA-256 manifests
-with each package.
+the Launchpad controller and updater on Windows x64, Linux x64, Linux ARM64 and
+macOS ARM64 using native runners, then publishes per-user installer/uninstaller
+scripts and SHA-256 manifests with each package.
 
 Download the ZIP and SHA256SUMS.txt from the same release. Before extracting
 or executing anything from the ZIP, calculate its hash with the operating
@@ -72,8 +72,10 @@ system's trusted checksum utility and compare the result with the exact asset
 entry in SHA256SUMS.txt:
 
 ~~~sh
-# Linux
+# Linux x64
 sha256sum RamaLaunchpad-linux-x64.zip
+# Linux ARM64
+sha256sum RamaLaunchpad-linux-arm64.zip
 # macOS
 shasum -a 256 RamaLaunchpad-macos-arm64.zip
 ~~~
@@ -98,8 +100,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 Installers create per-user application locations and desktop/start-menu
 integration without changing Rama data, configuration, models or repositories.
 Uninstall scripts remove the application and shortcuts only; user data stays
-in place. The release includes stable Linux x64, Windows x64 and macOS ARM64
-packages. Linux ARM64 and macOS Intel are not currently published.
+in place. The release includes stable Linux x64, Linux ARM64, Windows x64 and
+macOS ARM64 packages. The Linux ARM64 build targets glibc 2.39 or newer, matching
+the native Ubuntu 24.04 ARM release runner and current PySide6 ARM64 wheels.
+macOS Intel is not currently published.
 
 Every desktop ZIP contains a `RAMA-PLATFORM.json` descriptor identifying its
 OS, CPU architecture, expected asset name and executable filenames. The updater
