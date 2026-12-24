@@ -115,3 +115,98 @@ test('GitLab pipeline retry and cancellation use provider-native controls', asyn
     'POST /api/v6/repository/forges/gitlab/repositories/group/subgroup/demo/pipelines/43/cancel',
   ])
 })
+
+
+test('Gitea, Forgejo and Bitbucket expose only provider-native pipeline actions', async ({ page }) => {
+  test.setTimeout(180_000)
+  const actions: string[] = []
+  const bitbucketId = '{12345678-1234-4234-8234-123456789abc}'
+
+  await page.route('**/api/v6/repository/forges**', async route => {
+    const request = route.request()
+    const method = request.method()
+    const path = new URL(request.url()).pathname
+
+    if (method === 'GET' && path === '/api/v6/repository/forges') {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ items: [
+          { id: 'github', name: 'GitHub', connected: false },
+          { id: 'gitlab', name: 'GitLab', connected: false },
+          { id: 'bitbucket', name: 'Bitbucket Cloud', connected: true,
+            base_url: 'https://api.bitbucket.org/2.0' },
+          { id: 'gitea', name: 'Gitea', connected: true,
+            base_url: 'https://gitea.example/api/v1' },
+          { id: 'forgejo', name: 'Forgejo', connected: true,
+            base_url: 'https://forgejo.example/api/v1' },
+        ] }),
+      })
+    }
+
+    const provider = path.match(/\/forges\/(gitea|forgejo|bitbucket)\//)?.[1]
+    if (method === 'GET' && provider && path.endsWith('/repositories')) {
+      const fullName = provider === 'bitbucket' ? 'workspace/demo' : 'team/demo'
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ count: 1, items: [
+          { id: fullName, full_name: fullName, name: 'demo', default_branch: 'main' },
+        ] }),
+      })
+    }
+    if (method === 'GET' && provider && path.endsWith('/pull-requests')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ count: 0, items: [] }),
+      })
+    }
+    if (method === 'GET' && provider && path.endsWith('/pipelines')) {
+      const id = provider === 'bitbucket' ? bitbucketId : 51
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ count: 1, items: [
+          { id, name: 'Deployment pipeline', status: 'in_progress',
+            branch: 'main', url: 'https://example.test/pipeline/51' },
+        ] }),
+      })
+    }
+    if (method === 'POST' && provider && path.endsWith('/cancel')) {
+      actions.push(method + ' ' + path)
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ ok: true, action: 'cancel' }),
+      })
+    }
+    return route.continue()
+  })
+
+  await page.route('**/api/v6/repository/releases/latest**', route =>
+    route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ available: false, message: 'No release in E2E fixture.' }),
+    }))
+
+  await uiLogin(page)
+  await page.goto('/repository-hub')
+  await expect(page.locator('h1.page-title')).toHaveText('Repository Hub')
+
+  for (const [provider, repository] of [
+    ['gitea', 'team/demo'],
+    ['forgejo', 'team/demo'],
+    ['bitbucket', 'workspace/demo'],
+  ] as const) {
+    await page.getByLabel('Forge').selectOption(provider)
+    await page.getByRole('button', { name: 'Load repositories' }).click()
+    await page.getByLabel('Repository').selectOption(repository)
+    await page.getByRole('button', { name: 'Open collaboration activity' }).click()
+    await expect(page.getByRole('heading', { name: 'CI/CD Pipeline Control Center' })).toBeVisible()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(page.locator('.notice[role="status"]'))
+      .toContainText('Workflow action sent', { timeout: 15_000 })
+  }
+
+  expect(actions).toEqual([
+    'POST /api/v6/repository/forges/gitea/repositories/team/demo/pipelines/51/cancel',
+    'POST /api/v6/repository/forges/forgejo/repositories/team/demo/pipelines/51/cancel',
+    'POST /api/v6/repository/forges/bitbucket/repositories/workspace/demo/pipelines/%7B12345678-1234-4234-8234-123456789abc%7D/cancel',
+  ])
+})
