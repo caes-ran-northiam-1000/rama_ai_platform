@@ -473,3 +473,66 @@ def test_worktree_remove_maps_dirty_worktree_refusal_to_conflict(tmp_path, monke
 
     assert exc.value.status_code == 409
     assert "uncommitted or untracked changes" in exc.value.detail
+
+
+def test_worktree_file_routes_read_write_and_require_hash_for_replacement(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+    from rama_server.v5.eng.worktrees import WorktreeManager
+
+    root = _repo(tmp_path)
+    base = _git(root, "rev-parse", "HEAD")
+    manager = WorktreeManager(tmp_path / "isolated")
+    worktree = manager.add(root, "task-route", base)
+
+    monkeypatch.setattr(
+        routes, "_repo",
+        lambda request, repo_id, principal: {"path": str(root)},
+    )
+    monkeypatch.setattr(
+        routes, "_worktree_manager",
+        lambda request, principal, repo_id: manager,
+    )
+
+    missing = routes.read_worktree_file("repo", "task-route", "src/merged.py", None, None)
+    assert missing["exists"] is False
+    assert missing["content"] == ""
+
+    created = routes.write_worktree_file(
+        "repo", "task-route",
+        routes.WorktreeFileIn(path="src/merged.py", content="print('merged')\n"),
+        None, None,
+    )
+    assert created["dirty"] is True
+    loaded = routes.read_worktree_file("repo", "task-route", "src/merged.py", None, None)
+    assert loaded["content"] == "print('merged')\n"
+
+    with pytest.raises(HTTPException) as exc:
+        routes.write_worktree_file(
+            "repo", "task-route",
+            routes.WorktreeFileIn(path="src/merged.py", content="stale replacement\n"),
+            None, None,
+        )
+    assert exc.value.status_code == 409
+    assert (worktree / "src" / "merged.py").read_text(encoding="utf-8") == "print('merged')\n"
+
+    saved = routes.write_worktree_file(
+        "repo", "task-route",
+        routes.WorktreeFileIn(
+            path="src/merged.py", content="resolved replacement\n",
+            expected_sha256=loaded["sha256"],
+        ),
+        None, None,
+    )
+    assert saved["sha256"] != loaded["sha256"]
+    assert (worktree / "src" / "merged.py").read_text(encoding="utf-8") == "resolved replacement\n"
+    assert not (root / "src").exists()
+
+
+def test_worktree_file_route_model_rejects_git_metadata_and_traversal():
+    from pydantic import ValidationError
+    from rama_server.routers.repository_hub import WorktreeFileIn
+
+    for path in ("../outside.txt", "/etc/passwd", ".git/config", "src//file.py", "src\\file.py"):
+        with pytest.raises(ValidationError):
+            WorktreeFileIn(path=path, content="not allowed")
