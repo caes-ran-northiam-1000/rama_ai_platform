@@ -5,6 +5,7 @@ import Icon from '../common/Icon'
 import { MOD_KEY } from '../common/ShortcutsDialog'
 import { accountApi, rama, ramaApi } from '../../lib/api/ramaAdapter'
 import VectorStorePanel from './VectorStorePanel'
+import GitHubIntegrationPanel from './GitHubIntegrationPanel'
 
 // Defined at module level (it used to live inside SettingsPage, which made
 // React treat it as a new component type on every render: the whole list
@@ -346,6 +347,10 @@ export default function SettingsPage() {
 
       <Section icon="speaker" title="Choose your Read Aloud" blurb="Voice engine, fallback and voice for the speaker button and narrated answers.">
         <TtsSettings />
+      </Section>
+
+      <Section icon="settings" title="GitHub integration" blurb="Connect your GitHub account securely and let Rama work with repositories you are authorized to access.">
+        <GitHubIntegrationPanel />
       </Section>
 
       <Section icon="settings" title="Knowledge vector store" blurb="Generate vectors only when you start a run, activate a complete model, and verify search against the active store.">
