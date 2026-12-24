@@ -32,7 +32,7 @@ test('registry surfaces resolve via URL: direct nav, refresh, back/forward', asy
   const cases: [string, string][] = [
     ['/chat', 'Chats'], ['/projects', 'Projects'], ['/activity', 'Activity'],
     ['/settings', 'Settings'], ['/studio', 'Studio'], ['/operations', 'Operations'],
-    ['/admin', 'Users, trust & admin'], ['/files', 'Files & Attachments'], ['/', 'Home'],
+    ['/admin', 'Users, trust & admin'], ['/files', 'Files & Attachments'], ['/repository-hub', 'Repository Hub'], ['/','Home'],
   ]
   for (const [path, crumb] of cases) {
     await page.goto(path)
@@ -50,6 +50,24 @@ test('registry surfaces resolve via URL: direct nav, refresh, back/forward', asy
   await page.goto('/definitely-not-a-surface')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator('.topbar')).toContainText('Home', { timeout: 15_000 })
+
+  // Repository Hub is a first-class URL surface and should render the full
+  // collaboration + local Git intelligence workbench after a direct visit.
+  await page.goto('/repository-hub')
+  await expect(page.locator('h1.page-title')).toHaveText('Repository Hub')
+  for (const heading of [
+    'Multi-Forge Integration Platform',
+    'AI Repository Copilot',
+    'Worktree Task Orchestrator',
+    'Git Bisect and Regression Investigation',
+    'Three-Way Merge Workbench',
+    'Release Management and Updates',
+  ]) {
+    await expect(page.getByRole('heading', { name: heading, exact: true }))
+      .toBeVisible({ timeout: 30_000 })
+  }
+  await page.reload()
+  await expect(page.locator('h1.page-title')).toHaveText('Repository Hub')
 })
 
 test('chat deep link /chat/:threadId opens the conversation; invalid id recovers', async ({ page, request }) => {
