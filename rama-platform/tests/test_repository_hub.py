@@ -269,7 +269,7 @@ def test_github_pull_request_review_submits_validated_inline_comments(monkeypatc
             "body": "Please handle the empty input case.",
         }],
     )
-    result = routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+    result = routes.submit_pull_request_review("github", "team/demo", 7, body, None, None)
 
     assert result == {
         "submitted": True,
@@ -378,7 +378,7 @@ def test_non_github_forges_reject_unsupported_inline_review_comments(monkeypatch
         comments=[{"path": "src/app.py", "line": 3, "body": "Inline note."}],
     )
     with pytest.raises(HTTPException) as exc:
-        routes.submit_pull_request_review("gitlab", "team", "demo", 7, body, None, None)
+        routes.submit_pull_request_review("gitlab", "team/demo", 7, body, None, None)
 
     assert exc.value.status_code == 501
 
@@ -536,3 +536,43 @@ def test_worktree_file_route_model_rejects_git_metadata_and_traversal():
     for path in ("../outside.txt", "/etc/passwd", ".git/config", "src//file.py", "src\\file.py"):
         with pytest.raises(ValidationError):
             WorktreeFileIn(path=path, content="not allowed")
+
+
+def test_gitlab_nested_namespace_is_encoded_for_merge_request_and_pipeline_api(monkeypatch):
+    import rama_server.repository_hub as hub
+
+    calls = []
+
+    def fake_get(connection, provider, path, query=None):
+        calls.append((provider, path, query))
+        if path.endswith("/merge_requests"):
+            return [{"iid": 9, "title": "Nested group MR", "state": "opened"}]
+        if path.endswith("/pipelines"):
+            return [{"id": 12, "status": "success", "ref": "main"}]
+        raise AssertionError(path)
+
+    monkeypatch.setattr(hub, "forge_get", fake_get)
+    connection = {"base_url": "https://git.example/api/v4", "token": "token"}
+
+    prs = hub.list_forge_pull_requests(connection, "gitlab", "group/subgroup", "demo")
+    pipelines = hub.list_forge_pipelines(connection, "gitlab", "group/subgroup", "demo")
+
+    assert prs[0]["id"] == 9
+    assert pipelines[0]["id"] == 12
+    assert calls[0][1] == "/projects/group%2Fsubgroup%2Fdemo/merge_requests"
+    assert calls[1][1] == "/projects/group%2Fsubgroup%2Fdemo/pipelines"
+
+
+def test_forge_repository_route_parser_supports_only_nested_gitlab_namespaces():
+    from fastapi import HTTPException
+    from rama_server.routers.repository_hub import _parse_forge_repository
+
+    assert _parse_forge_repository("gitlab", "group/subgroup/demo") == ("group/subgroup", "demo")
+    assert _parse_forge_repository("gitlab", "team/demo") == ("team", "demo")
+    assert _parse_forge_repository("github", "team/demo") == ("team", "demo")
+    with pytest.raises(HTTPException):
+        _parse_forge_repository("github", "team/subgroup/demo")
+    with pytest.raises(HTTPException):
+        _parse_forge_repository("gitlab", "group/../demo")
+    with pytest.raises(HTTPException):
+        _parse_forge_repository("gitlab", "group")

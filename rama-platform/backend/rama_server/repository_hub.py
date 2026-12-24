@@ -193,9 +193,17 @@ def forge_get(connection: dict, provider: str, path: str, query: dict | None = N
         raise RepositoryHubError("Forge returned an invalid JSON response.") from None
 
 
-def _repo_parts(owner: str, repo: str) -> tuple[str, str]:
-    if not REPO_PART_RE.fullmatch(owner) or not REPO_PART_RE.fullmatch(repo):
-        raise RepositoryHubError("Repository owner and name must be simple path segments.")
+def _repo_parts(owner: str, repo: str, provider: str | None = None) -> tuple[str, str]:
+    owner_parts = owner.split("/") if provider == "gitlab" else [owner]
+    if (
+        len(owner_parts) > 9
+        or any(
+            part in {"", ".", ".."} or not REPO_PART_RE.fullmatch(part)
+            for part in owner_parts
+        )
+        or not REPO_PART_RE.fullmatch(repo)
+    ):
+        raise RepositoryHubError("Repository owner and name must use safe forge path segments.")
     return owner, repo
 
 
@@ -268,7 +276,7 @@ def forge_write(connection: dict, provider: str, path: str, body: dict) -> Any:
 def forge_pull_request_detail(connection: dict, provider: str, owner: str,
                               repo: str, number: int) -> dict:
     """Normalize a pull request and its changed files, reviews and comments."""
-    owner, repo = _repo_parts(owner, repo)
+    owner, repo = _repo_parts(owner, repo, provider)
     if not 1 <= int(number) <= 2_147_483_647:
         raise RepositoryHubError("Pull request number is invalid.")
     number = int(number)
@@ -361,7 +369,7 @@ def submit_forge_pull_request_review(connection: dict, provider: str, owner: str
                                      repo: str, number: int, event: str,
                                      body: str) -> dict:
     """Submit a review/comment without granting the app additional forge scope."""
-    owner, repo = _repo_parts(owner, repo)
+    owner, repo = _repo_parts(owner, repo, provider)
     if event not in {"COMMENT", "APPROVE", "REQUEST_CHANGES"}:
         raise RepositoryHubError("Review event must be COMMENT, APPROVE or REQUEST_CHANGES.")
     body = body.strip()
@@ -394,7 +402,7 @@ def submit_forge_pull_request_review(connection: dict, provider: str, owner: str
     raise RepositoryHubError("Unsupported forge provider.")
 
 def list_forge_pull_requests(connection: dict, provider: str, owner: str, repo: str) -> list[dict]:
-    owner, repo = _repo_parts(owner, repo)
+    owner, repo = _repo_parts(owner, repo, provider)
     if provider == "gitlab":
         path = "/projects/" + quote(owner + "/" + repo, safe="") + "/merge_requests"
         data = forge_get(connection, provider, path, {"state": "opened", "per_page": 20})
@@ -418,7 +426,7 @@ def list_forge_pull_requests(connection: dict, provider: str, owner: str, repo: 
 
 
 def list_forge_pipelines(connection: dict, provider: str, owner: str, repo: str) -> list[dict]:
-    owner, repo = _repo_parts(owner, repo)
+    owner, repo = _repo_parts(owner, repo, provider)
     if provider == "gitlab":
         path = "/projects/" + quote(owner + "/" + repo, safe="") + "/pipelines"
         data = forge_get(connection, provider, path, {"per_page": 20})

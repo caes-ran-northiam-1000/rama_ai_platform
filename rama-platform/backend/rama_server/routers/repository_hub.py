@@ -152,10 +152,25 @@ def _worktree_manager(request: Request, principal: Principal, repo_id: str) -> W
     return cache[key]
 
 
-def _validate_forge_repo_parts(owner: str, repo: str) -> None:
-    if (not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", owner)
-            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", repo)):
+def _parse_forge_repository(provider: str, full_name: str) -> tuple[str, str]:
+    """Parse a forge repository path while supporting nested GitLab namespaces."""
+    parts = full_name.split("/")
+    expected_valid = (
+        2 <= len(parts) <= 10 if provider == "gitlab" else len(parts) == 2
+    )
+    if (
+        not expected_valid
+        or len(full_name) > 1000
+        or any(
+            part in {"", ".", ".."}
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part)
+            for part in parts
+        )
+    ):
+        if provider == "gitlab":
+            raise HTTPException(422, "GitLab repository paths must contain a project and up to nine safe namespace segments.")
         raise HTTPException(422, "Repository owner and name must be simple path segments.")
+    return "/".join(parts[:-1]), parts[-1]
 
 
 def _oauth_http(exc: GitHubOAuthError) -> HTTPException:
@@ -250,10 +265,10 @@ def forge_repositories(provider: str, request: Request,
     return {"items": items, "count": len(items), "has_more": has_more}
 
 
-@router.get("/forges/{provider}/repositories/{owner}/{repo}/pull-requests", dependencies=[forge_rate])
-def forge_pull_requests(provider: str, owner: str, repo: str, request: Request,
+@router.get("/forges/{provider}/repositories/{full_name:path}/pull-requests", dependencies=[forge_rate])
+def forge_pull_requests(provider: str, full_name: str, request: Request,
                         p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
@@ -274,10 +289,10 @@ def forge_pull_requests(provider: str, owner: str, repo: str, request: Request,
     return {"items": items, "count": len(items)}
 
 
-@router.get("/forges/{provider}/repositories/{owner}/{repo}/pipelines", dependencies=[forge_rate])
-def forge_pipelines(provider: str, owner: str, repo: str, request: Request,
+@router.get("/forges/{provider}/repositories/{full_name:path}/pipelines", dependencies=[forge_rate])
+def forge_pipelines(provider: str, full_name: str, request: Request,
                     p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
@@ -298,11 +313,11 @@ def forge_pipelines(provider: str, owner: str, repo: str, request: Request,
     return {"items": items, "count": len(items)}
 
 
-@router.get("/forges/{provider}/repositories/{owner}/{repo}/pull-requests/{number}", dependencies=[forge_rate])
-def forge_pull_request_detail_route(provider: str, owner: str, repo: str, number: int,
+@router.get("/forges/{provider}/repositories/{full_name:path}/pull-requests/{number}", dependencies=[forge_rate])
+def forge_pull_request_detail_route(provider: str, full_name: str, number: int,
                                     request: Request,
                                     p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
@@ -379,11 +394,11 @@ def _review_diff_positions(patch: str) -> set[tuple[int, str]]:
     return positions
 
 
-@router.post("/forges/{provider}/repositories/{owner}/{repo}/pull-requests/{number}/reviews", dependencies=[forge_rate])
-def submit_pull_request_review(provider: str, owner: str, repo: str, number: int,
+@router.post("/forges/{provider}/repositories/{full_name:path}/pull-requests/{number}/reviews", dependencies=[forge_rate])
+def submit_pull_request_review(provider: str, full_name: str, number: int,
                                body: PullRequestReviewIn, request: Request,
                                p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
@@ -450,10 +465,10 @@ def submit_pull_request_review(provider: str, owner: str, repo: str, number: int
         raise _map_error(exc if isinstance(exc, RepositoryHubError) else RepositoryHubError(str(exc)[:300])) from None
 
 
-@router.get("/forges/{provider}/repositories/{owner}/{repo}/workflows", dependencies=[forge_rate])
-def forge_workflows(provider: str, owner: str, repo: str, request: Request,
+@router.get("/forges/{provider}/repositories/{full_name:path}/workflows", dependencies=[forge_rate])
+def forge_workflows(provider: str, full_name: str, request: Request,
                     p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     if provider != "github":
         raise HTTPException(501, "Workflow discovery is currently supported for GitHub Actions. Pipeline summaries remain available across connected forges.")
     connection = _forge_connection(request, p, provider)
@@ -470,10 +485,10 @@ def forge_workflows(provider: str, owner: str, repo: str, request: Request,
         raise _oauth_http(exc) from None
 
 
-@router.get("/forges/{provider}/repositories/{owner}/{repo}/pipelines/{run_id}/jobs", dependencies=[forge_rate])
-def forge_pipeline_jobs(provider: str, owner: str, repo: str, run_id: int,
+@router.get("/forges/{provider}/repositories/{full_name:path}/pipelines/{run_id}/jobs", dependencies=[forge_rate])
+def forge_pipeline_jobs(provider: str, full_name: str, run_id: int,
                         request: Request, p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     if provider != "github":
         raise HTTPException(501, "Job-level Actions controls are currently supported for GitHub Actions.")
     connection = _forge_connection(request, p, provider)
@@ -492,11 +507,11 @@ def forge_pipeline_jobs(provider: str, owner: str, repo: str, run_id: int,
         raise _oauth_http(exc) from None
 
 
-@router.post("/forges/{provider}/repositories/{owner}/{repo}/pipelines/{run_id}/{action}", dependencies=[forge_rate])
-def forge_pipeline_action(provider: str, owner: str, repo: str, run_id: int,
+@router.post("/forges/{provider}/repositories/{full_name:path}/pipelines/{run_id}/{action}", dependencies=[forge_rate])
+def forge_pipeline_action(provider: str, full_name: str, run_id: int,
                           action: str, request: Request,
                           p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     if provider != "github":
         raise HTTPException(501, "Run controls are currently supported for GitHub Actions.")
     endpoints = {
@@ -516,11 +531,11 @@ def forge_pipeline_action(provider: str, owner: str, repo: str, run_id: int,
         raise _oauth_http(exc) from None
 
 
-@router.post("/forges/{provider}/repositories/{owner}/{repo}/workflows/{workflow_id}/dispatch", dependencies=[forge_rate])
-def dispatch_forge_workflow(provider: str, owner: str, repo: str, workflow_id: str,
+@router.post("/forges/{provider}/repositories/{full_name:path}/workflows/{workflow_id}/dispatch", dependencies=[forge_rate])
+def dispatch_forge_workflow(provider: str, full_name: str, workflow_id: str,
                             body: WorkflowDispatchIn, request: Request,
                             p: Principal = Depends(session_only)) -> dict:
-    _validate_forge_repo_parts(owner, repo)
+    owner, repo = _parse_forge_repository(provider, full_name)
     if provider != "github":
         raise HTTPException(501, "Manual workflow dispatch is currently supported for GitHub Actions.")
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", workflow_id):

@@ -56,7 +56,7 @@ Local repository intelligence is available only for repositories already registe
 | Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
 | Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
 
-GitLab nested-group repositories (more than one namespace segment), private forge API variants and provider-specific job controls may require a future adapter extension. The integration layer is designed so those capabilities can be added without changing the common Repository Hub contract.
+GitLab nested-group repositories are addressed through validated, bounded namespace paths. Provider-specific job controls and private forge API variants may still require future adapter extensions.
 
 ## Release and desktop updates
 

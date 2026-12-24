@@ -254,8 +254,10 @@ export default function RepositoryHubPage() {
   const remoteRoot = () => {
     if (!selectedRemote) throw new Error('Select a remote repository first.')
     const parts = selectedRemote.full_name.split('/')
-    if (parts.length !== 2) throw new Error('This forge returned a repository name that cannot be addressed safely.')
-    return '/api/v6/repository/forges/' + forge + '/repositories/' + enc(parts[0]) + '/' + enc(parts[1])
+    if (parts.length < 2 || parts.length > (forge === 'gitlab' ? 10 : 2)) {
+      throw new Error('This forge returned a repository name that cannot be addressed safely.')
+    }
+    return '/api/v6/repository/forges/' + forge + '/repositories/' + parts.map(enc).join('/')
   }
 
   const loadForgeWork = async () => {
