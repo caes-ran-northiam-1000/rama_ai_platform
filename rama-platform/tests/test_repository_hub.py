@@ -747,3 +747,55 @@ def test_gitlab_pipeline_controls_use_native_retry_and_cancel_endpoints(monkeypa
         )
     assert bad_id.value.status_code == 422
     assert len(calls) == 2
+
+
+def test_forge_connection_verification_rejects_invalid_tokens_before_http(monkeypatch):
+    import rama_server.repository_hub as hub
+
+    calls = []
+    monkeypatch.setattr(
+        hub, "forge_get",
+        lambda *args, **kwargs: calls.append((args, kwargs)) or {"login": "should-not-be-used"},
+    )
+    with pytest.raises(RepositoryHubError, match="control characters"):
+        hub.verify_forge_connection(
+            {"base_url": "https://git.example/api/v1", "token": "valid-looking-token\ninjected"},
+            "gitea",
+        )
+    assert calls == []
+
+
+def test_connect_forge_rejects_control_characters_before_identity_verification(monkeypatch):
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+    from rama_server.routers import repository_hub as routes
+
+    class FakeStore:
+        saved = False
+
+        def validate_base_url(self, provider, base_url):
+            return "https://git.example/api/v1"
+
+        def save(self, *args):
+            self.saved = True
+            raise AssertionError("an invalid token must not be persisted")
+
+    store = FakeStore()
+    verified = []
+    monkeypatch.setattr(routes, "_forge_store", lambda request: store)
+    monkeypatch.setattr(
+        routes, "verify_forge_connection",
+        lambda *args: verified.append(args) or {"account": "alice"},
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        routes.connect_forge(
+            "gitea",
+            routes.ForgeConnectionIn(token="replacement-token\ninjected"),
+            None,
+            SimpleNamespace(user_id="alice"),
+        )
+
+    assert exc.value.status_code == 400
+    assert verified == []
+    assert store.saved is False

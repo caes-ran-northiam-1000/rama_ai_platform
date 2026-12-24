@@ -213,10 +213,11 @@ def connect_forge(provider: str, body: ForgeConnectionIn, request: Request,
         raise HTTPException(409, "Connect GitHub through Settings → GitHub. Rama reuses the encrypted OAuth device-flow connection.")
     try:
         store = _forge_store(request)
+        clean_token = ForgeConnectionStore.validate_token(body.token)
         api_base = store.validate_base_url(provider, body.base_url)
-        candidate = {"provider": provider, "base_url": api_base, "token": body.token.strip()}
+        candidate = {"provider": provider, "base_url": api_base, "token": clean_token}
         identity = verify_forge_connection(candidate, provider)
-        result = store.save(p.user_id, provider, body.token, body.base_url)
+        result = store.save(p.user_id, provider, clean_token, body.base_url)
     except RepositoryHubError as exc:
         raise _map_error(exc) from None
     return {**result, "account": identity["account"]}

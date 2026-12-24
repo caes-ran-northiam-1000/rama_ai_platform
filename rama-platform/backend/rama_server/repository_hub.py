@@ -73,6 +73,19 @@ class ForgeConnectionStore:
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS forge_connections_user_idx ON forge_connections(user_id)")
 
+    @staticmethod
+    def validate_token(token: str) -> str:
+        """Return a safe, normalized token before it is placed in an HTTP header."""
+        if not isinstance(token, str):
+            raise RepositoryHubError("The access token must be text.")
+        clean_token = token.strip()
+        if (
+            not 16 <= len(clean_token) <= 8192
+            or any(ord(char) < 32 or ord(char) == 127 for char in clean_token)
+        ):
+            raise RepositoryHubError("The access token is empty, too long or contains invalid control characters.")
+        return clean_token
+
     def validate_base_url(self, provider: str, base_url: str | None) -> str:
         spec = FORGE_PROVIDERS.get(provider)
         if not spec:
@@ -136,9 +149,7 @@ class ForgeConnectionStore:
     def save(self, user_id: str, provider: str, token: str, base_url: str | None = None) -> dict:
         if provider not in FORGE_PROVIDERS:
             raise RepositoryHubError("GitHub uses the existing OAuth connection in Settings. Other supported providers are GitLab, Bitbucket, Gitea and Forgejo.")
-        clean_token = token.strip()
-        if not 16 <= len(clean_token) <= 8192 or any(ord(c) < 32 for c in clean_token):
-            raise RepositoryHubError("The access token is empty or has an invalid length.")
+        clean_token = self.validate_token(token)
         api_base = self.validate_base_url(provider, base_url)
         encrypted = encrypt_provider_key(self.secret_key, clean_token)
         now = time.time()
@@ -219,7 +230,13 @@ def verify_forge_connection(connection: dict, provider: str) -> dict:
     """Verify a stored-token candidate by reading the authenticated user's profile."""
     if provider not in FORGE_PROVIDERS:
         raise RepositoryHubError("Unsupported forge provider.")
-    profile = forge_get(connection, provider, "/user")
+    # Validate even when called outside connect_forge; never put arbitrary
+    # caller-supplied token text directly into an Authorization header.
+    safe_connection = {
+        **connection,
+        "token": ForgeConnectionStore.validate_token(connection.get("token")),
+    }
+    profile = forge_get(safe_connection, provider, "/user")
     if not isinstance(profile, dict):
         raise RepositoryHubError("Forge did not return an authenticated user profile.")
     account = next((
