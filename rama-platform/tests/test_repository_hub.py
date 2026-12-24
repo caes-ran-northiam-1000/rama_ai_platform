@@ -304,7 +304,7 @@ def test_github_pull_request_review_rejects_inline_comments_outside_changed_file
         comments=[{"path": "README.md", "line": 3, "body": "This file was not changed."}],
     )
     with pytest.raises(HTTPException) as exc:
-        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+        routes.submit_pull_request_review("github", "team/demo", 7, body, None, None)
 
     assert exc.value.status_code == 422
     assert calls == [("GET", "/repos/team/demo/pulls/7/files")]
@@ -332,7 +332,7 @@ def test_github_pull_request_review_rejects_line_not_present_in_diff(monkeypatch
         comments=[{"path": "src/app.py", "line": 999, "side": "RIGHT", "body": "Not in this diff."}],
     )
     with pytest.raises(HTTPException) as exc:
-        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+        routes.submit_pull_request_review("github", "team/demo", 7, body, None, None)
 
     assert exc.value.status_code == 422
     assert "present in the pull-request diff" in exc.value.detail
@@ -361,7 +361,7 @@ def test_github_pull_request_review_rejects_line_and_side_not_present_in_diff(mo
         comments=[{"path": "src/app.py", "line": 42, "side": "RIGHT", "body": "Invalid old-side position."}],
     )
     with pytest.raises(HTTPException) as exc:
-        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+        routes.submit_pull_request_review("github", "team/demo", 7, body, None, None)
 
     assert exc.value.status_code == 422
     assert "present in the pull-request diff" in exc.value.detail
@@ -411,7 +411,7 @@ def test_github_comment_review_requires_a_summary_even_with_inline_comments(monk
         comments=[{"path": "src/app.py", "line": 2, "body": "Inline note."}],
     )
     with pytest.raises(HTTPException) as exc:
-        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+        routes.submit_pull_request_review("github", "team/demo", 7, body, None, None)
 
     assert exc.value.status_code == 422
     assert calls == []
