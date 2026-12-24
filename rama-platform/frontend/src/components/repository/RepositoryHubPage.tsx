@@ -60,6 +60,7 @@ export default function RepositoryHubPage() {
   const [theirsText, setTheirsText] = useState('')
   const [mergeResult, setMergeResult] = useState<Record<string, unknown> | null>(null)
   const [release, setRelease] = useState<Release | null>(null)
+  const [releaseChannel, setReleaseChannel] = useState<'stable' | 'beta'>('stable')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -82,14 +83,14 @@ export default function RepositoryHubPage() {
     }
   }, [])
 
-  const loadRelease = useCallback(async () => {
-    const result = await rama<Release>('/api/v6/repository/releases/latest')
+  const loadRelease = useCallback(async (channel: 'stable' | 'beta') => {
+    const result = await rama<Release>('/api/v6/repository/releases/latest?channel=' + channel)
     setRelease(result)
   }, [])
 
   useEffect(() => {
     let live = true
-    Promise.all([loadForges(), loadLocalRepos(), loadRelease()]).catch(e => {
+    Promise.all([loadForges(), loadLocalRepos(), loadRelease('stable')]).catch(e => {
       if (live) setError(err(e))
     })
     return () => { live = false }
@@ -291,7 +292,7 @@ export default function RepositoryHubPage() {
         <h1 className="page-title">Repository Hub</h1>
         <p className="page-sub">AI-assisted repository engineering, multi-forge collaboration, regression analysis, release intelligence and isolated workspaces.</p>
       </div>
-      <button className="btn" onClick={() => void Promise.all([loadForges(), loadLocalRepos(), loadRelease()]).catch(e => setError(err(e)))} disabled={!!busy}>Refresh all</button>
+      <button className="btn" onClick={() => void Promise.all([loadForges(), loadLocalRepos(), loadRelease(releaseChannel)]).catch(e => setError(err(e)))} disabled={!!busy}>Refresh all</button>
     </header>
     {error && <div className="notice error" role="alert">{error}</div>}
     {notice && <div className="notice" role="status">{notice}</div>}
@@ -391,7 +392,10 @@ export default function RepositoryHubPage() {
     <section className="repo-hub-section">
       <div className="repo-hub-section-head"><div><h2>AI Repository Copilot</h2><p>Builds an evidence-backed context pack from a registered local repository and opens it in Rama chat for model reasoning.</p></div></div>
       <div className="repo-hub-inline">
-        <label>Registered repository<select className="input" value={localRepoId} onChange={e => { setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([]) }}>
+        <label>Registered repository<select className="input" value={localRepoId} onChange={e => {
+          setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([])
+          setBisectPlan(null); setGoodCommit(''); setBadCommit(''); setMergeResult(null)
+        }}>
           <option value="">Select a registered repository</option>
           {localRepos.map(r => <option value={r.id} key={r.id}>{r.name} · {r.path}</option>)}
         </select></label>
@@ -443,7 +447,14 @@ export default function RepositoryHubPage() {
 
     <section className="repo-hub-section">
       <div className="repo-hub-section-head"><div><h2>Release Management and Updates</h2><p>Check published Rama releases, platform assets and checksum-manifest availability. Packages are not installed without a verified, explicit user action.</p></div>
-        <button className="btn" disabled={!!busy} onClick={() => void run('release', loadRelease, 'Release information refreshed.')}>{busy === 'release' ? 'Checking…' : 'Check for updates'}</button>
+        <label>Release channel<select className="input" value={releaseChannel} onChange={e => {
+          const channel = e.target.value === 'beta' ? 'beta' : 'stable'
+          setReleaseChannel(channel)
+          void run('release', () => loadRelease(channel), channel === 'beta' ? 'Beta release information refreshed.' : 'Stable release information refreshed.')
+        }}>
+          <option value="stable">Stable</option><option value="beta">Beta / prerelease</option>
+        </select></label>
+        <button className="btn" disabled={!!busy} onClick={() => void run('release', () => loadRelease(releaseChannel), 'Release information refreshed.')}>{busy === 'release' ? 'Checking…' : 'Check for updates'}</button>
       </div>
       {release?.available ? <div className="repo-hub-release">
         <h3>{release.name || release.tag}</h3><p>{release.tag} · Published {fmtDate(release.published_at)}</p>

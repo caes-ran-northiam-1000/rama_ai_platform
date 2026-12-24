@@ -51,6 +51,14 @@ jobs:
           cp dist/rama-launchpad-update release-package/
           cp README.md release-package/
           cp pyproject.toml release-package/
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            cp installers/install-linux.sh release-package/install.sh
+            cp installers/uninstall-linux.sh release-package/uninstall.sh
+          else
+            cp installers/install-macos.sh release-package/install.sh
+            cp installers/uninstall-macos.sh release-package/uninstall.sh
+          fi
+          chmod +x release-package/install.sh release-package/uninstall.sh
           zip -j "$RUNNER_TEMP/${{ matrix.asset }}" release-package/*
           cd "$RUNNER_TEMP"
           shasum -a 256 "${{ matrix.asset }}" > "SHA256SUMS-${{ matrix.os }}.txt"
@@ -64,6 +72,8 @@ jobs:
           Copy-Item dist/rama-launchpad-update.exe release-package/
           Copy-Item README.md release-package/
           Copy-Item pyproject.toml release-package/
+          Copy-Item installers/install-windows.ps1 release-package/install.ps1
+          Copy-Item installers/uninstall-windows.ps1 release-package/uninstall.ps1
           Compress-Archive -Path release-package/* -DestinationPath "$env:RUNNER_TEMP/${{ matrix.asset }}"
           $hash = (Get-FileHash "$env:RUNNER_TEMP/${{ matrix.asset }}" -Algorithm SHA256).Hash.ToLower()
           "$hash  ${{ matrix.asset }}" | Set-Content "$env:RUNNER_TEMP/SHA256SUMS-${{ matrix.os }}.txt"

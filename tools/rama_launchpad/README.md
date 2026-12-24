@@ -137,23 +137,97 @@ rama-launchpad-update verify --path ./RamaLaunchpad.zip --sha256 <64-character-s
 rama-launchpad-update stage --url <github-release-asset-url> --manifest-url <github-release-SHA256SUMS.txt-url> --asset-name RamaLaunchpad-linux-x64.zip --destination ~/.rama_launchpad/updates/RamaLaunchpad.zip
 ```
 
-Each desktop release includes both the Launchpad controller and a matching
-`rama-launchpad-update` executable. To automatically select the newest stable
-package for the current Windows/Linux/macOS-ARM64 host, fetch its published
-checksum, verify the asset and stage it in Rama's per-user updates directory:
+Each desktop release includes the Launchpad controller, updater, and a
+platform installer/uninstaller pair. Download the ZIP and SHA256SUMS.txt from
+the same GitHub Release. Before extracting or executing anything from the ZIP,
+verify its hash with the operating system's trusted checksum tool and compare
+the result with the exact asset entry in SHA256SUMS.txt:
 
-```sh
-rama-launchpad-update update
-```
+~~~sh
+# Linux
+sha256sum RamaLaunchpad-linux-x64.zip
+# macOS
+shasum -a 256 RamaLaunchpad-macos-arm64.zip
+~~~
 
-To choose a beta channel or a custom staging location, use
-`rama-launchpad-update update --channel beta --destination /path/to/RamaUpdate.zip`.
-The updater discovers the host-matched package and checksum manifest; it does
-not trust a checksum supplied by the download itself. Staging is not
-installation. Review the package and use the platform's installer or a
-deliberate replacement/restart step; Rama never executes a downloaded update
-silently. A missing checksum is a release-quality failure, not a reason to
-bypass verification.
+Windows PowerShell:
+~~~powershell
+(Get-FileHash .\RamaLaunchpad-windows-x64.zip -Algorithm SHA256).Hash
+~~~
+
+Only after the digest matches should you extract the ZIP and run the included
+install.sh on Linux/macOS or install.ps1 on Windows:
+
+~~~sh
+bash ./install.sh
+~~~
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+~~~
+
+The installers are per-user. Linux creates a desktop entry and commands under
+~/.local/bin; macOS creates ~/Applications/RamaLaunchpad.app; Windows creates a
+Start Menu shortcut under the current user's profile. They preserve a previous
+executable as .previous on replacement. Uninstall scripts remove only the
+application files and shortcuts, not Rama data, configuration, models,
+repositories, or logs.
+
+To check and stage an update without applying it, run the installed
+updater for your platform:
+
+~~~sh
+# Linux
+~/.local/bin/rama-launchpad-update update
+# macOS
+"$HOME/Applications/RamaLaunchpad.app/Contents/MacOS/rama-launchpad-update" update
+~~~
+
+Windows PowerShell:
+
+~~~powershell
+& "$env:LOCALAPPDATA\Programs\RamaLaunchpad\rama-launchpad-update.exe" update
+~~~
+
+To download, verify the published SHA-256 manifest, and explicitly apply the
+package, close Launchpad first and add --install:
+
+~~~sh
+~/.local/bin/rama-launchpad-update update --install
+~~~
+
+macOS:
+
+~~~sh
+"$HOME/Applications/RamaLaunchpad.app/Contents/MacOS/rama-launchpad-update" update --install
+~~~
+
+Windows PowerShell:
+
+~~~powershell
+& "$env:LOCALAPPDATA\Programs\RamaLaunchpad\rama-launchpad-update.exe" update --install
+~~~
+
+For beta releases, a custom staging path, or an alternate user install path:
+
+~~~sh
+rama-launchpad-update update --channel beta --install
+rama-launchpad-update update --destination /path/to/RamaUpdate.zip
+rama-launchpad-update update --install --install-dir /path/to/RamaLaunchpad
+~~~
+
+The installed updater is trusted from the initial installation. It refuses to
+replace a running Launchpad process, rejects unsafe ZIP paths and unexpected
+files, verifies the whole archive before unpacking, and keeps the previous
+executable for rollback. It does not execute downloaded code. On Windows, the
+currently running updater helper is not replaced during its own update because
+Windows locks that executable; the main app is updated, and the helper can be
+refreshed by running install.ps1 from the newly downloaded release package.
+Windows binaries are not currently Authenticode-signed, so SmartScreen may
+show a publisher warning. macOS packages are currently unsigned/not notarized;
+on first launch, macOS may display its normal unidentified-developer warning.
+A missing checksum is a release-quality failure, not a reason to bypass
+verification.
 
 ### Portability notes
 

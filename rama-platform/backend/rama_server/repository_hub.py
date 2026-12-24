@@ -33,6 +33,7 @@ FORGE_PROVIDERS: dict[str, dict[str, str]] = {
 REPO_PART_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 MAX_MERGE_BYTES = 1024 * 1024
+MAX_MERGE_LINES = 20_000
 MAX_API_BYTES = 4 * 1024 * 1024
 
 
@@ -755,7 +756,7 @@ def regression_plan(repo_path: str | Path, good_commit: str, bad_commit: str) ->
 def _line_edits(base_lines: list[str], variant_lines: list[str], side: str) -> list[tuple[int, int, list[str], str]]:
     from difflib import SequenceMatcher
 
-    matcher = SequenceMatcher(a=base_lines, b=variant_lines, autojunk=False)
+    matcher = SequenceMatcher(a=base_lines, b=variant_lines, autojunk=True)
     return [
         (start, end, variant_lines[replacement_start:replacement_end], side)
         for opcode, start, end, replacement_start, replacement_end in matcher.get_opcodes()
@@ -848,6 +849,8 @@ def merge_preview(base: str, ours: str, theirs: str) -> dict:
     total = sum(len(value.encode("utf-8")) for value in values.values())
     if total > MAX_MERGE_BYTES * 3:
         raise RepositoryHubError("The three input versions exceed the 3 MB merge-workbench limit.")
+    if max(len(value.splitlines()) for value in values.values()) > MAX_MERGE_LINES:
+        raise RepositoryHubError("A merge input exceeds the 20,000-line workbench limit.")
     merged, conflict_count = _three_way_text_merge(base, ours, theirs)
     conflicts = conflict_count > 0
     return {

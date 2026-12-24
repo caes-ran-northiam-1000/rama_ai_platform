@@ -97,3 +97,186 @@ def test_automatic_update_requires_manifest(tmp_path, monkeypatch):
     })
     with pytest.raises(UpdateError, match="SHA256SUMS.txt"):
         updater.update_to_latest("example/repo", "stable", tmp_path / "update.zip")
+
+
+def _write_test_package(path):
+    import zipfile
+    import rama_launchpad_core.updater as updater
+
+    app_name = "RamaLaunchpad.exe" if updater.platform.system() == "Windows" else "RamaLaunchpad"
+    updater_name = "rama-launchpad-update.exe" if updater.platform.system() == "Windows" else "rama-launchpad-update"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(app_name, b"new-launchpad-binary")
+        archive.writestr(updater_name, b"new-updater-binary")
+        archive.writestr("README.md", b"Rama Launchpad")
+        archive.writestr("pyproject.toml", b"[project]")
+        archive.writestr("install.sh", b"#!/bin/sh\\necho install\\n")
+        archive.writestr("uninstall.sh", b"#!/bin/sh\\necho uninstall\\n")
+    return app_name, updater_name, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_install_verified_package_installs_only_expected_binaries(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "RamaLaunchpad.zip"
+    app_name, updater_name, digest = _write_test_package(package)
+    install_dir = tmp_path / "install"
+    result = updater.install_verified_package(package, digest, install_dir)
+
+    assert result["installed"] is True
+    assert result["application_path"] == str(install_dir / app_name)
+    assert (install_dir / app_name).read_bytes() == b"new-launchpad-binary"
+    assert (install_dir / updater_name).read_bytes() == b"new-updater-binary"
+
+
+def test_install_verified_package_keeps_previous_application_for_rollback(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "RamaLaunchpad.zip"
+    app_name, updater_name, digest = _write_test_package(package)
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    (install_dir / app_name).write_bytes(b"old-launchpad-binary")
+    (install_dir / updater_name).write_bytes(b"old-updater-binary")
+
+    updater.install_verified_package(package, digest, install_dir)
+
+    assert (install_dir / app_name).read_bytes() == b"new-launchpad-binary"
+    assert (install_dir / (app_name + ".previous")).read_bytes() == b"old-launchpad-binary"
+    # In source/test mode the updater executable is Python, so its companion is updated too.
+    assert (install_dir / (updater_name + ".previous")).read_bytes() == b"old-updater-binary"
+
+
+def test_install_verified_package_rejects_path_traversal(tmp_path):
+    import zipfile
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "unsafe.zip"
+    app_name = "RamaLaunchpad.exe" if updater.platform.system() == "Windows" else "RamaLaunchpad"
+    updater_name = "rama-launchpad-update.exe" if updater.platform.system() == "Windows" else "rama-launchpad-update"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr(app_name, b"app")
+        archive.writestr(updater_name, b"updater")
+        archive.writestr("../outside.txt", b"unsafe")
+    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+
+    with pytest.raises(UpdateError, match="unsafe path"):
+        updater.install_verified_package(package, digest, tmp_path / "install")
+    assert not (tmp_path / "outside.txt").exists()
+
+
+def test_install_verified_package_requires_matching_checksum(tmp_path):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "package.zip"
+    _write_test_package(package)
+    with pytest.raises(UpdateError, match="SHA-256 checksum"):
+        updater.install_verified_package(package, "0" * 64, tmp_path / "install")
+
+
+def test_update_can_explicitly_apply_the_verified_package(tmp_path, monkeypatch):
+    import rama_launchpad_core.updater as updater
+
+    monkeypatch.setattr(updater, "desktop_asset_name", lambda: "RamaLaunchpad-linux-x64.zip")
+    monkeypatch.setattr(updater, "_github_release", lambda repository, channel: {
+        "tag": "v1.2.4", "name": "Rama 1.2.4",
+        "published_at": "2026-12-24T00:00:00Z",
+        "html_url": "https://github.com/example/repo/releases/tag/v1.2.4",
+        "assets": {
+            "RamaLaunchpad-linux-x64.zip": {
+                "name": "RamaLaunchpad-linux-x64.zip",
+                "url": "https://github.com/example/repo/releases/download/v1.2.4/RamaLaunchpad-linux-x64.zip",
+            },
+            "SHA256SUMS.txt": {
+                "name": "SHA256SUMS.txt",
+                "url": "https://github.com/example/repo/releases/download/v1.2.4/SHA256SUMS.txt",
+            },
+        },
+    })
+    monkeypatch.setattr(updater, "fetch_checksum_manifest", lambda url: "a" * 64 + "  RamaLaunchpad-linux-x64.zip\n")
+    monkeypatch.setattr(updater, "stage_verified_asset", lambda url, digest, destination: {
+        "staged": True, "path": str(destination), "verified": True, "installed": False,
+    })
+    captured = {}
+    def fake_install(path, digest, install_dir):
+        captured.update(path=path, digest=digest, install_dir=install_dir)
+        return {"installed": True, "application_path": "/opt/rama/RamaLaunchpad"}
+    monkeypatch.setattr(updater, "install_verified_package", fake_install)
+
+    result = updater.update_to_latest(
+        "example/repo", "stable", tmp_path / "update.zip",
+        install=True, install_dir=tmp_path / "install",
+    )
+    assert result["installed"] is True
+    assert captured["path"] == tmp_path / "update.zip"
+    assert captured["digest"] == "a" * 64
+    assert captured["install_dir"] == tmp_path / "install"
+
+
+def test_install_verified_package_refuses_to_replace_running_application(tmp_path, monkeypatch):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "RamaLaunchpad.zip"
+    app_name, updater_name, digest = _write_test_package(package)
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    installed_app = install_dir / app_name
+    installed_app.write_bytes(b"currently-running-application")
+    monkeypatch.setattr(updater, "_application_is_running", lambda executable: True)
+
+    with pytest.raises(UpdateError, match="Close Rama Launchpad"):
+        updater.install_verified_package(package, digest, install_dir)
+    assert installed_app.read_bytes() == b"currently-running-application"
+
+
+def test_installed_updater_helper_is_not_replaced_by_itself(tmp_path, monkeypatch):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "RamaLaunchpad.zip"
+    app_name, updater_name, digest = _write_test_package(package)
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    updater_path = install_dir / updater_name
+    updater_path.write_bytes(b"currently-running-updater")
+    monkeypatch.setattr(updater, "_application_is_running", lambda executable: False)
+    monkeypatch.setattr(updater.sys, "executable", str(updater_path))
+
+    result = updater.install_verified_package(package, digest, install_dir)
+
+    assert result["installed"] is True
+    if updater.platform.system() == "Windows":
+        assert result["updater_updated"] is False
+        assert result["updater_update_skipped"] is True
+        assert updater_path.read_bytes() == b"currently-running-updater"
+    else:
+        assert result["updater_updated"] is True
+        assert result["updater_update_skipped"] is False
+        assert updater_path.read_bytes() == b"new-updater-binary"
+    assert (install_dir / app_name).read_bytes() == b"new-launchpad-binary"
+
+
+def test_install_verified_package_rolls_back_app_if_updater_replace_fails(tmp_path, monkeypatch):
+    import rama_launchpad_core.updater as updater
+
+    package = tmp_path / "RamaLaunchpad.zip"
+    app_name, updater_name, digest = _write_test_package(package)
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    app_target = install_dir / app_name
+    updater_target = install_dir / updater_name
+    app_target.write_bytes(b"old-application")
+    updater_target.write_bytes(b"old-updater")
+    monkeypatch.setattr(updater, "_application_is_running", lambda executable: False)
+    replace = updater._replace_installed_file
+
+    def fail_updater(staged, target):
+        if target.name == updater_name:
+            raise UpdateError("simulated helper replacement failure")
+        return replace(staged, target)
+
+    monkeypatch.setattr(updater, "_replace_installed_file", fail_updater)
+    with pytest.raises(UpdateError, match="simulated helper replacement failure"):
+        updater.install_verified_package(package, digest, install_dir)
+
+    assert app_target.read_bytes() == b"old-application"
+    assert updater_target.read_bytes() == b"old-updater"

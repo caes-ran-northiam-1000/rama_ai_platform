@@ -179,3 +179,9 @@ def test_forge_review_allows_approval_without_comment(monkeypatch):
         'forgejo', 'team', 'demo', 7, 'APPROVE', '')
     assert result['submitted'] is True
     assert captured['body'] == {'event': 'APPROVE', 'body': ''}
+
+
+def test_three_way_merge_preview_rejects_excessive_line_counts():
+    base = "same\n" * 20_001
+    with pytest.raises(RepositoryHubError, match="20,000-line"):
+        merge_preview(base, base + "ours\n", base + "theirs\n")

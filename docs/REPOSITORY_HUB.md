@@ -59,27 +59,90 @@ GitLab nested-group repositories (more than one namespace segment), private forg
 
 ## Release and desktop updates
 
-Tag a version such as v2.1.0 to invoke the Desktop Release workflow. It builds the Launchpad controller and updater executable on GitHub-hosted Windows x64, Linux x64 and macOS ARM64 runners, packages them, creates SHA-256 manifests and attaches the packages to the GitHub Release.
+Tag a version such as v2.1.0 to invoke the Desktop Release workflow. It builds
+the Launchpad controller and updater on Windows x64, Linux x64 and macOS ARM64,
+then publishes per-user installer/uninstaller scripts and SHA-256 manifests
+with each package.
 
-Each packaged release contains RamaLaunchpad and rama-launchpad-update (with .exe extensions on Windows). To automatically select the latest matching stable release, verify its published checksum and stage it in the per-user updates directory:
+Download the ZIP and SHA256SUMS.txt from the same release. Before extracting
+or executing anything from the ZIP, calculate its hash with the operating
+system's trusted checksum utility and compare the result with the exact asset
+entry in SHA256SUMS.txt:
 
 ~~~sh
-./rama-launchpad-update update
-~~~
-
-For beta releases or a custom destination:
-
-~~~sh
-./rama-launchpad-update update --channel beta --destination /path/to/RamaLaunchpad-update.zip
+# Linux
+sha256sum RamaLaunchpad-linux-x64.zip
+# macOS
+shasum -a 256 RamaLaunchpad-macos-arm64.zip
 ~~~
 
 Windows PowerShell:
-
 ~~~powershell
-.\rama-launchpad-update.exe update
+(Get-FileHash .\RamaLaunchpad-windows-x64.zip -Algorithm SHA256).Hash
 ~~~
 
-The updater does not execute downloaded code or replace a running app. It stages a verified package; the user or the platform installer performs the deliberate installation/restart step. The current package matrix does not publish Linux ARM64 or macOS Intel builds.
+Only after the digest matches should you extract the archive and execute the
+included install.sh on Linux/macOS or install.ps1 on Windows:
+
+~~~sh
+bash ./install.sh
+~~~
+
+On Windows:
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+~~~
+
+Installers create per-user application locations and desktop/start-menu
+integration without changing Rama data, configuration, models or repositories.
+Uninstall scripts remove the application and shortcuts only; user data stays
+in place. The release includes stable Linux x64, Windows x64 and macOS ARM64
+packages. Linux ARM64 and macOS Intel are not currently published.
+
+The installed updater can stage a verified package for review.
+Use the platform's installed updater path:
+
+~~~sh
+# Linux
+~/.local/bin/rama-launchpad-update update
+# macOS
+"$HOME/Applications/RamaLaunchpad.app/Contents/MacOS/rama-launchpad-update" update
+~~~
+
+Windows PowerShell:
+~~~powershell
+& "$env:LOCALAPPDATA\Programs\RamaLaunchpad\rama-launchpad-update.exe" update
+~~~
+
+To explicitly download, verify the checksum manifest and apply the update,
+close Launchpad first and add --install:
+
+~~~sh
+~/.local/bin/rama-launchpad-update update --install
+~~~
+
+macOS:
+~~~sh
+"$HOME/Applications/RamaLaunchpad.app/Contents/MacOS/rama-launchpad-update" update --install
+~~~
+
+Windows PowerShell:
+~~~powershell
+& "$env:LOCALAPPDATA\Programs\RamaLaunchpad\rama-launchpad-update.exe" update --install
+~~~
+
+Use --channel beta to select a prerelease, --destination to choose a staging
+ZIP, or --install-dir together with --install to choose an install location.
+The updater refuses to replace a running application, rejects unsafe ZIP
+paths and unexpected files, verifies the archive before unpacking, and keeps
+the previous executable as a .previous rollback copy. It never executes
+downloaded code. On Windows, the currently running updater helper is not
+replaced during its own update because Windows locks that executable; the
+main app is updated, and the helper can be refreshed by running install.ps1
+from the newly downloaded release package. Windows binaries are not currently
+Authenticode-signed, so SmartScreen may show a publisher warning. macOS builds
+are currently unsigned and not notarized, so macOS may show its standard
+first-launch warning.
 
 ## API overview
 

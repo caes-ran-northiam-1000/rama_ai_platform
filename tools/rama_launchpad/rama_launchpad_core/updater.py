@@ -12,8 +12,13 @@ import json
 import os
 import platform
 import re
+import shutil
+import stat
+import subprocess
+import sys
 import tempfile
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -242,9 +247,213 @@ def default_update_destination(asset_name: str) -> Path:
     return Path.home() / ".local" / "share" / "rama" / "updates" / asset_name
 
 
+def default_install_directory() -> Path:
+    """Per-user installation directory used by the platform installer scripts."""
+    if platform.system() == "Windows":
+        root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+        return root / "Programs" / "RamaLaunchpad"
+    if platform.system() == "Darwin":
+        return Path.home() / "Applications" / "RamaLaunchpad.app" / "Contents" / "MacOS"
+    return Path.home() / ".local" / "opt" / "rama-launchpad"
+
+
+def _application_is_running(executable: Path) -> bool:
+    """Best-effort process check; fail closed when the app is visibly running."""
+    if not executable.exists():
+        return False
+    system = platform.system()
+    if system == "Windows":
+        try:
+            result = subprocess.run(
+                ["tasklist", "/FI", f"IMAGENAME eq {executable.name}", "/FO", "CSV", "/NH"],
+                capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        output = (result.stdout or "").casefold()
+        return executable.name.casefold() in output and "no tasks are running" not in output
+    if system == "Linux":
+        proc_root = Path("/proc")
+        if not proc_root.is_dir():
+            return False
+        try:
+            target = executable.resolve()
+            for entry in proc_root.iterdir():
+                if not entry.name.isdigit():
+                    continue
+                try:
+                    if (entry / "exe").resolve(strict=True) == target:
+                        return True
+                except (OSError, RuntimeError):
+                    continue
+        except OSError:
+            return False
+        return False
+    if system == "Darwin":
+        lsof = shutil.which("lsof")
+        if not lsof:
+            return False
+        try:
+            result = subprocess.run(
+                [lsof, "-t", "--", str(executable)],
+                capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return any(line.strip().isdigit() and int(line.strip()) != os.getpid()
+                   for line in (result.stdout or "").splitlines())
+    return False
+
+
+def _safe_package_members(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
+    allowed = {
+        "RamaLaunchpad", "RamaLaunchpad.exe",
+        "rama-launchpad-update", "rama-launchpad-update.exe",
+        "README.md", "pyproject.toml",
+        "install-linux.sh", "uninstall-linux.sh",
+        "install-macos.sh", "uninstall-macos.sh",
+        "install-windows.ps1", "uninstall-windows.ps1",
+        "install.sh", "uninstall.sh", "install.ps1", "uninstall.ps1",
+    }
+    members: dict[str, zipfile.ZipInfo] = {}
+    total_size = 0
+    for info in archive.infolist():
+        name = info.filename
+        path = PurePosixPath(name)
+        mode = info.external_attr >> 16
+        if (not name or "\\" in name or path.is_absolute() or len(path.parts) != 1
+                or any(part in {"", ".", ".."} for part in path.parts)
+                or stat.S_ISLNK(mode)):
+            raise UpdateError("Update package contains an unsafe path or symbolic link.")
+        if info.is_dir():
+            raise UpdateError("Update package must contain flat files only.")
+        if name not in allowed:
+            raise UpdateError(f"Update package contains an unexpected file: {name}.")
+        if name in members:
+            raise UpdateError(f"Update package contains a duplicate file: {name}.")
+        total_size += info.file_size
+        if info.file_size < 0 or total_size > 1024 * 1024 * 1024:
+            raise UpdateError("Update package exceeds the 1 GB unpacked size limit.")
+        members[name] = info
+    return members
+
+
+def _replace_installed_file(staged: Path, target: Path) -> Path | None:
+    """Atomically replace one file while keeping the immediately previous version."""
+    backup = target.with_name(target.name + ".previous")
+    backup_temp = target.with_name(target.name + ".previous.tmp")
+    if target.exists():
+        try:
+            backup_temp.unlink(missing_ok=True)
+            shutil.copy2(target, backup_temp)
+            os.replace(backup_temp, backup)
+            os.replace(staged, target)
+        except PermissionError:
+            backup_temp.unlink(missing_ok=True)
+            raise UpdateError("Close Rama Launchpad and retry the update; Windows may lock the running executable.") from None
+        except OSError:
+            backup_temp.unlink(missing_ok=True)
+            raise UpdateError(f"Could not replace {target.name}; the previous version was preserved.") from None
+        return backup
+    try:
+        os.replace(staged, target)
+    except PermissionError:
+        raise UpdateError("The installation directory is not writable. Choose a user-owned directory.") from None
+    except OSError:
+        raise UpdateError(f"Could not install {target.name} into the selected directory.") from None
+    return None
+
+
+def install_verified_package(package: str | Path, expected_sha256: str,
+                             install_dir: str | Path | None = None) -> dict:
+    """Install an already checksum-verified desktop ZIP without executing it."""
+    package_path = Path(package).expanduser().resolve()
+    if not package_path.is_file() or not verify_asset(package_path, expected_sha256):
+        raise UpdateError("Update package is missing or its SHA-256 checksum does not match.")
+    app_name = "RamaLaunchpad.exe" if platform.system() == "Windows" else "RamaLaunchpad"
+    updater_name = "rama-launchpad-update.exe" if platform.system() == "Windows" else "rama-launchpad-update"
+    target_dir = Path(install_dir).expanduser().resolve() if install_dir else default_install_directory()
+    app_target = target_dir / app_name
+    if _application_is_running(app_target):
+        raise UpdateError("Close Rama Launchpad before applying the update.")
+    try:
+        with zipfile.ZipFile(package_path, "r") as archive:
+            members = _safe_package_members(archive)
+            required = {app_name, updater_name}
+            missing = sorted(required.difference(members))
+            if missing:
+                raise UpdateError("Update package is missing required desktop files: " + ", ".join(missing))
+            target_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".rama-install-", dir=str(target_dir)) as work:
+                staged_dir = Path(work)
+                for name in required:
+                    info = members[name]
+                    staged_file = staged_dir / name
+                    with archive.open(info, "r") as source, staged_file.open("wb") as destination:
+                        shutil.copyfileobj(source, destination, length=1024 * 1024)
+                        destination.flush()
+                        os.fsync(destination.fileno())
+                    if not staged_file.is_file() or staged_file.stat().st_size != info.file_size:
+                        raise UpdateError(f"Could not unpack {name} from the verified package.")
+                    if platform.system() != "Windows":
+                        staged_file.chmod(0o755)
+                app_existed = app_target.exists()
+                app_backup = _replace_installed_file(staged_dir / app_name, app_target)
+                updater_target = target_dir / updater_name
+                updater_is_running = False
+                if platform.system() == "Windows":
+                    try:
+                        updater_is_running = Path(sys.executable).resolve() == updater_target.resolve()
+                    except OSError:
+                        pass
+                updater_backup = None
+                try:
+                    if not updater_is_running:
+                        updater_backup = _replace_installed_file(staged_dir / updater_name, updater_target)
+                except UpdateError:
+                    # Keep the two installed executables coherent if updating the
+                    # helper fails after the main application was already replaced.
+                    try:
+                        if app_backup and app_backup.is_file():
+                            restore_temp = app_target.with_name(app_target.name + ".restore.tmp")
+                            shutil.copy2(app_backup, restore_temp)
+                            os.replace(restore_temp, app_target)
+                        elif not app_existed:
+                            app_target.unlink(missing_ok=True)
+                    except OSError:
+                        raise UpdateError(
+                            "The updater helper could not be replaced and automatic rollback failed. "
+                            "Restore the .previous application backup before launching."
+                        ) from None
+                    raise
+    except UpdateError:
+        raise
+    except (OSError, zipfile.BadZipFile, RuntimeError):
+        raise UpdateError("Update package could not be safely unpacked or installed.") from None
+    return {
+        "installed": True,
+        "application_path": str(app_target),
+        "updater_path": str(target_dir / updater_name),
+        "application_backup": str(app_backup) if app_backup else None,
+        "updater_backup": str(updater_backup) if updater_backup else None,
+        "updater_updated": not updater_is_running,
+        "updater_update_skipped": updater_is_running,
+        "message": (
+            "Rama Launchpad was installed. The running Windows updater helper was left untouched; "
+            "the application itself is updated. Start Launchpad from its installation directory."
+            if updater_is_running else
+            "Rama Launchpad and its updater helper were installed. Start the application from its installation directory."
+        ),
+    }
+
+
 def update_to_latest(repository: str, channel: str,
-                     destination: str | Path | None = None) -> dict:
-    """Resolve the matching host package, obtain its checksum, and stage it."""
+                     destination: str | Path | None = None, *,
+                     install: bool = False,
+                     install_dir: str | Path | None = None) -> dict:
+    """Resolve, checksum-verify and stage a host-matched package; optionally apply it."""
+    if install_dir is not None and not install:
+        raise UpdateError("--install-dir can only be used together with --install.")
     asset_name = desktop_asset_name()
     release = _github_release(repository, channel)
     asset = release["assets"].get(asset_name)
@@ -257,16 +466,22 @@ def update_to_latest(repository: str, channel: str,
     expected = read_checksum_manifest(manifest, asset_name)
     target = Path(destination).expanduser() if destination else default_update_destination(asset_name)
     result = stage_verified_asset(asset["url"], expected, target)
+    install_result = install_verified_package(target, expected, install_dir) if install else None
     return {
         **result,
+        **(install_result or {}),
         "tag": release["tag"],
         "release_name": release["name"],
         "published_at": release["published_at"],
         "release_url": release["html_url"],
         "asset_name": asset_name,
         "channel": channel,
-        "installed": False,
-        "next_step": "Review the staged package and use the platform installer or a deliberate replacement/restart action.",
+        "installed": bool(install_result),
+        "next_step": (
+            "Launch Rama Launchpad from the installation directory."
+            if install_result else
+            "Review the staged package, close Launchpad, then run update --install or the included installer."
+        ),
     }
 
 def main(argv: list[str] | None = None) -> int:
@@ -286,6 +501,13 @@ def main(argv: list[str] | None = None) -> int:
     update.add_argument("--repository", default="caes-ran-northiam-1000/rama_ai_platform")
     update.add_argument("--channel", choices=("stable", "beta"), default="stable")
     update.add_argument("--destination", help="optional staging file path; defaults to the user's Rama updates directory")
+    update.add_argument("--install", action="store_true",
+                        help="apply the verified package after download; close Rama Launchpad first")
+    update.add_argument("--install-dir", help="optional per-user installation directory")
+    install_cmd = sub.add_parser("install", help="apply an already downloaded package after SHA-256 verification")
+    install_cmd.add_argument("--path", required=True, help="path to the verified release ZIP")
+    install_cmd.add_argument("--sha256", required=True, help="published 64-character SHA-256 digest")
+    install_cmd.add_argument("--install-dir", help="optional per-user installation directory")
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
@@ -304,8 +526,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 expected = args.sha256
             result = stage_verified_asset(args.url, expected, args.destination)
+        elif args.command == "install":
+            result = install_verified_package(args.path, args.sha256, args.install_dir)
         else:
-            result = update_to_latest(args.repository, args.channel, args.destination)
+            result = update_to_latest(
+                args.repository, args.channel, args.destination,
+                install=args.install, install_dir=args.install_dir,
+            )
         print(json.dumps(result, indent=2))
         return 0
     except (UpdateError, OSError) as exc:
