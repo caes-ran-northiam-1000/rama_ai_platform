@@ -142,6 +142,21 @@ def test_self_hosted_forge_requires_https_and_host_allowlist(tmp_path):
         store.validate_base_url("forgejo", "http://git.example.test")
     with pytest.raises(RepositoryHubError):
         store.validate_base_url("gitlab", "https://attacker.example/api/v4")
+    assert store.validate_base_url("gitea", "https://git.example.test:443") == "https://git.example.test:443/api/v1"
+    with pytest.raises(RepositoryHubError, match="Non-standard HTTPS ports"):
+        store.validate_base_url("gitea", "https://git.example.test:8443")
+
+    custom_port_store = ForgeConnectionStore(
+        tmp_path / "custom-port.sqlite3", "secret",
+        allowed_hosts=["git.example.test:8443"],
+    )
+    assert custom_port_store.validate_base_url(
+        "gitea", "https://git.example.test:8443"
+    ) == "https://git.example.test:8443/api/v1"
+    with pytest.raises(RepositoryHubError, match="allowlisted"):
+        custom_port_store.validate_base_url("gitea", "https://git.example.test:9443")
+    with pytest.raises(RepositoryHubError, match="invalid port"):
+        store.validate_base_url("gitea", "https://git.example.test:0")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -682,3 +697,53 @@ def test_forge_repository_route_parser_supports_only_nested_gitlab_namespaces():
         _parse_forge_repository("gitlab", "group/../demo")
     with pytest.raises(HTTPException):
         _parse_forge_repository("gitlab", "group")
+
+
+def test_gitlab_pipeline_controls_use_native_retry_and_cancel_endpoints(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "gitlab-token"},
+    )
+    monkeypatch.setattr(
+        routes, "forge_write",
+        lambda connection, provider, path, body:
+            calls.append((connection, provider, path, body))
+            or {"id": 42, "status": "pending"},
+    )
+
+    retry = routes.forge_pipeline_action(
+        "gitlab", "group/subgroup/demo", 42, "rerun-failed", None, None,
+    )
+    cancel = routes.forge_pipeline_action(
+        "gitlab", "group/subgroup/demo", 42, "cancel", None, None,
+    )
+
+    assert retry["ok"] is True
+    assert cancel["ok"] is True
+    assert calls == [
+        (
+            {"token": "gitlab-token"}, "gitlab",
+            "/projects/group%2Fsubgroup%2Fdemo/pipelines/42/retry", {},
+        ),
+        (
+            {"token": "gitlab-token"}, "gitlab",
+            "/projects/group%2Fsubgroup%2Fdemo/pipelines/42/cancel", {},
+        ),
+    ]
+
+    with pytest.raises(HTTPException) as exc:
+        routes.forge_pipeline_action(
+            "gitlab", "group/subgroup/demo", 42, "rerun-all", None, None,
+        )
+    assert exc.value.status_code == 404
+
+    with pytest.raises(HTTPException) as bad_id:
+        routes.forge_pipeline_action(
+            "gitlab", "group/subgroup/demo", 0, "cancel", None, None,
+        )
+    assert bad_id.value.status_code == 422
+    assert len(calls) == 2

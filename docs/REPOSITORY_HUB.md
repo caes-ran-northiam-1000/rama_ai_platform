@@ -5,7 +5,7 @@ The Repository Hub is the product surface for repository collaboration and engin
 ## Capabilities
 
 - **GitHub Pull Request Review Studio:** open PR metadata, changed-file patches, reviews and discussion; submit top-level reviews and up to 30 line-specific inline comments in a single GitHub review. Inline comments are restricted to files changed in that PR; GitLab, Bitbucket and Gitea/Forgejo retain their native top-level review/comment capabilities.
-- **GitHub Actions Control Center:** discover workflows, inspect run jobs and steps, dispatch manual workflows, cancel queued/running runs, rerun failed jobs or rerun all jobs.
+- **CI/CD Pipeline Control Center:** discover pipeline runs across connected forges; for GitHub, inspect jobs/steps, dispatch manual workflows, cancel runs, rerun failed jobs or rerun all jobs; for GitLab, cancel pipelines or retry failed/canceled jobs using GitLab's native pipeline API.
 - **Worktree Task Orchestrator:** create and remove user/repository-scoped isolated Git worktrees at a selected base commit. It does not write task changes into the registered working tree.
 - **AI Repository Copilot:** build a bounded evidence pack from a registered local repository (languages, entry points, commits, file tree, quality findings and selected text-source excerpts) and open it as a task in Rama chat.
 - **Multi-Forge Integration:** reuse the existing account-scoped GitHub OAuth connection, plus per-user encrypted credentials for GitLab, Bitbucket Cloud, Gitea and Forgejo.
@@ -24,14 +24,15 @@ Bitbucket Cloud always uses its official API. GitLab SaaS uses https://gitlab.co
   "repository_hub": {
     "allowed_forge_hosts": [
       "gitlab.internal.example",
-      "git.internal.example"
+      "git.internal.example",
+      "git.internal.example:8443"
     ],
     "release_repository": "caes-ran-northiam-1000/rama_ai_platform"
   }
 }
 ~~~
 
-Restart the Rama backend after changing the allowlist. Enter the self-hosted forge's HTTPS origin in Repository Hub; Rama appends the provider API path (/api/v4 for GitLab and /api/v1 for Gitea/Forgejo). Plain HTTP is accepted only for localhost development. DNS names and IP addresses that are not explicitly allowlisted are rejected.
+Restart the Rama backend after changing the allowlist. Enter the self-hosted forge's HTTPS origin in Repository Hub; Rama appends the provider API path (/api/v4 for GitLab and /api/v1 for Gitea/Forgejo). Hostname entries authorize standard HTTPS (port 443). A non-standard HTTPS port must be allowlisted as an exact `host:port` entry, for example `git.internal.example:8443`. Plain HTTP is accepted only for localhost development. DNS names and IP addresses that are not explicitly allowlisted are rejected.
 
 Local repository intelligence is available only for repositories already registered in the Engineering workspace and only to an authenticated principal with the existing Engineering administrative scope. Remote forge actions use the connected user's token and the forge's own authorization checks.
 
@@ -48,15 +49,15 @@ Local repository intelligence is available only for repositories already registe
 
 ## Provider feature coverage
 
-| Provider | Repository listing | PR/MR detail | Comments / approvals | Pipeline summaries | Run dispatch / controls |
+| Provider | Repository listing | PR/MR detail | Comments / approvals | Pipeline summaries | Dispatch / controls |
 |---|---:|---:|---:|---:|---:|
-| GitHub | Yes | Yes | Top-level reviews and line-specific inline comments | GitHub Actions | Yes |
-| GitLab | Yes | Yes | Comments and approval; request-changes is not a native action here | Yes | Read-only |
+| GitHub | Yes | Yes | Top-level reviews and line-specific inline comments | GitHub Actions | Dispatch, cancel, rerun failed or all |
+| GitLab | Yes | Yes | Comments and approval; request-changes is not a native action here | Yes | Cancel, retry failed/canceled jobs |
 | Bitbucket Cloud | Yes | Yes | Comments and approval; request-changes is not exposed here | Yes | Read-only |
 | Gitea | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
 | Forgejo | Yes | Yes | Yes | Actions endpoint where enabled | Read-only |
 
-GitLab nested-group repositories are addressed through validated, bounded namespace paths. Provider-specific job controls and private forge API variants may still require future adapter extensions.
+GitLab nested-group repositories are addressed through validated, bounded namespace paths. GitLab retry re-runs failed or canceled jobs in the selected pipeline; it is not a full pipeline re-dispatch. GitHub retains its separate rerun-all and manual dispatch operations. Bitbucket Cloud, Gitea and Forgejo pipeline summaries remain read-only until their distinct control contracts are implemented.
 
 ## Release and desktop updates
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,7 +16,7 @@ from ..repository_hub import (
     fetch_latest_release, git_overview, list_forge_pipelines,
     list_forge_pull_requests, list_forge_repositories, merge_preview,
     quality_report, regression_plan, forge_pull_request_detail,
-    submit_forge_pull_request_review, verify_forge_connection,
+    submit_forge_pull_request_review, verify_forge_connection, forge_write,
 )
 from ..v5.eng.worktrees import WorktreeError, WorktreeManager
 from . import v5_eng
@@ -516,8 +517,34 @@ def forge_pipeline_action(provider: str, full_name: str, run_id: int,
                           action: str, request: Request,
                           p: Principal = Depends(session_only)) -> dict:
     owner, repo = _parse_forge_repository(provider, full_name)
+    if not 1 <= run_id <= 2_147_483_647:
+        raise HTTPException(422, "Pipeline/run ID must be a positive integer.")
+
+    if provider == "gitlab":
+        # GitLab retry re-runs failed/canceled jobs within a pipeline; it is
+        # not equivalent to GitHub's full workflow rerun or manual dispatch.
+        gitlab_actions = {
+            "rerun-failed": "retry",
+            "cancel": "cancel",
+        }
+        endpoint = gitlab_actions.get(action)
+        if endpoint is None:
+            raise HTTPException(404, "Unsupported GitLab pipeline action.")
+        connection = _forge_connection(request, p, provider)
+        project = quote(owner + "/" + repo, safe="")
+        try:
+            result = forge_write(
+                connection, provider,
+                f"/projects/{project}/pipelines/{run_id}/{endpoint}", {},
+            )
+            return {"ok": True, "action": action, "run_id": run_id, "result": result}
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
+
     if provider != "github":
-        raise HTTPException(501, "Run controls are currently supported for GitHub Actions.")
+        raise HTTPException(
+            501, "Pipeline controls are currently supported for GitHub Actions and GitLab."
+        )
     endpoints = {
         "rerun": f"/repos/{owner}/{repo}/actions/runs/{run_id}/rerun",
         "rerun-failed": f"/repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",

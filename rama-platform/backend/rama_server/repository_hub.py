@@ -97,10 +97,32 @@ class ForgeConnectionStore:
         local_http = parsed.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme != "https" and not local_http:
             raise RepositoryHubError("Self-hosted forge URLs must use HTTPS.")
-        if host not in self.allowed_hosts and not local_http:
-            raise RepositoryHubError("This self-hosted forge host is not allowlisted by the Rama server administrator.")
-        if port and not 1 <= port <= 65535:
+        if port is not None and not 1 <= port <= 65535:
             raise RepositoryHubError("Forge API URL has an invalid port.")
+
+        # A hostname-only allowlist must not let a user redirect a stored
+        # credential to an unrelated service port on that same host. Standard
+        # HTTPS accepts a hostname entry; non-standard HTTPS ports require an
+        # exact host:port entry from the administrator.
+        if not local_http:
+            authority = (
+                f"[{host}]:{port}" if ":" in host and port is not None
+                else f"{host}:{port}" if port is not None
+                else host
+            ).casefold()
+            standard_https = port in {None, 443}
+            allowed = (
+                (host in self.allowed_hosts or authority in self.allowed_hosts)
+                if standard_https else authority in self.allowed_hosts
+            )
+            if not allowed:
+                if standard_https:
+                    raise RepositoryHubError(
+                        "This self-hosted forge host is not allowlisted by the Rama server administrator."
+                    )
+                raise RepositoryHubError(
+                    "Non-standard HTTPS ports must be explicitly allowlisted as host:port by the Rama server administrator."
+                )
         path = parsed.path.rstrip("/")
         if provider == "gitlab":
             if path and not path.endswith("/api/v4"):

@@ -540,21 +540,25 @@ export default function RepositoryHubPage() {
         </select></label>
         <button className="btn" disabled={!selectedRemote || !!busy} onClick={() => void loadForgeWork()}>{busy === 'remote-work' ? 'Loading…' : 'Open collaboration activity'}</button>
         <div className="repo-hub-columns">
-          <div><h3>GitHub Pull Request Review Studio</h3>
+          <div><h3>{forge === 'github' ? 'GitHub Pull Request Review Studio' : forge === 'gitlab' ? 'GitLab Merge Request Review Studio' : 'Pull Request Review Studio'}</h3>
             {pullRequests.length === 0 ? <p className="muted">Load collaboration activity to see open reviews.</p> : <ul>{pullRequests.map(x => <li key={String(x.id)}>
               <button className="repo-hub-link" onClick={() => void loadPullRequest(x.id)} disabled={!!busy}>{x.title || ('Request #' + x.id)}</button>
               <small>{x.state} · {x.author || 'unknown author'}</small>
             </li>)}</ul>}
           </div>
-          <div><h3>GitHub Actions Control Center</h3>
+          <div><h3>CI/CD Pipeline Control Center</h3>
             {pipelines.length === 0 ? <p className="muted">No pipeline runs returned, or activity has not been loaded.</p> : <ul>{pipelines.map(x => <li key={String(x.id)}>
               {forge === 'github' ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
               <small>{x.status}{x.conclusion ? ' · ' + x.conclusion : ''}{x.branch ? ' · ' + x.branch : ''}</small>
-              {forge === 'github' && <span className="repo-hub-action-buttons">
-                {x.status === 'in_progress' || x.status === 'queued'
+              {(forge === 'github' || forge === 'gitlab') && <span className="repo-hub-action-buttons">
+                {['in_progress', 'queued', 'running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled', 'canceling'].includes(String(x.status || '').toLowerCase())
                   ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'cancel')}>Cancel</button>
-                  : <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>}
-                <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
+                  : forge === 'gitlab'
+                    ? <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Retry failed/canceled jobs</button>
+                    : <>
+                        <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun-failed')}>Rerun failed</button>
+                        <button className="btn" disabled={!!busy} onClick={() => void controlWorkflowRun(x.id, 'rerun')}>Rerun all</button>
+                      </>}
               </span>}
             </li>)}</ul>}
           </div>
