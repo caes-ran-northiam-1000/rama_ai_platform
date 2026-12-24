@@ -48,6 +48,61 @@ def test_forge_headers_reject_unknown_provider():
         _forge_headers("unknown", "a-valid-test-token")
 
 
+@pytest.mark.parametrize(
+    ("provider", "response", "expected_path", "expected_query", "has_more"),
+    [
+        (
+            "gitlab", [{"id": 7, "path_with_namespace": "group/demo", "name": "demo"}],
+            "/projects", {"membership": "true", "per_page": 30, "page": 2,
+                          "order_by": "last_activity_at"}, False,
+        ),
+        (
+            "bitbucket", {"values": [{"uuid": "{repo-id}", "full_name": "team/demo"}],
+                          "next": "https://api.bitbucket.org/2.0/repositories?pagelen=30&page=3"},
+            "/repositories", {"role": "member", "pagelen": 30, "page": 2}, True,
+        ),
+        (
+            "gitea", [{"id": 9, "full_name": "team/demo"}],
+            "/user/repos", {"limit": 30, "page": 2, "sort": "updated"}, False,
+        ),
+        (
+            "forgejo", [{"id": 11, "full_name": "team/demo"}],
+            "/user/repos", {"limit": 30, "page": 2, "sort": "updated"}, False,
+        ),
+    ],
+)
+def test_forge_repository_listing_uses_native_page_controls(
+    monkeypatch, provider, response, expected_path, expected_query, has_more,
+):
+    import rama_server.repository_hub as hub
+
+    calls = []
+    monkeypatch.setattr(
+        hub, "forge_get",
+        lambda connection, selected_provider, path, query=None:
+            calls.append((selected_provider, path, query)) or response,
+    )
+
+    items, actual_has_more = hub.list_forge_repositories(
+        {"token": "forge-token", "base_url": "https://forge.example/api"},
+        provider, page=2,
+    )
+
+    assert items[0]["full_name"] in {"group/demo", "team/demo"}
+    assert actual_has_more is has_more
+    assert calls == [(provider, expected_path, expected_query)]
+
+
+def test_forge_repository_listing_rejects_out_of_range_page():
+    import rama_server.repository_hub as hub
+
+    with pytest.raises(RepositoryHubError, match="between 1 and 100"):
+        hub.list_forge_repositories(
+            {"token": "forge-token", "base_url": "https://forge.example/api"},
+            "gitea", page=101,
+        )
+
+
 def test_forge_credentials_are_encrypted_and_user_scoped(tmp_path):
     db = tmp_path / "forges.sqlite3"
     store = ForgeConnectionStore(db, "test-secret", allowed_hosts=["git.example.test"])
@@ -568,6 +623,38 @@ def test_bitbucket_pipeline_jobs_route_pages_steps_and_reports_truncation(monkey
     assert result["count"] == 10
     assert result["truncated"] is True
     assert calls == list(range(1, 11))
+
+
+def test_forge_repository_route_passes_page_to_github_and_reports_next_page(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "github-token"},
+    )
+    monkeypatch.setattr(
+        routes, "list_user_repositories",
+        lambda token, page: ([{"id": page, "full_name": "team/repo-" + str(page)}], page < 3),
+    )
+
+    result = routes.forge_repositories("github", None, 2, None)
+
+    assert result == {
+        "items": [{
+            "id": 2, "full_name": "team/repo-2", "name": None, "description": None,
+            "html_url": None, "default_branch": None, "updated_at": None, "private": False,
+        }],
+        "count": 1, "has_more": True, "page": 2,
+    }
+
+
+def test_forge_repository_route_rejects_page_outside_range():
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    with pytest.raises(HTTPException) as exc:
+        routes.forge_repositories("gitea", None, 101, None)
+    assert exc.value.status_code == 422
 
 
 def test_gitlab_pipeline_jobs_route_uses_native_jobs_api(monkeypatch):

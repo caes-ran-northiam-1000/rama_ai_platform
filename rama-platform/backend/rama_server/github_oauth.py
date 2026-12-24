@@ -160,9 +160,11 @@ def github_repository_request(access_token: str, method: str, api_path: str,
     return payload, status, headers
 
 
-def list_user_repositories(access_token: str) -> tuple[list[dict[str, Any]], bool]:
+def list_user_repositories(access_token: str, page: int = 1) -> tuple[list[dict[str, Any]], bool]:
+    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= 100:
+        raise GitHubOAuthError("Repository page must be between 1 and 100.")
     url = GITHUB_API_BASE + "/user/repos?" + urlencode({
-        "per_page": "100", "page": "1", "sort": "updated",
+        "per_page": "100", "page": str(page), "sort": "updated",
         "affiliation": "owner,collaborator,organization_member",
     })
     payload, headers, _ = _request_json("GET", url, token=access_token)

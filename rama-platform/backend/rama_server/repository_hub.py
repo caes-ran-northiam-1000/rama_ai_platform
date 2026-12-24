@@ -271,33 +271,57 @@ def _repo_parts(owner: str, repo: str, provider: str | None = None) -> tuple[str
     return owner, repo
 
 
-def list_forge_repositories(connection: dict, provider: str) -> list[dict]:
+def list_forge_repositories(connection: dict, provider: str,
+                             page: int = 1) -> tuple[list[dict], bool]:
+    """Return one bounded page of accessible repositories and whether another page exists."""
+    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= 100:
+        raise RepositoryHubError("Repository page must be between 1 and 100.")
+    per_page = 30
     if provider == "gitlab":
-        data = forge_get(connection, provider, "/projects",
-                         {"membership": "true", "per_page": 30, "order_by": "last_activity_at"})
+        data = forge_get(
+            connection, provider, "/projects",
+            {"membership": "true", "per_page": per_page, "page": page,
+             "order_by": "last_activity_at"},
+        )
         rows = data if isinstance(data, list) else []
-        return [{"id": str(x.get("id", "")), "full_name": x.get("path_with_namespace"),
-                 "name": x.get("name"), "description": x.get("description"),
-                 "html_url": x.get("web_url"), "default_branch": x.get("default_branch"),
-                 "updated_at": x.get("last_activity_at"), "private": x.get("visibility") == "private"}
-                for x in rows]
+        has_more = len(rows) >= per_page
+        items = [{
+            "id": str(x.get("id", "")), "full_name": x.get("path_with_namespace"),
+            "name": x.get("name"), "description": x.get("description"),
+            "html_url": x.get("web_url"), "default_branch": x.get("default_branch"),
+            "updated_at": x.get("last_activity_at"), "private": x.get("visibility") == "private",
+        } for x in rows if isinstance(x, dict)]
+        return items, has_more
     if provider == "bitbucket":
-        data = forge_get(connection, provider, "/repositories", {"role": "member", "pagelen": 30})
+        data = forge_get(
+            connection, provider, "/repositories",
+            {"role": "member", "pagelen": per_page, "page": page},
+        )
         rows = data.get("values", []) if isinstance(data, dict) else []
-        return [{"id": x.get("uuid"), "full_name": x.get("full_name"),
-                 "name": x.get("name"), "description": x.get("description"),
-                 "html_url": (x.get("links") or {}).get("html", {}).get("href"),
-                 "default_branch": ((x.get("mainbranch") or {}).get("name")),
-                 "updated_at": x.get("updated_on"), "private": bool(x.get("is_private"))}
-                for x in rows]
-    data = forge_get(connection, provider, "/user/repos", {"limit": 30, "sort": "updated"})
+        has_more = bool(data.get("next")) if isinstance(data, dict) else False
+        items = [{
+            "id": x.get("uuid"), "full_name": x.get("full_name"),
+            "name": x.get("name"), "description": x.get("description"),
+            "html_url": (x.get("links") or {}).get("html", {}).get("href"),
+            "default_branch": ((x.get("mainbranch") or {}).get("name")),
+            "updated_at": x.get("updated_on"), "private": bool(x.get("is_private")),
+        } for x in rows if isinstance(x, dict)]
+        return items, has_more
+    if provider not in {"gitea", "forgejo"}:
+        raise RepositoryHubError("Unsupported forge provider.")
+    data = forge_get(
+        connection, provider, "/user/repos",
+        {"limit": per_page, "page": page, "sort": "updated"},
+    )
     rows = data if isinstance(data, list) else []
-    return [{"id": str(x.get("id", "")), "full_name": x.get("full_name"),
-             "name": x.get("name"), "description": x.get("description"),
-             "html_url": x.get("html_url"), "default_branch": x.get("default_branch"),
-             "updated_at": x.get("updated_at"), "private": bool(x.get("private"))}
-            for x in rows]
-
+    has_more = len(rows) >= per_page
+    items = [{
+        "id": str(x.get("id", "")), "full_name": x.get("full_name"),
+        "name": x.get("name"), "description": x.get("description"),
+        "html_url": x.get("html_url"), "default_branch": x.get("default_branch"),
+        "updated_at": x.get("updated_at"), "private": bool(x.get("private")),
+    } for x in rows if isinstance(x, dict)]
+    return items, has_more
 
 
 def forge_write(connection: dict, provider: str, path: str, body: dict) -> Any:

@@ -129,6 +129,8 @@ export default function RepositoryHubPage() {
   const [baseUrl, setBaseUrl] = useState('')
   const [remoteRepos, setRemoteRepos] = useState<RemoteRepo[]>([])
   const [remoteRepo, setRemoteRepo] = useState('')
+  const [remoteRepoPage, setRemoteRepoPage] = useState(1)
+  const [remoteReposHasMore, setRemoteReposHasMore] = useState(false)
   const [pullRequests, setPullRequests] = useState<ChangeItem[]>([])
   const [pipelines, setPipelines] = useState<ChangeItem[]>([])
   const [prDetail, setPrDetail] = useState<PullRequestDetail | null>(null)
@@ -219,13 +221,24 @@ export default function RepositoryHubPage() {
     finally { setBusy('') }
   }
 
-  const loadRemoteRepos = async (provider = forge) => {
+  const loadRemoteRepos = async (provider = forge, page = 1, append = false) => {
     await run('repositories', async () => {
-      const result = await rama<{ items: RemoteRepo[] }>('/api/v6/repository/forges/' + provider + '/repositories')
-      setRemoteRepos(result.items ?? [])
-      setRemoteRepo(result.items?.[0]?.full_name ?? '')
-      setPullRequests([]); setPipelines([])
-    }, 'Repository list refreshed.')
+      const result = await rama<{ items: RemoteRepo[]; has_more?: boolean; page?: number }>(
+        '/api/v6/repository/forges/' + provider + '/repositories?page=' + page,
+      )
+      const incoming = result.items ?? []
+      setRemoteRepos(current => {
+        if (!append) return incoming
+        const seen = new Set(current.map(item => item.full_name))
+        return [...current, ...incoming.filter(item => !seen.has(item.full_name))]
+      })
+      setRemoteRepo(current => append ? current || incoming[0]?.full_name || '' : incoming[0]?.full_name || '')
+      setRemoteRepoPage(result.page ?? page)
+      setRemoteReposHasMore(Boolean(result.has_more))
+      if (!append) {
+        setPullRequests([]); setPipelines([])
+      }
+    }, append ? 'More repositories loaded.' : 'Repository list refreshed.')
   }
 
   const connect = async () => {
@@ -247,7 +260,7 @@ export default function RepositoryHubPage() {
     if (forge === 'github') { app.setView('settings'); return }
     await run('disconnect', async () => {
       await rama('/api/v6/repository/forges/' + forge + '/connection', { method: 'DELETE' })
-      setRemoteRepos([]); setPullRequests([]); setPipelines([])
+      setRemoteRepos([]); setRemoteRepo(''); setRemoteRepoPage(1); setRemoteReposHasMore(false); setPullRequests([]); setPipelines([])
       await loadForges()
     }, 'Forge disconnected from this Rama account.')
   }
@@ -519,7 +532,7 @@ export default function RepositoryHubPage() {
         <div><h2>Multi-Forge Integration Platform</h2><p>Connect the code hosts your team uses. Tokens are encrypted server-side and isolated per Rama user.</p></div>
       </div>
       <div className="repo-hub-connect">
-        <label>Forge<select className="input" value={forge} onChange={e => { setForge(e.target.value); setRemoteRepos([]); setPullRequests([]); setPipelines([]); setWorkflows([]); setPrDetail(null); setInlineComments([]); setInlineBody(''); setRunJobs([]); setSelectedRunId(''); setReviewEvent('COMMENT') }}>
+        <label>Forge<select className="input" value={forge} onChange={e => { setForge(e.target.value); setRemoteRepos([]); setRemoteRepo(''); setRemoteRepoPage(1); setRemoteReposHasMore(false); setPullRequests([]); setPipelines([]); setWorkflows([]); setPrDetail(null); setInlineComments([]); setInlineBody(''); setRunJobs([]); setSelectedRunId(''); setReviewEvent('COMMENT') }}>
           {FORGE_CHOICES.map(x => <option value={x.id} key={x.id}>{x.name}</option>)}
         </select></label>
         <div className="repo-hub-status">
@@ -540,6 +553,7 @@ export default function RepositoryHubPage() {
         <label>Repository<select className="input" value={remoteRepo} onChange={e => { setRemoteRepo(e.target.value); setPrDetail(null); setInlineComments([]); setInlineBody(''); setPullRequests([]); setPipelines([]); setWorkflows([]); setRunJobs([]); setSelectedRunId('') }}>
           {remoteRepos.map(r => <option key={String(r.id)} value={r.full_name}>{r.full_name}</option>)}
         </select></label>
+        {remoteReposHasMore && <button className="btn" disabled={!!busy} onClick={() => void loadRemoteRepos(forge, remoteRepoPage + 1, true)}>{busy === 'repositories' ? 'Loading…' : 'Load more repositories'}</button>}
         <button className="btn" disabled={!selectedRemote || !!busy} onClick={() => void loadForgeWork()}>{busy === 'remote-work' ? 'Loading…' : 'Open collaboration activity'}</button>
         <div className="repo-hub-columns">
           <div><h3>{forge === 'github' ? 'GitHub Pull Request Review Studio' : forge === 'gitlab' ? 'GitLab Merge Request Review Studio' : 'Pull Request Review Studio'}</h3>

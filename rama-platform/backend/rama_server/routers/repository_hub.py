@@ -250,25 +250,26 @@ def _forge_connection(request: Request, p: Principal, provider: str) -> dict:
 
 
 @router.get("/forges/{provider}/repositories", dependencies=[forge_rate])
-def forge_repositories(provider: str, request: Request,
+def forge_repositories(provider: str, request: Request, page: int = 1,
                        p: Principal = Depends(session_only)) -> dict:
+    if isinstance(page, bool) or not 1 <= page <= 100:
+        raise HTTPException(422, "Repository page must be between 1 and 100.")
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
-            rows, has_more = list_user_repositories(connection["token"])
+            rows, has_more = list_user_repositories(connection["token"], page=page)
             items = [{"id": x.get("id"), "full_name": x.get("full_name"),
                       "name": x.get("name"), "description": x.get("description"),
                       "html_url": x.get("html_url"), "default_branch": x.get("default_branch"),
                       "updated_at": x.get("updated_at"), "private": bool(x.get("private"))}
                      for x in rows]
         else:
-            items = list_forge_repositories(connection, provider)
-            has_more = False
+            items, has_more = list_forge_repositories(connection, provider, page=page)
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
         raise _map_error(RepositoryHubError(str(exc)[:300])) from None
-    return {"items": items, "count": len(items), "has_more": has_more}
+    return {"items": items, "count": len(items), "has_more": has_more, "page": page}
 
 
 @router.get("/forges/{provider}/repositories/{full_name:path}/pull-requests", dependencies=[forge_rate])
