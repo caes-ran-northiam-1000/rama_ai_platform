@@ -433,7 +433,7 @@ export default function RepositoryHubPage() {
         : []
       setBisectCandidates(candidates)
       setBisectHistory([])
-      setBisectProgress(candidates.length
+      setBisectProgress(candidates.length && result.guided_bisect_supported !== false
         ? { low: -1, high: candidates.length - 1, current: nextBisectIndex(-1, candidates.length - 1) }
         : null)
     }, 'Guided regression bisection prepared. Run your deterministic test in an isolated worktree.')
@@ -490,7 +490,11 @@ export default function RepositoryHubPage() {
         } },
       )
       setMergeTargetSha(result.sha256)
-      await loadLocalIntelligence()
+      setWorktrees(current => current.map(item =>
+        item.id === mergeTargetWorktree
+          ? { ...item, dirty: result.dirty, change_count: result.change_count }
+          : item,
+      ))
     }, 'Reviewed merge result saved to the isolated task worktree. The registered repository was not changed and no commit was created.')
   }
 
@@ -678,7 +682,8 @@ export default function RepositoryHubPage() {
         <button className="btn" disabled={!localRepo || !goodCommit.trim() || !badCommit.trim() || !!busy} onClick={() => void planBisect()}>{busy === 'bisect' ? 'Planning…' : 'Prepare bisect plan'}</button>
       </div>
        {bisectPlan && <div className="repo-hub-state">
-         <p><strong>{bisectCandidates.length}</strong> commits in the known-good to regressed range. Test the midpoint below in a disposable task worktree, then record the result.</p>
+         <p><strong>{Number(bisectPlan.candidate_count || 0)}</strong> first-parent commits in the known-good to regressed range. Test each midpoint in a disposable task worktree. This narrows the first bad integration boundary; it may not identify the original change on a merged side branch.</p>
+         {bisectPlan.guided_bisect_supported === false && <p className="notice">This range is too large or has no guided candidates. Narrow the commit range or use the manual Git bisect commands below; no midpoint result will be inferred from a truncated list.</p>}
          {currentBisectCandidate && <div className="repo-hub-bisect-current">
            <h3>Test this midpoint</h3>
            <code>{currentBisectCandidate[0]}</code>
@@ -689,7 +694,7 @@ export default function RepositoryHubPage() {
              <button className="btn" onClick={() => setWorktreeBaseCommit(currentBisectCandidate[0])}>Use as task worktree base</button>
            </div>
          </div>}
-         {firstBadCandidate && <p className="repo-hub-bisect-result"><strong>First bad commit identified:</strong> <code>{firstBadCandidate[0]}</code> — {firstBadCandidate[2] || 'No commit subject available.'}</p>}
+         {firstBadCandidate && <p className="repo-hub-bisect-result"><strong>First bad first-parent integration boundary:</strong> <code>{firstBadCandidate[0]}</code> — {firstBadCandidate[2] || 'No commit subject available.'}</p>}
          {bisectHistory.length > 0 && <ol>{bisectHistory.map((step, index) => <li key={index}><code>{bisectCandidates[step.index]?.[1] || bisectCandidates[step.index]?.[0]}</code> marked {step.decision}</li>)}</ol>}
          <details><summary>Full ancestry-validated commit range and manual commands</summary><pre className="repo-hub-result">{JSON.stringify(bisectPlan, null, 2)}</pre></details>
        </div>}

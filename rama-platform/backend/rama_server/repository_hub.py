@@ -739,18 +739,40 @@ def regression_plan(repo_path: str | Path, good_commit: str, bad_commit: str) ->
         raise RepositoryHubError("Known-good and regressed revisions must be different.")
     if git_out(root, "merge-base", "--is-ancestor", good, bad) is None:
         raise RepositoryHubError("The known-good revision must be an ancestor of the regressed revision.")
-    commits = git_out(root, "log", "--ancestry-path", "--reverse", "--format=%H%x09%h%x09%s",
-                      f"{good}..{bad}") or ""
+    commits = git_out(
+        root, "log", "--first-parent", "--ancestry-path", "--reverse",
+        "--format=%H%x09%h%x09%s", f"{good}..{bad}",
+    ) or ""
     rows = [line.split("\t", 2) for line in commits.splitlines()]
-    if len(rows) > 500:
+    candidate_count = len(rows)
+    truncated = candidate_count > 500
+    if truncated:
         rows = rows[:500]
-    return {"good_commit": good, "bad_commit": bad, "candidate_commits": rows,
-            "candidate_count": len(rows),
-            "commands": ["git bisect start", f"git bisect bad {bad}", f"git bisect good {good}",
-                         "run the smallest deterministic regression test at each checkout",
-                         "git bisect reset"],
-            "execution_mode": "manual-plan-only",
-            "safety_note": "Rama has not changed the repository's bisect state. Run in a disposable worktree and reset when finished."}
+    return {
+        "good_commit": good,
+        "bad_commit": bad,
+        "candidate_commits": rows,
+        "candidate_count": candidate_count,
+        "candidate_list_count": len(rows),
+        "truncated": truncated,
+        "guided_bisect_supported": not truncated and bool(rows),
+        "bisect_strategy": "first-parent integration path",
+        "commands": [
+            "git bisect start",
+            f"git bisect bad {bad}",
+            f"git bisect good {good}",
+            "run the smallest deterministic regression test at each checkout",
+            "git bisect reset",
+        ],
+        "execution_mode": "manual-plan-only",
+        "safety_note": (
+            "Rama does not change the repository's bisect state or execute test commands. "
+            "Guided midpoint decisions use the first-parent integration path; this identifies "
+            "the first bad integration boundary, not necessarily the original commit on a "
+            "merged side branch. Use the included git bisect commands for full DAG analysis. "
+            "A range longer than 500 commits requires narrowing before guided mode is available."
+        ),
+    }
 
 
 def _line_edits(base_lines: list[str], variant_lines: list[str], side: str) -> list[tuple[int, int, list[str], str]]:

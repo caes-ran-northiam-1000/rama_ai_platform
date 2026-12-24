@@ -91,8 +91,65 @@ def test_bisect_plan_validates_commits_and_does_not_change_repo(tmp_path):
     status_before = _git(root, "status", "--short")
     plan = regression_plan(root, good, bad)
     assert plan["candidate_count"] == 1
+    assert plan["guided_bisect_supported"] is True
+    assert plan["bisect_strategy"] == "first-parent integration path"
     assert plan["execution_mode"] == "manual-plan-only"
     assert _git(root, "status", "--short") == status_before
+
+
+def test_bisect_guidance_uses_first_parent_integration_path(tmp_path):
+    root = _repo(tmp_path)
+    good = _git(root, "rev-parse", "HEAD")
+    _git(root, "branch", "-m", "main")
+
+    _git(root, "checkout", "-b", "side")
+    (root / "side.txt").write_text("side branch change\n", encoding="utf-8")
+    _git(root, "add", "side.txt")
+    _git(root, "commit", "-m", "side-branch-change")
+    side_commit = _git(root, "rev-parse", "HEAD")
+
+    _git(root, "checkout", "main")
+    (root / "main.txt").write_text("main branch change\n", encoding="utf-8")
+    _git(root, "add", "main.txt")
+    _git(root, "commit", "-m", "mainline-change")
+    _git(root, "merge", "--no-ff", "side", "-m", "merge-side-branch")
+    (root / "app.py").write_text("def hello():\n    raise RuntimeError('regression')\n", encoding="utf-8")
+    _git(root, "add", "app.py")
+    _git(root, "commit", "-m", "post-merge-regression")
+    bad = _git(root, "rev-parse", "HEAD")
+
+    plan = regression_plan(root, good, bad)
+    candidates = plan["candidate_commits"]
+    candidate_shas = {row[0] for row in candidates}
+    subjects = [row[2] for row in candidates]
+    assert side_commit not in candidate_shas
+    assert subjects == ["mainline-change", "merge-side-branch", "post-merge-regression"]
+    assert plan["bisect_strategy"] == "first-parent integration path"
+    assert "integration boundary" in plan["safety_note"]
+
+
+def test_bisect_guidance_is_disabled_for_truncated_ranges(tmp_path, monkeypatch):
+    import rama_server.repository_hub as hub
+
+    good = "a" * 40
+    bad = "b" * 40
+    rows = [f"{index:040x}\t{index:x}\tcommit-{index}" for index in range(501)]
+
+    def fake_git_out(repo, *args):
+        if args[0] == "rev-parse":
+            return good if args[-1].startswith("a") else bad
+        if args[0] == "merge-base":
+            return ""
+        if args[0] == "log":
+            return "\n".join(rows)
+        raise AssertionError(args)
+
+    monkeypatch.setattr(hub, "git_out", fake_git_out)
+    plan = regression_plan(tmp_path, good, bad)
+    assert plan["candidate_count"] == 501
+    assert plan["candidate_list_count"] == 500
+    assert plan["truncated"] is True
+    assert plan["guided_bisect_supported"] is False
 
 
 def test_three_way_merge_preview_clean_and_conflict():
