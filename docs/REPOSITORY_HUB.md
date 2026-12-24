@@ -62,8 +62,8 @@ GitLab nested-group repositories are addressed through validated, bounded namesp
 ## Release and desktop updates
 
 Tag a version such as v2.1.0 to invoke the Desktop Release workflow. It builds
-the Launchpad controller and updater on Windows x64, Linux x64, Linux ARM64 and
-macOS ARM64 using native runners, then publishes per-user installer/uninstaller
+the Launchpad controller and updater on Windows x64, Windows ARM64, Linux x64,
+Linux ARM64 and macOS ARM64 using native runners, then publishes per-user installer/uninstaller
 scripts and SHA-256 manifests with each package.
 
 Download the ZIP and SHA256SUMS.txt from the same release. Before extracting
@@ -83,6 +83,7 @@ shasum -a 256 RamaLaunchpad-macos-arm64.zip
 Windows PowerShell:
 ~~~powershell
 (Get-FileHash .\RamaLaunchpad-windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\RamaLaunchpad-windows-arm64.zip -Algorithm SHA256).Hash
 ~~~
 
 Only after the digest matches should you extract the archive and execute the
@@ -100,8 +101,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 Installers create per-user application locations and desktop/start-menu
 integration without changing Rama data, configuration, models or repositories.
 Uninstall scripts remove the application and shortcuts only; user data stays
-in place. The release includes stable Linux x64, Linux ARM64, Windows x64 and
-macOS ARM64 packages. The Linux ARM64 build targets glibc 2.39 or newer, matching
+in place. The release includes stable Linux x64, Linux ARM64, Windows x64,
+Windows ARM64 and macOS ARM64 packages. The Linux ARM64 build targets glibc 2.39 or newer, matching
 the native Ubuntu 24.04 ARM release runner and current PySide6 ARM64 wheels.
 macOS Intel is not currently published.
 

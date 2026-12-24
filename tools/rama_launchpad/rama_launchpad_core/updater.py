@@ -185,7 +185,7 @@ def desktop_platform_identity(system: str | None = None, machine: str | None = N
     arch = "x86_64" if raw_arch in {"amd64", "x86_64"} else (
         "arm64" if raw_arch in {"arm64", "aarch64"} else raw_arch
     )
-    if os_name == "windows" and arch == "x86_64":
+    if os_name == "windows" and arch in {"x86_64", "arm64"}:
         return "windows", arch
     if os_name == "linux" and arch in {"x86_64", "arm64"}:
         return "linux", arch
@@ -198,7 +198,10 @@ def desktop_asset_name(system: str | None = None, machine: str | None = None) ->
     """Choose only a published desktop asset that matches this host."""
     platform_name, architecture = desktop_platform_identity(system, machine)
     if platform_name == "windows":
-        return "RamaLaunchpad-windows-x64.zip"
+        return (
+            "RamaLaunchpad-windows-arm64.zip"
+            if architecture == "arm64" else "RamaLaunchpad-windows-x64.zip"
+        )
     if platform_name == "linux":
         return (
             "RamaLaunchpad-linux-arm64.zip"

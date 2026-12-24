@@ -15,11 +15,17 @@ try {
 $Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 if ($Architecture -eq 'x64') { $Architecture = 'x86_64' }
 if ($Architecture -eq 'aarch64') { $Architecture = 'arm64' }
+$ExpectedAssetName = if ($Architecture -eq 'arm64') {
+    'RamaLaunchpad-windows-arm64.zip'
+} else {
+    'RamaLaunchpad-windows-x64.zip'
+}
+$SupportedArchitecture = @('x86_64', 'arm64') -contains $Architecture
 $ValidSchemaVersion = ($Descriptor.schema_version -is [int]) -or ($Descriptor.schema_version -is [long])
 if (-not $ValidSchemaVersion -or $Descriptor.schema_version -ne 1 -or
-    $Descriptor.platform -ne 'windows' -or $Architecture -ne 'x86_64' -or
-    $Descriptor.architecture -ne 'x86_64' -or
-    $Descriptor.asset_name -ne 'RamaLaunchpad-windows-x64.zip' -or
+    $Descriptor.platform -ne 'windows' -or -not $SupportedArchitecture -or
+    $Descriptor.architecture -ne $Architecture -or
+    $Descriptor.asset_name -ne $ExpectedAssetName -or
     $Descriptor.application -ne 'RamaLaunchpad.exe' -or
     $Descriptor.updater -ne 'rama-launchpad-update.exe') {
     throw "Package platform descriptor does not match this Windows/$Architecture host."
