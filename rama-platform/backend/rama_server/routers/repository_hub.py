@@ -532,8 +532,33 @@ def forge_workflows(provider: str, full_name: str, request: Request,
 def forge_pipeline_jobs(provider: str, full_name: str, run_id: int,
                         request: Request, p: Principal = Depends(session_only)) -> dict:
     owner, repo = _parse_forge_repository(provider, full_name)
+    if not 1 <= run_id <= 2_147_483_647:
+        raise HTTPException(422, "Pipeline/run ID must be a positive integer.")
+    if provider == "gitlab":
+        connection = _forge_connection(request, p, provider)
+        project = quote(owner + "/" + repo, safe="")
+        try:
+            rows = forge_get(
+                connection, provider,
+                f"/projects/{project}/pipelines/{run_id}/jobs",
+                {"per_page": 100, "include_retried": "true"},
+            )
+            if not isinstance(rows, list):
+                raise RepositoryHubError("GitLab returned an invalid pipeline job list.")
+            items = [{
+                "id": x.get("id"), "name": x.get("name"),
+                "stage": x.get("stage"), "status": x.get("status"),
+                "conclusion": x.get("status"),
+                "started_at": x.get("started_at"), "completed_at": x.get("finished_at"),
+                "html_url": x.get("web_url"), "steps": [],
+                "failure_reason": x.get("failure_reason"),
+                "allow_failure": bool(x.get("allow_failure")),
+            } for x in rows if isinstance(x, dict)]
+            return {"items": items, "count": len(items)}
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
     if provider != "github":
-        raise HTTPException(501, "Job-level Actions controls are currently supported for GitHub Actions.")
+        raise HTTPException(501, "Job-level pipeline inspection is currently supported for GitHub Actions and GitLab.")
     connection = _forge_connection(request, p, provider)
     try:
         payload, _, _ = github_repository_request(

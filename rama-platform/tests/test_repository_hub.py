@@ -448,6 +448,53 @@ def test_github_list_pages_rejects_non_list_payload(monkeypatch):
         routes._github_list_pages("github-token", "/repos/team/demo/pulls/7/files")
 
 
+def test_gitlab_pipeline_jobs_route_uses_native_jobs_api(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "gitlab-token"},
+    )
+    def fake_get(connection, provider, path, query=None):
+        calls.append((connection["token"], provider, path, query))
+        return [{
+            "id": 1201, "name": "unit tests", "stage": "test",
+            "status": "failed", "started_at": "2026-12-25T01:00:00Z",
+            "finished_at": "2026-12-25T01:03:00Z",
+            "web_url": "https://gitlab.example/group/sub/demo/-/jobs/1201",
+            "failure_reason": "script_failure", "allow_failure": False,
+        }]
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+
+    result = routes.forge_pipeline_jobs(
+        "gitlab", "group/sub/demo", 77, None, None,
+    )
+
+    assert result["count"] == 1
+    assert result["items"][0] == {
+        "id": 1201, "name": "unit tests", "stage": "test", "status": "failed",
+        "conclusion": "failed", "started_at": "2026-12-25T01:00:00Z",
+        "completed_at": "2026-12-25T01:03:00Z",
+        "html_url": "https://gitlab.example/group/sub/demo/-/jobs/1201",
+        "steps": [], "failure_reason": "script_failure", "allow_failure": False,
+    }
+    assert calls == [(
+        "gitlab-token", "gitlab",
+        "/projects/group%2Fsub%2Fdemo/pipelines/77/jobs",
+        {"per_page": 100, "include_retried": "true"},
+    )]
+
+
+def test_pipeline_jobs_route_rejects_non_positive_ids():
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    with pytest.raises(HTTPException) as exc:
+        routes.forge_pipeline_jobs("github", "team/demo", 0, None, None)
+    assert exc.value.status_code == 422
+
+
 def test_github_pull_request_review_submits_validated_inline_comments(monkeypatch):
     from rama_server.routers import repository_hub as routes
 
