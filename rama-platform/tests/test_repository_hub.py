@@ -604,7 +604,7 @@ def test_gitlab_pipeline_jobs_route_uses_native_jobs_api(monkeypatch):
     assert calls == [(
         "gitlab-token", "gitlab",
         "/projects/group%2Fsub%2Fdemo/pipelines/77/jobs",
-        {"per_page": 100, "include_retried": "true"},
+        {"per_page": 100, "page": 1, "include_retried": "true"},
     )]
 
 
@@ -694,6 +694,66 @@ def test_pipeline_jobs_route_rejects_non_positive_ids():
     with pytest.raises(HTTPException) as exc:
         routes.forge_pipeline_jobs("github", "team/demo", 0, None, None)
     assert exc.value.status_code == 422
+
+
+def test_github_pipeline_jobs_route_paginates_jobs_envelope(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "github-token"},
+    )
+    def fake_request(token, method, path, query, payload):
+        calls.append((method, path, query))
+        if query["page"] == 1:
+            return {
+                "total_count": 101,
+                "jobs": [{
+                    "id": index + 1, "name": "build-" + str(index),
+                    "status": "completed", "conclusion": "success",
+                    "steps": [{"name": "compile", "status": "completed", "conclusion": "success"}],
+                } for index in range(100)],
+            }, 200, {"Link": '<https://api.github.com/repos/team/demo/actions/runs/77/jobs?page=2>; rel="next"'}
+        return {
+            "total_count": 101,
+            "jobs": [{
+                "id": 101, "name": "deploy", "status": "completed",
+                "conclusion": "success", "steps": [],
+            }],
+        }, 200, {}
+
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+    result = routes.forge_pipeline_jobs("github", "team/demo", 77, None, None)
+
+    assert result["count"] == 101
+    assert result["total_count"] == 101
+    assert result["truncated"] is False
+    assert result["items"][-1]["name"] == "deploy"
+    assert calls == [
+        ("GET", "/repos/team/demo/actions/runs/77/jobs", {"per_page": 100, "page": 1}),
+        ("GET", "/repos/team/demo/actions/runs/77/jobs", {"per_page": 100, "page": 2}),
+    ]
+
+
+def test_gitlab_pipeline_jobs_route_reports_ten_page_cap(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, provider: {"token": "gitlab-token"},
+    )
+    def fake_get(connection, provider, path, query=None):
+        calls.append(query["page"])
+        return [{"id": (query["page"] - 1) * 100 + index + 1, "name": "test"} for index in range(100)]
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+
+    result = routes.forge_pipeline_jobs("gitlab", "team/demo", 77, None, None)
+
+    assert result["count"] == 1000
+    assert result["truncated"] is True
+    assert calls == list(range(1, 11))
 
 
 def test_github_pull_request_review_submits_validated_inline_comments(monkeypatch):

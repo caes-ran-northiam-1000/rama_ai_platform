@@ -609,13 +609,22 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
         connection = _forge_connection(request, p, provider)
         project = quote(owner + "/" + repo, safe="")
         try:
-            rows = forge_get(
-                connection, provider,
-                f"/projects/{project}/pipelines/{run_id}/jobs",
-                {"per_page": 100, "include_retried": "true"},
-            )
-            if not isinstance(rows, list):
-                raise RepositoryHubError("GitLab returned an invalid pipeline job list.")
+            all_rows: list[dict] = []
+            last_page_count = 0
+            for page in range(1, 11):
+                rows = forge_get(
+                    connection, provider,
+                    f"/projects/{project}/pipelines/{run_id}/jobs",
+                    {"per_page": 100, "page": page, "include_retried": "true"},
+                )
+                if not isinstance(rows, list):
+                    raise RepositoryHubError("GitLab returned an invalid pipeline job list.")
+                page_rows = [row for row in rows if isinstance(row, dict)]
+                last_page_count = len(page_rows)
+                all_rows.extend(page_rows)
+                if last_page_count < 100:
+                    break
+            truncated = len(all_rows) >= 1000 and last_page_count == 100
             items = [{
                 "id": x.get("id"), "name": x.get("name"),
                 "stage": x.get("stage"), "status": x.get("status"),
@@ -624,8 +633,8 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
                 "html_url": x.get("web_url"), "steps": [],
                 "failure_reason": x.get("failure_reason"),
                 "allow_failure": bool(x.get("allow_failure")),
-            } for x in rows if isinstance(x, dict)]
-            return {"items": items, "count": len(items)}
+            } for x in all_rows]
+            return {"items": items, "count": len(items), "truncated": truncated}
         except RepositoryHubError as exc:
             raise _map_error(exc) from None
     if provider in {"gitea", "forgejo"}:
@@ -675,16 +684,38 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: str,
         raise HTTPException(501, "Job-level pipeline inspection is currently supported for GitHub Actions and GitLab.")
     connection = _forge_connection(request, p, provider)
     try:
-        payload, _, _ = github_repository_request(
-            connection["token"], "GET",
-            f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs", {"per_page": 100}, None)
-        rows = payload.get("jobs", []) if isinstance(payload, dict) else []
-        return {"items": [{"id": x.get("id"), "name": x.get("name"),
-                           "status": x.get("status"), "conclusion": x.get("conclusion"),
-                           "started_at": x.get("started_at"), "completed_at": x.get("completed_at"),
-                           "html_url": x.get("html_url"),
-                           "steps": x.get("steps", [])} for x in rows],
-                "count": len(rows)}
+        path = f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs"
+        all_rows: list[dict] = []
+        total_count: int | None = None
+        has_next = False
+        for page in range(1, 11):
+            payload, _status, headers = github_repository_request(
+                connection["token"], "GET", path, {"per_page": 100, "page": page}, None)
+            if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+                raise RepositoryHubError("GitHub returned an invalid workflow job list.")
+            rows = [row for row in payload["jobs"] if isinstance(row, dict)]
+            all_rows.extend(rows)
+            raw_total = payload.get("total_count")
+            if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+                total_count = raw_total
+            link_header = str((headers or {}).get("Link") or (headers or {}).get("link") or "")
+            has_next = bool(re.search(r'<[^>]+>;\\s*rel="next"', link_header))
+            if (total_count is not None and len(all_rows) >= total_count) or not has_next:
+                break
+        truncated = (
+            len(all_rows) < total_count if total_count is not None
+            else has_next
+        )
+        items = [{"id": x.get("id"), "name": x.get("name"),
+                  "status": x.get("status"), "conclusion": x.get("conclusion"),
+                  "started_at": x.get("started_at"), "completed_at": x.get("completed_at"),
+                  "html_url": x.get("html_url"),
+                  "steps": x.get("steps", []) if isinstance(x.get("steps"), list) else []}
+                 for x in all_rows]
+        return {
+            "items": items, "count": len(items),
+            "total_count": total_count, "truncated": truncated,
+        }
     except GitHubOAuthError as exc:
         raise _oauth_http(exc) from None
 
