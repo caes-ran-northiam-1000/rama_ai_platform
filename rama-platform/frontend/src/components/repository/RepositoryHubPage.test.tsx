@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatReviewPatch,
+  getReviewLinePositions,
   isValidBaseCommit,
   isValidWorktreeTaskId,
 } from './RepositoryHubPage'
@@ -30,6 +31,26 @@ describe('Repository Hub review and worktree helpers', () => {
 
     expect(formatted).toContain('@@ -1 +1 @@')
     expect(formatted).toContain('\\ No newline at end of file')
+  })
+
+  it('offers only old/new file positions present in diff hunks', () => {
+    const patch = [
+      '@@ -4,3 +4,4 @@',
+      ' context',
+      '-removed',
+      '+added',
+      '+another addition',
+    ].join('\n')
+
+    expect(getReviewLinePositions(patch)).toEqual([
+      { line: 4, side: 'LEFT' },
+      { line: 4, side: 'RIGHT' },
+      { line: 5, side: 'LEFT' },
+      { line: 5, side: 'RIGHT' },
+      { line: 6, side: 'RIGHT' },
+    ])
+    expect(getReviewLinePositions('')).toEqual([])
+    expect(getReviewLinePositions('not a patch')).toEqual([])
   })
 
   it('accepts safe task identifiers and rejects unsafe or oversized values', () => {

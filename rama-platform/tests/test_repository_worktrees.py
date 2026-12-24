@@ -97,3 +97,27 @@ def test_remove_rejects_paths_outside_the_isolation_root(tmp_path):
         manager.remove(repo, outside)
 
     assert sentinel.read_text(encoding="utf-8") == "untouched\n"
+
+
+def test_inspect_reports_clean_and_dirty_task_worktrees(tmp_path):
+    repo, base = _repo(tmp_path)
+    manager = WorktreeManager(tmp_path / "isolated-worktrees")
+    worktree = manager.add(repo, "task-inspect", base)
+
+    assert manager.inspect(worktree) == {"dirty": False, "change_count": 0}
+
+    (worktree / "README.md").write_text("modified\n", encoding="utf-8")
+    (worktree / "notes.txt").write_text("untracked\n", encoding="utf-8")
+
+    status = manager.inspect(worktree)
+    assert status["dirty"] is True
+    assert status["change_count"] == 2
+
+
+def test_inspect_rejects_paths_outside_the_isolation_root(tmp_path):
+    manager = WorktreeManager(tmp_path / "isolated-worktrees")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    with pytest.raises(WorktreeError, match="escapes isolation root"):
+        manager.inspect(outside)

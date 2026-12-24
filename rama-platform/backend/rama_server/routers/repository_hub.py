@@ -65,7 +65,7 @@ class PullRequestInlineCommentIn(BaseModel):
             not value.strip()
             or value.startswith("/")
             or "\\" in value
-            or any(ord(char) == 0 for char in value)
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
             or any(part in {"", ".", ".."} for part in value.split("/"))
         ):
             raise ValueError("Inline comment path must be a safe changed-file path.")
@@ -331,6 +331,33 @@ def forge_pull_request_detail_route(provider: str, owner: str, repo: str, number
         raise _map_error(exc if isinstance(exc, RepositoryHubError) else RepositoryHubError(str(exc)[:300])) from None
 
 
+def _review_diff_positions(patch: str) -> set[tuple[int, str]]:
+    """Return commentable (file-line, side) pairs represented by a unified diff."""
+    positions: set[tuple[int, str]] = set()
+    old_line = 0
+    new_line = 0
+    for row in patch.splitlines():
+        hunk = re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", row)
+        if hunk:
+            old_line = int(hunk.group(1))
+            new_line = int(hunk.group(2))
+            continue
+        if row.startswith("\\") or row.startswith("+++") or row.startswith("---"):
+            continue
+        if row.startswith("+"):
+            positions.add((new_line, "RIGHT"))
+            new_line += 1
+        elif row.startswith("-"):
+            positions.add((old_line, "LEFT"))
+            old_line += 1
+        elif row.startswith(" "):
+            positions.add((old_line, "LEFT"))
+            positions.add((new_line, "RIGHT"))
+            old_line += 1
+            new_line += 1
+    return positions
+
+
 @router.post("/forges/{provider}/repositories/{owner}/{repo}/pull-requests/{number}/reviews", dependencies=[forge_rate])
 def submit_pull_request_review(provider: str, owner: str, repo: str, number: int,
                                body: PullRequestReviewIn, request: Request,
@@ -350,16 +377,32 @@ def submit_pull_request_review(provider: str, owner: str, repo: str, number: int
                     {"per_page": 100}, None)
                 if not isinstance(changed_files, list):
                     raise RepositoryHubError("GitHub returned an invalid changed-file list.")
-                changed_paths = {
-                    str(item.get("filename", ""))
-                    for item in changed_files if isinstance(item, dict)
+                changed_by_path = {
+                    str(item.get("filename", "")): item
+                    for item in changed_files if isinstance(item, dict) and item.get("filename")
                 }
-                unknown_paths = sorted({item.path for item in body.comments} - changed_paths)
+                unknown_paths = sorted({item.path for item in body.comments} - set(changed_by_path))
                 if unknown_paths:
                     raise HTTPException(
                         422,
                         "Inline review comments must target files changed in this pull request: "
                         + ", ".join(unknown_paths[:5]),
+                    )
+                invalid_positions: list[str] = []
+                positions_by_path: dict[str, set[tuple[int, str]]] = {}
+                for comment in body.comments:
+                    if comment.path not in positions_by_path:
+                        patch = changed_by_path[comment.path].get("patch")
+                        positions_by_path[comment.path] = (
+                            _review_diff_positions(patch) if isinstance(patch, str) else set()
+                        )
+                    if (comment.line, comment.side) not in positions_by_path[comment.path]:
+                        invalid_positions.append(f"{comment.path}:{comment.line} ({comment.side})")
+                if invalid_positions:
+                    raise HTTPException(
+                        422,
+                        "Inline review comments must target a line and side present in the pull-request diff: "
+                        + ", ".join(invalid_positions[:5]),
                     )
                 payload["comments"] = [item.model_dump() for item in body.comments]
             result, _, _ = github_repository_request(
@@ -522,8 +565,22 @@ def list_worktrees(repo_id: str, request: Request,
     manager = _worktree_manager(request, p, repo_id)
     try:
         paths = manager.list_worktrees(repo["path"])
-        rows = [{"id": Path(path).name, "path": path} for path in paths
-                if manager.owns(path) and Path(path).resolve() != manager.iso_root]
+        rows = []
+        for path in paths:
+            resolved = Path(path).resolve()
+            if (
+                not manager.owns(resolved)
+                or resolved == manager.iso_root
+                or not resolved.is_dir()
+            ):
+                continue
+            status = manager.inspect(resolved)
+            rows.append({
+                "id": resolved.name,
+                "path": str(resolved),
+                "dirty": status["dirty"],
+                "change_count": status["change_count"],
+            })
         return {"items": rows, "count": len(rows)}
     except Exception as exc:
         raise _map_error(WorktreeError(str(exc)[:300])) from None

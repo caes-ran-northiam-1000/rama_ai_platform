@@ -195,7 +195,10 @@ def test_github_pull_request_review_submits_validated_inline_comments(monkeypatc
     def fake_request(token, method, path, query, payload):
         calls.append((token, method, path, query, payload))
         if method == "GET":
-            return [{"filename": "src/app.py"}], 200, {}
+            return [{
+                "filename": "src/app.py",
+                "patch": "@@ -41,2 +41,2 @@\n context\n-old\n+new",
+            }], 200, {}
         return {"id": 55}, 200, {}
     monkeypatch.setattr(routes, "github_repository_request", fake_request)
 
@@ -250,6 +253,64 @@ def test_github_pull_request_review_rejects_inline_comments_outside_changed_file
     assert calls == [("GET", "/repos/team/demo/pulls/7/files")]
 
 
+def test_github_pull_request_review_rejects_line_not_present_in_diff(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "github-token"})
+    def fake_request(token, method, path, query, payload):
+        calls.append((method, path))
+        if method == "GET":
+            return [{
+                "filename": "src/app.py",
+                "patch": "@@ -41,2 +41,2 @@\n context\n-old\n+new",
+            }], 200, {}
+        return {"id": 56}, 200, {}
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        body="Review summary",
+        comments=[{"path": "src/app.py", "line": 999, "side": "RIGHT", "body": "Not in this diff."}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+
+    assert exc.value.status_code == 422
+    assert "present in the pull-request diff" in exc.value.detail
+    assert calls == [("GET", "/repos/team/demo/pulls/7/files")]
+
+
+def test_github_pull_request_review_rejects_line_and_side_not_present_in_diff(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "github-token"})
+    def fake_request(token, method, path, query, payload):
+        calls.append((method, path))
+        if method == "GET":
+            return [{
+                "filename": "src/app.py",
+                "patch": "@@ -41,2 +50,2 @@\n context\n-old\n+new",
+            }], 200, {}
+        return {"id": 56}, 200, {}
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        body="Review summary",
+        comments=[{"path": "src/app.py", "line": 42, "side": "RIGHT", "body": "Invalid old-side position."}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+
+    assert exc.value.status_code == 422
+    assert "present in the pull-request diff" in exc.value.detail
+    assert calls == [("GET", "/repos/team/demo/pulls/7/files")]
+
+
 def test_non_github_forges_reject_unsupported_inline_review_comments(monkeypatch):
     from fastapi import HTTPException
     from rama_server.routers import repository_hub as routes
@@ -273,6 +334,8 @@ def test_inline_review_comment_rejects_unsafe_paths_and_invalid_line_numbers():
         PullRequestInlineCommentIn(path="../secrets.txt", line=1, body="unsafe")
     with pytest.raises(ValidationError):
         PullRequestInlineCommentIn(path="src/app.py", line=0, body="invalid")
+    with pytest.raises(ValidationError):
+        PullRequestInlineCommentIn(path="src/unsafe\nname.py", line=1, body="control character")
 
 
 def test_github_comment_review_requires_a_summary_even_with_inline_comments(monkeypatch):
@@ -295,3 +358,61 @@ def test_github_comment_review_requires_a_summary_even_with_inline_comments(monk
 
     assert exc.value.status_code == 422
     assert calls == []
+
+
+def test_worktree_list_reports_clean_and_dirty_task_state(tmp_path, monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    isolation_root = (tmp_path / "isolated").resolve()
+    clean = isolation_root / "task-clean"
+    dirty = isolation_root / "task-dirty"
+    isolation_root.mkdir()
+    clean.mkdir()
+    dirty.mkdir()
+
+    class FakeManager:
+        iso_root = isolation_root
+
+        def list_worktrees(self, repo_path):
+            return [str(tmp_path / "registered"), str(isolation_root), str(clean), str(dirty)]
+
+        def owns(self, path):
+            candidate = Path(path).resolve()
+            return candidate == isolation_root or isolation_root in candidate.parents
+
+        def inspect(self, path):
+            if Path(path).name == "task-dirty":
+                return {"dirty": True, "change_count": 3}
+            return {"dirty": False, "change_count": 0}
+
+    monkeypatch.setattr(routes, "_repo", lambda request, repo_id, principal: {"path": str(tmp_path / "repo")})
+    monkeypatch.setattr(routes, "_worktree_manager", lambda request, principal, repo_id: FakeManager())
+
+    result = routes.list_worktrees("repo", None, None)
+
+    assert result["count"] == 2
+    assert result["items"] == [
+        {"id": "task-clean", "path": str(clean), "dirty": False, "change_count": 0},
+        {"id": "task-dirty", "path": str(dirty), "dirty": True, "change_count": 3},
+    ]
+
+
+def test_worktree_remove_maps_dirty_worktree_refusal_to_conflict(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+    from rama_server.v5.eng.worktrees import WorktreeError
+
+    class FakeManager:
+        def remove(self, repo_path, worktree_id):
+            raise WorktreeError(
+                "Worktree contains uncommitted or untracked changes. Commit or copy them elsewhere before removing the task worktree."
+            )
+
+    monkeypatch.setattr(routes, "_repo", lambda request, repo_id, principal: {"path": str(tmp_path / "repo")})
+    monkeypatch.setattr(routes, "_worktree_manager", lambda request, principal, repo_id: FakeManager())
+
+    with pytest.raises(HTTPException) as exc:
+        routes.remove_worktree("repo", "task-dirty", None, None)
+
+    assert exc.value.status_code == 409
+    assert "uncommitted or untracked changes" in exc.value.detail

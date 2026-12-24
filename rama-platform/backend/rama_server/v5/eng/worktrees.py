@@ -177,6 +177,25 @@ class WorktreeManager:
                 f"{(proc.stderr or proc.stdout or '')[-1000:]}")
         return wt
 
+    def inspect(self, worktree_path: str | os.PathLike) -> dict[str, int | bool]:
+        """Return a bounded clean/dirty summary for an owned task worktree."""
+        wt = self._resolve_candidate(worktree_path)
+        if not wt.is_dir():
+            raise WorktreeError(f"worktree does not exist: {wt}")
+        try:
+            proc = run_git(
+                wt, "status", "--porcelain", "--untracked-files=all",
+                home=self._home,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise WorktreeError(f"cannot inspect worktree status: {exc}") from exc
+        if proc.returncode != 0:
+            raise WorktreeError(
+                f"cannot inspect worktree status: {(proc.stderr or proc.stdout or '')[-500:]}"
+            )
+        changes = [line for line in (proc.stdout or "").splitlines() if line]
+        return {"dirty": bool(changes), "change_count": len(changes)}
+
     def remove(self, repo_path: str | os.PathLike,
                patch_id: str | os.PathLike, *, force: bool = False) -> bool:
         """Remove an isolated worktree without discarding uncommitted work.
@@ -248,12 +267,14 @@ class WorktreeManager:
         return paths
 
     def reap_orphans(self, repo_path: str | os.PathLike,
-                     live_paths: set[str]) -> list[str]:
+                     live_paths: set[str], *, force: bool = False) -> list[str]:
         """Remove worktrees under ``iso_root`` not in ``live_paths``.
 
         ``live_paths`` are the canonical worktree paths of patches that
         still need their verified tree (apply_state 'verified' or
-        'promote_pending'). Returns removed paths.
+        'promote_pending'). Returns removed paths. ``force`` is reserved
+        for explicitly owned lifecycle cleanup; leave it false for user task
+        worktrees so unexpected dirty changes are preserved.
         """
         removed: list[str] = []
         for wpath in self.list_worktrees(repo_path):
@@ -266,7 +287,7 @@ class WorktreeManager:
             if str(p) in live_paths:
                 continue
             try:
-                if self.remove(repo_path, p):
+                if self.remove(repo_path, p, force=force):
                     removed.append(str(p))
                     log.info("reaped orphan eng worktree %s", p)
             except WorktreeError as exc:

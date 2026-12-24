@@ -870,7 +870,7 @@ class PatchStore:
         try:
             result = self._git_apply_scrubbed(wt, patch["diff"])
             if not result.get("ok"):
-                self._worktrees.remove(repo_path, wt)
+                self._worktrees.remove(repo_path, wt, force=True)
                 self._record_apply_result(patch_id, "failed", result,
                                           actor_id)
                 self._clear_worktree(patch_id)
@@ -893,7 +893,7 @@ class PatchStore:
                           "error": "diff touched undeclared paths: "
                                    + ", ".join(undeclared[:20]),
                           "changed_paths": sorted(changed_norm)}
-                self._worktrees.remove(repo_path, wt)
+                self._worktrees.remove(repo_path, wt, force=True)
                 self._record_apply_result(patch_id, "failed", result,
                                           actor_id)
                 self._clear_worktree(patch_id)
@@ -916,7 +916,7 @@ class PatchStore:
                 result = {"ok": False, "stage": "verify",
                           "error": "could not compute verified tree hash",
                           "changed_paths": sorted(changed_norm)}
-                self._worktrees.remove(repo_path, wt)
+                self._worktrees.remove(repo_path, wt, force=True)
                 self._record_apply_result(patch_id, "failed", result,
                                           actor_id)
                 self._clear_worktree(patch_id)
@@ -946,7 +946,7 @@ class PatchStore:
         except Exception as exc:  # noqa: BLE001 - never leak half state
             log.exception("isolated apply failed for %s", patch_id)
             try:
-                self._worktrees.remove(repo_path, wt)
+                self._worktrees.remove(repo_path, wt, force=True)
             except Exception:  # noqa: BLE001
                 pass
             self._clear_worktree(patch_id)
@@ -1104,7 +1104,7 @@ class PatchStore:
             # promotion consumed the verified tree — release the worktree
             wt = patch.get("worktree_path")
             try:
-                self._worktrees.remove(patch["repo_path"], wt or patch_id)
+                self._worktrees.remove(patch["repo_path"], wt or patch_id, force=True)
             except Exception:  # noqa: BLE001 - reaper will retry
                 log.warning("worktree cleanup failed for %s", patch_id,
                             exc_info=True)
@@ -1154,7 +1154,7 @@ class PatchStore:
                     str(Path(wt).resolve()))
                 continue
             try:
-                if self._worktrees.remove(row["repo_path"], wt):
+                if self._worktrees.remove(row["repo_path"], wt, force=True):
                     removed.append(wt)
                 self._clear_worktree(row["id"])
             except Exception as exc:  # noqa: BLE001
@@ -1168,7 +1168,7 @@ class PatchStore:
             # impossible — cleared means removed)
             try:
                 for orphan in self._worktrees.reap_orphans(
-                        repo["path"], live):
+                        repo["path"], live, force=True):
                     removed.append(orphan)
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"repo {repo['id']}: {exc}")

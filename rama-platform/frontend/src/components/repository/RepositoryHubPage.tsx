@@ -13,6 +13,7 @@ type Workflow = { id: number | string; name: string; path?: string; state?: stri
 type ActionJob = { id: number; name: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; steps?: { name?: string; status?: string; conclusion?: string }[] }
 type GitOverview = { branch?: string | null; head_commit?: string | null; dirty?: boolean; status?: string; branches?: string[]; recent_commits?: string[][]; diff_stat?: string }
 type Quality = { score: number; counts: Record<string, number>; findings: { severity: string; category: string; path: string; message: string }[] }
+type ManagedWorktree = { id: string; path: string; dirty: boolean; change_count: number }
 type Release = { available: boolean; tag?: string; name?: string; html_url?: string; published_at?: string; body?: string; assets?: { name: string; size?: number; download_url?: string }[]; integrity?: string; automatic_install?: boolean; message?: string }
 
 const FORGE_CHOICES = [
@@ -52,6 +53,44 @@ export const formatReviewPatch = (patch?: string) => {
     return row
   }).join('\n')
 }
+export type ReviewLinePosition = { line: number; side: 'LEFT' | 'RIGHT' }
+export const getReviewLinePositions = (patch?: string): ReviewLinePosition[] => {
+  if (!patch) return []
+  let oldLine = 0
+  let newLine = 0
+  const seen = new Set<string>()
+  const positions: ReviewLinePosition[] = []
+  const add = (line: number, side: 'LEFT' | 'RIGHT') => {
+    if (!Number.isSafeInteger(line) || line < 1) return
+    const key = side + ':' + line
+    if (seen.has(key)) return
+    seen.add(key)
+    positions.push({ line, side })
+  }
+  for (const row of patch.split('\n')) {
+    const hunk = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
+    if (hunk) {
+      oldLine = Number(hunk[1])
+      newLine = Number(hunk[2])
+      continue
+    }
+    if (row.startsWith('\\') || row.startsWith('+++') || row.startsWith('---')) continue
+    if (row.startsWith('+')) {
+      add(newLine, 'RIGHT')
+      newLine += 1
+    } else if (row.startsWith('-')) {
+      add(oldLine, 'LEFT')
+      oldLine += 1
+    } else if (row.startsWith(' ')) {
+      add(oldLine, 'LEFT')
+      add(newLine, 'RIGHT')
+      oldLine += 1
+      newLine += 1
+    }
+  }
+  return positions
+}
+
 export const isValidWorktreeTaskId = (value: string) =>
   /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,31}$/.test(value.trim())
 export const isValidBaseCommit = (value: string) =>
@@ -85,7 +124,7 @@ export default function RepositoryHubPage() {
   const [localRepoId, setLocalRepoId] = useState('')
   const [git, setGit] = useState<GitOverview | null>(null)
   const [quality, setQuality] = useState<Quality | null>(null)
-  const [worktrees, setWorktrees] = useState<{ id: string; path: string }[]>([])
+  const [worktrees, setWorktrees] = useState<ManagedWorktree[]>([])
   const [worktreeTaskId, setWorktreeTaskId] = useState(() => 'task-' + Date.now().toString(36))
   const [worktreeBaseCommit, setWorktreeBaseCommit] = useState('')
   const [copilotTask, setCopilotTask] = useState('Review this repository and identify the highest-value improvements. Explain the evidence and propose a safe, tested implementation plan.')
@@ -209,15 +248,25 @@ export default function RepositoryHubPage() {
       setPrDetail(result)
       setReviewBody('')
       setInlineComments([])
-      setInlinePath(result.files.find(file => file.filename && file.patch)?.filename ?? '')
-      setInlineLine('1')
+      const firstReviewFile = result.files.find(file => file.filename && file.patch)
+      const firstReviewPosition = getReviewLinePositions(firstReviewFile?.patch)[0]
+      setInlinePath(firstReviewFile?.filename ?? '')
+      setInlineLine(String(firstReviewPosition?.line ?? 1))
+      setInlineSide(firstReviewPosition?.side ?? 'RIGHT')
       setInlineBody('')
     })
   }
 
+  const selectedReviewFile = prDetail?.files.find(file => file.filename === inlinePath)
+  const reviewLinePositions = getReviewLinePositions(selectedReviewFile?.patch)
+  const selectedReviewPositionIsValid = reviewLinePositions.some(
+    position => position.line === Number(inlineLine) && position.side === inlineSide,
+  )
+
   const queueInlineComment = () => {
     const line = Number(inlineLine)
-    if (!inlinePath || !Number.isSafeInteger(line) || line < 1 || line > 1_000_000 || !inlineBody.trim()) return
+    if (!inlinePath || !selectedReviewPositionIsValid || !Number.isSafeInteger(line)
+        || !inlineBody.trim() || inlineBody.trim().length > 5000) return
     setInlineComments(current => current.length >= 30
       ? current
       : [...current, { path: inlinePath, line, side: inlineSide, body: inlineBody.trim() }])
@@ -285,7 +334,7 @@ export default function RepositoryHubPage() {
       const [gitState, qualityState, treeState] = await Promise.all([
         rama<GitOverview>('/api/v6/repository/repos/' + id + '/git'),
         rama<Quality>('/api/v6/repository/repos/' + id + '/quality'),
-        rama<{ items: { id: string; path: string }[] }>('/api/v6/repository/repos/' + id + '/worktrees'),
+        rama<{ items: ManagedWorktree[] }>('/api/v6/repository/repos/' + id + '/worktrees'),
       ])
       setGit(gitState); setQuality(qualityState); setWorktrees(treeState.items ?? [])
       setWorktreeBaseCommit(current => current || gitState.head_commit || '')
@@ -430,18 +479,30 @@ export default function RepositoryHubPage() {
           <div className="repo-hub-review-compose">
             {forge === 'github' && prDetail.files.some(file => file.filename && file.patch) && <div className="repo-hub-inline-review">
               <h4>Inline review comments</h4>
-              <p className="muted">Queue up to 30 comments on changed-file diff lines. The patch preview shows old and new file line numbers; choose LEFT or RIGHT to match the selected column. The forge validates the line against the current diff.</p>
+              <p className="muted">Queue up to 30 comments on changed-file diff lines. The patch preview shows old and new file line numbers; choose LEFT or RIGHT to match the selected column. Rama and the forge both validate the selected line and side against the current diff.</p>
               <div className="repo-hub-inline">
-                <label>Changed file<select className="input" value={inlinePath} onChange={e => setInlinePath(e.target.value)}>
+                <label>Changed file<select className="input" value={inlinePath} onChange={e => {
+                  const path = e.target.value
+                  const nextFile = prDetail.files.find(file => file.filename === path)
+                  const firstPosition = getReviewLinePositions(nextFile?.patch)[0]
+                  setInlinePath(path)
+                  setInlineLine(String(firstPosition?.line ?? 1))
+                  setInlineSide(firstPosition?.side ?? 'RIGHT')
+                }}>
                   {prDetail.files.filter(file => file.filename && file.patch).map(file => <option key={file.filename || 'changed-file'} value={file.filename || ''}>{file.filename}</option>)}
                 </select></label>
-                <label>File line<input className="input mono" type="number" min={1} max={1000000} value={inlineLine} onChange={e => setInlineLine(e.target.value)} /></label>
-                <label>Diff side<select className="input" value={inlineSide} onChange={e => setInlineSide(e.target.value as 'LEFT' | 'RIGHT')}>
-                  <option value="RIGHT">New version (RIGHT)</option><option value="LEFT">Old version (LEFT)</option>
+                <label>Diff position<select className="input mono" value={inlineSide + ':' + inlineLine} onChange={e => {
+                  const [side, line] = e.target.value.split(':')
+                  setInlineSide(side === 'LEFT' ? 'LEFT' : 'RIGHT')
+                  setInlineLine(line)
+                }}>
+                  {reviewLinePositions.map(position => <option key={position.side + ':' + position.line} value={position.side + ':' + position.line}>
+                    {position.side === 'LEFT' ? 'Old file' : 'New file'} · line {position.line} · {position.side}
+                  </option>)}
                 </select></label>
               </div>
               <label>Inline comment<textarea className="input" rows={2} maxLength={5000} value={inlineBody} onChange={e => setInlineBody(e.target.value)} placeholder="Describe the issue at this diff line." /></label>
-              <button className="btn" disabled={!inlinePath || !Number.isSafeInteger(Number(inlineLine)) || Number(inlineLine) < 1 || Number(inlineLine) > 1000000 || !inlineBody.trim() || inlineBody.trim().length > 5000 || inlineComments.length >= 30 || !!busy} onClick={queueInlineComment}>Add inline comment</button>
+              <button className="btn" disabled={!inlinePath || !selectedReviewPositionIsValid || !inlineBody.trim() || inlineBody.trim().length > 5000 || inlineComments.length >= 30 || !!busy} onClick={queueInlineComment}>Add inline comment</button>
               {inlineComments.length > 0 && <div className="repo-hub-inline-review-queue">
                 <strong>Queued comments ({inlineComments.length}/30)</strong>
                 {inlineComments.map((comment, index) => <article key={index}>
@@ -506,14 +567,14 @@ export default function RepositoryHubPage() {
     </section>
 
     <section className="repo-hub-section">
-      <div className="repo-hub-section-head"><div><h2>Worktree Task Orchestrator</h2><p>Spawn isolated detached Git worktrees from a chosen commit. The registered working tree is not changed; removal refuses to discard uncommitted or untracked task changes.</p></div></div>
+      <div className="repo-hub-section-head"><div><h2>Worktree Task Orchestrator</h2><p>Spawn and retire isolated detached Git worktrees. The registered working tree is not changed.</p></div></div>
       <div className="repo-hub-inline">
         <label>Task/worktree ID<input className="input mono" value={worktreeTaskId} onChange={e => setWorktreeTaskId(e.target.value)} maxLength={32} placeholder="task-frontend-fix" /></label>
         <label>Base commit<input className="input mono" value={worktreeBaseCommit} onChange={e => setWorktreeBaseCommit(e.target.value)} maxLength={40} placeholder={git?.head_commit || 'Load repository HEAD first'} /></label>
         <button className="btn primary" disabled={!localRepo || !git?.head_commit || !worktreeTaskId.trim() || !!busy} onClick={() => void createWorktree()}>{busy === 'worktree' ? 'Creating…' : 'Create isolated task worktree'}</button>
         <button className="btn" disabled={!localRepo || !!busy} onClick={() => void loadLocalIntelligence()}>Refresh worktrees</button>
       </div>
-      {worktrees.length === 0 ? <p className="muted">No managed task worktrees are listed.</p> : <ul className="repo-hub-worktrees">{worktrees.map(w => <li key={w.id}><span><strong>{w.id}</strong><small>{w.path}</small></span><button className="btn danger-outline" disabled={!!busy} onClick={() => void removeWorktree(w.id)}>Remove</button></li>)}</ul>}
+      {worktrees.length === 0 ? <p className="muted">No managed task worktrees are listed.</p> : <ul className="repo-hub-worktrees">{worktrees.map(w => <li key={w.id}><span><strong>{w.id}</strong><small>{w.path}</small><small className={w.dirty ? 'repo-hub-worktree-dirty' : 'repo-hub-worktree-clean'}>{w.dirty ? 'Unsaved changes · ' + w.change_count + ' file entries' : 'Clean worktree'}</small></span><button className="btn danger-outline" disabled={!!busy} onClick={() => void removeWorktree(w.id)}>Remove</button></li>)}</ul>}
     </section>
 
     <section className="repo-hub-section">

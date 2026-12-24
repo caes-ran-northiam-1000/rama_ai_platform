@@ -124,3 +124,6 @@
 .repo-hub-inline-review-queue { display: grid; gap: 8px; }
 .repo-hub-inline-review-queue article { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border, #333); border-radius: 8px; }
 .repo-hub-inline-review-queue article p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.repo-hub-worktree-dirty { color: var(--danger, #d97757) !important; }
+.repo-hub-worktree-clean { color: var(--success, #438b62) !important; }
