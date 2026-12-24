@@ -35,7 +35,7 @@ from .routers import (account, admin, auth, chat, eval as eval_router, feedback,
                       v5_research, v5_compute, v5_capabilities,
                       v5_activity, v5_trust, v5_agents, v5_agent_catalog,
                       v5_observability, v5_assets, v5_documents, v5_delegation,
-                      v5_artifact_store)
+                      v5_artifact_store, github_integration)
 from .sydney.integration import build_sydney_runtime
 from .sydney.orgs.routers.orgs import router as sydney_orgs_router
 from .sydney.routers.sydney import router as sydney_router
@@ -318,7 +318,7 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
     app.add_middleware(observability.RequestMetricsMiddleware)
 
     app.include_router(v4_memory2.router)  # before v4: owns /memory/decisions*
-    for r in (system, auth, account, chat, knowledge, feedback, models, admin, eval_router, openai, logs, monitor, v3, v4):
+    for r in (system, auth, account, chat, knowledge, feedback, models, admin, eval_router, openai, logs, monitor, v3, v4, github_integration):
         app.include_router(r.router)
     app.include_router(aib_router)
     app.include_router(sydney_orgs_router, prefix="/api/sydney")
