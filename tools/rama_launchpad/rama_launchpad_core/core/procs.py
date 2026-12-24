@@ -109,7 +109,7 @@ class ProcessTable:
             else:
                 try:
                     out = subprocess.run(
-                        ["ps", "-axo", "pid=,command="], capture_output=True,
+                        ["ps", "-ww", "-axo", "pid=,command="], capture_output=True,
                         text=True, timeout=5,
                     ).stdout
                 except (OSError, subprocess.SubprocessError):
