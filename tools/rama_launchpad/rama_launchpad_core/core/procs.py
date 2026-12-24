@@ -52,7 +52,7 @@ def parse_windows_process_rows(output: str, current_pid: int | None = None) -> l
             rows.append((pid, argv, full))
     return rows
 
-def build_process_command(command: list[str], *, windows: bool | None = None) -> list[str]:
+def build_process_command(command: list[str], *, windows: bool | None = None) -> list[str] | str:
     """Prepare a process argv, safely adapting Windows batch shims.
 
     CreateProcess cannot launch .cmd/.bat files directly. For those files we
@@ -72,7 +72,10 @@ def build_process_command(command: list[str], *, windows: bool | None = None) ->
         raise ValueError("Windows batch commands cannot contain shell metacharacters.")
     command_line = subprocess.list2cmdline(args)
     comspec = os.environ.get("COMSPEC") or "cmd.exe"
-    return [comspec, "/d", "/s", "/c", f'"{command_line}"']
+    prefix = subprocess.list2cmdline([comspec, "/d", "/s", "/c"])
+    # Pass a raw command-line string so CreateProcess does not escape the
+    # nested quotes required by cmd.exe's /s /c parsing rules.
+    return f'{prefix} "{command_line}"'
 
 class ProcessTable:
     """One cached ``ps`` snapshot shared by every card (instead of a pgrep each)."""

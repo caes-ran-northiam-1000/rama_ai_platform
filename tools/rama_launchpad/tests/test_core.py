@@ -198,9 +198,10 @@ class WindowsProcessSnapshotTests(unittest.TestCase):
             [r"C:\Program Files\nodejs\npm.cmd", "run", "dev", "--", "--host", "127.0.0.1"],
             windows=True,
         )
-        self.assertEqual(result[1:4], ["/d", "/s", "/c"])
-        self.assertIn("npm.cmd", result[4])
-        self.assertIn("Program Files", result[4])
+        self.assertIsInstance(result, str)
+        self.assertIn("/d /s /c", result)
+        self.assertIn('""C:\\Program Files\\nodejs\\npm.cmd"', result)
+        self.assertIn("run dev", result)
 
     def test_windows_batch_command_rejects_shell_metacharacters(self):
         from rama_launchpad_core.core.procs import build_process_command
