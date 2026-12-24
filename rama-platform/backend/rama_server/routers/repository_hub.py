@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..data_paths import store_path
 from ..security import Principal, rate_limit, require_scope, session_only
@@ -51,10 +51,32 @@ class MergePreviewIn(BaseModel):
     theirs: str = Field(max_length=1024 * 1024)
 
 
+class PullRequestInlineCommentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=1000)
+    line: int = Field(ge=1, le=1_000_000)
+    side: str = Field(default="RIGHT", pattern=r"^(LEFT|RIGHT)$")
+    body: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, value: str) -> str:
+        if (
+            not value.strip()
+            or value.startswith("/")
+            or "\\" in value
+            or any(ord(char) == 0 for char in value)
+            or any(part in {"", ".", ".."} for part in value.split("/"))
+        ):
+            raise ValueError("Inline comment path must be a safe changed-file path.")
+        return value
+
+
 class PullRequestReviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     event: str = Field(pattern=r"^(COMMENT|APPROVE|REQUEST_CHANGES)$")
     body: str = Field(default="", max_length=10_000)
+    comments: list[PullRequestInlineCommentIn] = Field(default_factory=list, max_length=30)
 
 
 class WorkflowDispatchIn(BaseModel):
@@ -317,11 +339,43 @@ def submit_pull_request_review(provider: str, owner: str, repo: str, number: int
     connection = _forge_connection(request, p, provider)
     try:
         if provider == "github":
+            if body.event in {"COMMENT", "REQUEST_CHANGES"} and not body.body.strip():
+                raise HTTPException(
+                    422, "A review summary is required for comment and change-request reviews."
+                )
+            payload = {"event": body.event, "body": body.body}
+            if body.comments:
+                changed_files, _, _ = github_repository_request(
+                    connection["token"], "GET", f"/repos/{owner}/{repo}/pulls/{number}/files",
+                    {"per_page": 100}, None)
+                if not isinstance(changed_files, list):
+                    raise RepositoryHubError("GitHub returned an invalid changed-file list.")
+                changed_paths = {
+                    str(item.get("filename", ""))
+                    for item in changed_files if isinstance(item, dict)
+                }
+                unknown_paths = sorted({item.path for item in body.comments} - changed_paths)
+                if unknown_paths:
+                    raise HTTPException(
+                        422,
+                        "Inline review comments must target files changed in this pull request: "
+                        + ", ".join(unknown_paths[:5]),
+                    )
+                payload["comments"] = [item.model_dump() for item in body.comments]
             result, _, _ = github_repository_request(
                 connection["token"], "POST", f"/repos/{owner}/{repo}/pulls/{number}/reviews",
-                None, {"event": body.event, "body": body.body})
-            return {"submitted": True, "event": body.event,
-                    "id": result.get("id") if isinstance(result, dict) else None}
+                None, payload)
+            return {
+                "submitted": True,
+                "event": body.event,
+                "id": result.get("id") if isinstance(result, dict) else None,
+                "inline_comments_submitted": len(body.comments),
+            }
+        if body.comments:
+            raise HTTPException(
+                501,
+                "Inline review comments are currently supported for GitHub pull requests only.",
+            )
         return submit_forge_pull_request_review(connection, provider, owner, repo,
                                                 number, body.event, body.body)
     except HTTPException:

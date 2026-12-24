@@ -185,3 +185,113 @@ def test_three_way_merge_preview_rejects_excessive_line_counts():
     base = "same\n" * 20_001
     with pytest.raises(RepositoryHubError, match="20,000-line"):
         merge_preview(base, base + "ours\n", base + "theirs\n")
+
+
+def test_github_pull_request_review_submits_validated_inline_comments(monkeypatch):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "github-token"})
+    def fake_request(token, method, path, query, payload):
+        calls.append((token, method, path, query, payload))
+        if method == "GET":
+            return [{"filename": "src/app.py"}], 200, {}
+        return {"id": 55}, 200, {}
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        body="Inline comments are attached below.",
+        comments=[{
+            "path": "src/app.py",
+            "line": 42,
+            "side": "RIGHT",
+            "body": "Please handle the empty input case.",
+        }],
+    )
+    result = routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+
+    assert result == {
+        "submitted": True,
+        "event": "COMMENT",
+        "id": 55,
+        "inline_comments_submitted": 1,
+    }
+    assert calls[0][1:3] == ("GET", "/repos/team/demo/pulls/7/files")
+    assert calls[1][1:3] == ("POST", "/repos/team/demo/pulls/7/reviews")
+    assert calls[1][4]["comments"] == [{
+        "path": "src/app.py",
+        "line": 42,
+        "side": "RIGHT",
+        "body": "Please handle the empty input case.",
+    }]
+
+
+def test_github_pull_request_review_rejects_inline_comments_outside_changed_files(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "github-token"})
+    def fake_request(token, method, path, query, payload):
+        calls.append((method, path))
+        return ([{"filename": "src/app.py"}], 200, {})
+    monkeypatch.setattr(routes, "github_repository_request", fake_request)
+
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        body="Review summary",
+        comments=[{"path": "README.md", "line": 3, "body": "This file was not changed."}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+
+    assert exc.value.status_code == 422
+    assert calls == [("GET", "/repos/team/demo/pulls/7/files")]
+
+
+def test_non_github_forges_reject_unsupported_inline_review_comments(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "forge-token"})
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        comments=[{"path": "src/app.py", "line": 3, "body": "Inline note."}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.submit_pull_request_review("gitlab", "team", "demo", 7, body, None, None)
+
+    assert exc.value.status_code == 501
+
+
+def test_inline_review_comment_rejects_unsafe_paths_and_invalid_line_numbers():
+    from pydantic import ValidationError
+    from rama_server.routers.repository_hub import PullRequestInlineCommentIn
+
+    with pytest.raises(ValidationError):
+        PullRequestInlineCommentIn(path="../secrets.txt", line=1, body="unsafe")
+    with pytest.raises(ValidationError):
+        PullRequestInlineCommentIn(path="src/app.py", line=0, body="invalid")
+
+
+def test_github_comment_review_requires_a_summary_even_with_inline_comments(monkeypatch):
+    from fastapi import HTTPException
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(routes, "_forge_connection", lambda request, principal, provider: {"token": "github-token"})
+    monkeypatch.setattr(
+        routes, "github_repository_request",
+        lambda *args: calls.append(args) or ({"id": 1}, 200, {}),
+    )
+    body = routes.PullRequestReviewIn(
+        event="COMMENT",
+        body="",
+        comments=[{"path": "src/app.py", "line": 2, "body": "Inline note."}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        routes.submit_pull_request_review("github", "team", "demo", 7, body, None, None)
+
+    assert exc.value.status_code == 422
+    assert calls == []

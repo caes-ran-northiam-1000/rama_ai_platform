@@ -178,31 +178,64 @@ class WorktreeManager:
         return wt
 
     def remove(self, repo_path: str | os.PathLike,
-               patch_id: str | os.PathLike) -> bool:
-        """``git worktree remove --force`` + ``prune``. Tolerant — returns
-        False when there was nothing to remove.
+               patch_id: str | os.PathLike, *, force: bool = False) -> bool:
+        """Remove an isolated worktree without discarding uncommitted work.
 
-        ``patch_id`` may be a patch id (joined under ``iso_root``) or an
-        absolute worktree path — but the resolved candidate MUST be
-        contained under ``iso_root`` (verified via ``owns``) before any
-        git/fs operation runs. Paths outside the isolation root raise
-        ``WorktreeError`` and are left untouched."""
+        Dirty worktrees are preserved unless the caller explicitly opts into
+        force=True. The Repository Hub delete route never requests force.
+        """
         wt = self._resolve_candidate(patch_id)
         existed = wt.exists()
         removed = False
         if existed:
-            proc = run_git(repo_path, "worktree", "remove", "--force",
-                           str(wt), home=self._home)
+            if not force:
+                try:
+                    status = run_git(
+                        wt, "status", "--porcelain", "--untracked-files=all",
+                        home=self._home,
+                    )
+                except (OSError, subprocess.SubprocessError) as exc:
+                    raise WorktreeError(f"cannot inspect worktree before removal: {exc}") from exc
+                if status.returncode != 0:
+                    raise WorktreeError(
+                        "Cannot verify worktree cleanliness; it was left untouched."
+                    )
+                if (status.stdout or "").strip():
+                    raise WorktreeError(
+                        "Worktree contains uncommitted or untracked changes. "
+                        "Commit or copy them elsewhere before removing the task worktree."
+                    )
+
+            args = ["worktree", "remove"]
+            if force:
+                args.append("--force")
+            args.append(str(wt))
+            try:
+                proc = run_git(repo_path, *args, home=self._home)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise WorktreeError(f"git worktree remove failed: {exc}") from exc
             removed = proc.returncode == 0 and not wt.exists()
             if not removed:
-                # fallback: directory may be partially gone — try rm then prune
-                log.warning("worktree remove failed for %s: %s",
-                            wt, (proc.stderr or "")[-500:])
+                detail = (proc.stderr or proc.stdout or "Git did not remove the worktree.").strip()[-1000:]
+                if not force:
+                    raise WorktreeError(detail)
+                # Explicit force is the only path allowed to use the filesystem
+                # fallback for a partially-removed task directory.
+                log.warning("forced worktree remove failed for %s: %s", wt, detail)
                 shutil.rmtree(wt, ignore_errors=True)
                 removed = not wt.exists()
-        # always prune stale administrative entries for this repo
-        run_git(repo_path, "worktree", "prune", home=self._home)
-        return removed or existed
+                if not removed:
+                    raise WorktreeError(
+                        f"Could not remove worktree {wt}; it was left in place."
+                    )
+
+        # Prune stale administrative entries after a successful removal or
+        # when the directory was already absent. Never prune on a dirty refusal.
+        try:
+            run_git(repo_path, "worktree", "prune", home=self._home)
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.debug("worktree prune failed for %s: %s", repo_path, exc)
+        return removed
 
     def list_worktrees(self, repo_path: str | os.PathLike) -> list[str]:
         """Paths from ``git worktree list --porcelain`` (first is main)."""
@@ -232,9 +265,14 @@ class WorktreeManager:
                 continue                      # never touch foreign worktrees
             if str(p) in live_paths:
                 continue
-            if self.remove(repo_path, p):
-                removed.append(str(p))
-                log.info("reaped orphan eng worktree %s", p)
+            try:
+                if self.remove(repo_path, p):
+                    removed.append(str(p))
+                    log.info("reaped orphan eng worktree %s", p)
+            except WorktreeError as exc:
+                # Never turn orphan cleanup into an implicit discard of a
+                # developer's dirty task workspace.
+                log.info("preserving dirty or unremovable worktree %s: %s", p, exc)
         return removed
 
 

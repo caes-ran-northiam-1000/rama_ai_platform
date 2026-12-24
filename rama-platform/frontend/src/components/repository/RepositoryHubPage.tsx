@@ -7,6 +7,7 @@ import './RepositoryHubPage.css'
 type Forge = { id: string; name: string; connected: boolean; base_url?: string | null; updated_at?: number | null }
 type RemoteRepo = { id: string | number; full_name: string; name?: string; description?: string | null; html_url?: string; default_branch?: string; private?: boolean }
 type ChangeItem = { id: string | number; title?: string; name?: string; state?: string; status?: string; conclusion?: string; branch?: string; url?: string; author?: string; created_at?: string; updated_at?: string }
+type InlineReviewComment = { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }
 type PullRequestDetail = { number: number; title?: string; body?: string; state?: string; url?: string; author?: string; base_branch?: string; head_branch?: string; draft?: boolean; mergeable?: boolean | null; files: { filename?: string; status?: string; additions?: number; deletions?: number; patch?: string }[]; reviews: { id?: number; state?: string; body?: string; author?: string; submitted_at?: string }[]; comments: { id?: number; body?: string; author?: string; created_at?: string; path?: string; line?: number }[] }
 type Workflow = { id: number | string; name: string; path?: string; state?: string; url?: string }
 type ActionJob = { id: number; name: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; html_url?: string; steps?: { name?: string; status?: string; conclusion?: string }[] }
@@ -26,6 +27,35 @@ const fmtDate = (value?: string | number | null) => {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
 }
 const enc = (value: string) => encodeURIComponent(value)
+export const formatReviewPatch = (patch?: string) => {
+  if (!patch) return ''
+  let oldLine = 0
+  let newLine = 0
+  return patch.split('\n').map(row => {
+    const hunk = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
+    if (hunk) {
+      oldLine = Number(hunk[1])
+      newLine = Number(hunk[2])
+      return row
+    }
+    if (row.startsWith('\\ No newline')) return row
+    const oldNumber = (value: number | null) => value === null ? '     ' : String(value).padStart(5)
+    if (row.startsWith('+') && !row.startsWith('+++')) {
+      return oldNumber(null) + ' ' + oldNumber(newLine++) + ' | + ' + row.slice(1)
+    }
+    if (row.startsWith('-') && !row.startsWith('---')) {
+      return oldNumber(oldLine++) + ' ' + oldNumber(null) + ' | - ' + row.slice(1)
+    }
+    if (row.startsWith(' ')) {
+      return oldNumber(oldLine++) + ' ' + oldNumber(newLine++) + ' |   ' + row.slice(1)
+    }
+    return row
+  }).join('\n')
+}
+export const isValidWorktreeTaskId = (value: string) =>
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,31}$/.test(value.trim())
+export const isValidBaseCommit = (value: string) =>
+  /^[a-fA-F0-9]{7,40}$/.test(value.trim())
 
 export default function RepositoryHubPage() {
   const app = useAppActions()
@@ -40,6 +70,11 @@ export default function RepositoryHubPage() {
   const [prDetail, setPrDetail] = useState<PullRequestDetail | null>(null)
   const [reviewBody, setReviewBody] = useState('')
   const [reviewEvent, setReviewEvent] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT')
+  const [inlineComments, setInlineComments] = useState<InlineReviewComment[]>([])
+  const [inlinePath, setInlinePath] = useState('')
+  const [inlineLine, setInlineLine] = useState('1')
+  const [inlineSide, setInlineSide] = useState<'LEFT' | 'RIGHT'>('RIGHT')
+  const [inlineBody, setInlineBody] = useState('')
   const [workflows, setWorkflows] = useState<Workflow[]>([])
   const [workflowId, setWorkflowId] = useState('')
   const [dispatchRef, setDispatchRef] = useState('main')
@@ -51,6 +86,8 @@ export default function RepositoryHubPage() {
   const [git, setGit] = useState<GitOverview | null>(null)
   const [quality, setQuality] = useState<Quality | null>(null)
   const [worktrees, setWorktrees] = useState<{ id: string; path: string }[]>([])
+  const [worktreeTaskId, setWorktreeTaskId] = useState(() => 'task-' + Date.now().toString(36))
+  const [worktreeBaseCommit, setWorktreeBaseCommit] = useState('')
   const [copilotTask, setCopilotTask] = useState('Review this repository and identify the highest-value improvements. Explain the evidence and propose a safe, tested implementation plan.')
   const [goodCommit, setGoodCommit] = useState('')
   const [badCommit, setBadCommit] = useState('')
@@ -171,18 +208,37 @@ export default function RepositoryHubPage() {
       const result = await rama<PullRequestDetail>(remoteRoot() + '/pull-requests/' + enc(String(id)))
       setPrDetail(result)
       setReviewBody('')
+      setInlineComments([])
+      setInlinePath(result.files.find(file => file.filename && file.patch)?.filename ?? '')
+      setInlineLine('1')
+      setInlineBody('')
     })
+  }
+
+  const queueInlineComment = () => {
+    const line = Number(inlineLine)
+    if (!inlinePath || !Number.isSafeInteger(line) || line < 1 || line > 1_000_000 || !inlineBody.trim()) return
+    setInlineComments(current => current.length >= 30
+      ? current
+      : [...current, { path: inlinePath, line, side: inlineSide, body: inlineBody.trim() }])
+    setInlineBody('')
   }
 
   const submitReview = async () => {
     if (!prDetail || (reviewEvent !== 'APPROVE' && !reviewBody.trim())) return
     await run('pr-review', async () => {
       await rama(remoteRoot() + '/pull-requests/' + enc(String(prDetail.number)) + '/reviews', {
-        body: { event: reviewEvent, body: reviewBody.trim() },
+        body: {
+          event: reviewEvent,
+          body: reviewBody.trim(),
+          ...(forge === 'github' && inlineComments.length ? { comments: inlineComments } : {}),
+        },
       })
       const result = await rama<PullRequestDetail>(remoteRoot() + '/pull-requests/' + enc(String(prDetail.number)))
       setPrDetail(result)
       setReviewBody('')
+      setInlineComments([])
+      setInlineBody('')
     }, 'Review submitted to the forge.')
   }
 
@@ -232,6 +288,7 @@ export default function RepositoryHubPage() {
         rama<{ items: { id: string; path: string }[] }>('/api/v6/repository/repos/' + id + '/worktrees'),
       ])
       setGit(gitState); setQuality(qualityState); setWorktrees(treeState.items ?? [])
+      setWorktreeBaseCommit(current => current || gitState.head_commit || '')
     }, 'Repository intelligence refreshed.')
   }
 
@@ -249,11 +306,21 @@ export default function RepositoryHubPage() {
 
   const createWorktree = async () => {
     if (!localRepo || !git?.head_commit) return
-    const id = 'task-' + Date.now().toString(36)
+    const id = worktreeTaskId.trim()
+    const baseCommit = worktreeBaseCommit.trim() || git.head_commit
+    if (!isValidWorktreeTaskId(id)) {
+      setError('Task/worktree ID must be 2–32 characters and use only letters, numbers, dot, underscore or hyphen.')
+      return
+    }
+    if (!isValidBaseCommit(baseCommit)) {
+      setError('Base commit must be a 7–40 character Git commit SHA.')
+      return
+    }
     await run('worktree', async () => {
       await rama('/api/v6/repository/repos/' + enc(localRepo.id) + '/worktrees', {
-        body: { id, base_commit: git.head_commit },
+        body: { id, base_commit: baseCommit },
       })
+      setWorktreeTaskId('task-' + Date.now().toString(36))
       await loadLocalIntelligence()
     }, 'Isolated task worktree created.')
   }
@@ -302,7 +369,7 @@ export default function RepositoryHubPage() {
         <div><h2>Multi-Forge Integration Platform</h2><p>Connect the code hosts your team uses. Tokens are encrypted server-side and isolated per Rama user.</p></div>
       </div>
       <div className="repo-hub-connect">
-        <label>Forge<select className="input" value={forge} onChange={e => { setForge(e.target.value); setRemoteRepos([]); setPullRequests([]); setPipelines([]); setWorkflows([]); setPrDetail(null); setRunJobs([]); setSelectedRunId(''); setReviewEvent('COMMENT') }}>
+        <label>Forge<select className="input" value={forge} onChange={e => { setForge(e.target.value); setRemoteRepos([]); setPullRequests([]); setPipelines([]); setWorkflows([]); setPrDetail(null); setInlineComments([]); setInlineBody(''); setRunJobs([]); setSelectedRunId(''); setReviewEvent('COMMENT') }}>
           {FORGE_CHOICES.map(x => <option value={x.id} key={x.id}>{x.name}</option>)}
         </select></label>
         <div className="repo-hub-status">
@@ -320,7 +387,7 @@ export default function RepositoryHubPage() {
         </div>
       </div>
       {remoteRepos.length > 0 && <div className="repo-hub-remote">
-        <label>Repository<select className="input" value={remoteRepo} onChange={e => { setRemoteRepo(e.target.value); setPrDetail(null); setPullRequests([]); setPipelines([]); setWorkflows([]); setRunJobs([]); setSelectedRunId('') }}>
+        <label>Repository<select className="input" value={remoteRepo} onChange={e => { setRemoteRepo(e.target.value); setPrDetail(null); setInlineComments([]); setInlineBody(''); setPullRequests([]); setPipelines([]); setWorkflows([]); setRunJobs([]); setSelectedRunId('') }}>
           {remoteRepos.map(r => <option key={String(r.id)} value={r.full_name}>{r.full_name}</option>)}
         </select></label>
         <button className="btn" disabled={!selectedRemote || !!busy} onClick={() => void loadForgeWork()}>{busy === 'remote-work' ? 'Loading…' : 'Open collaboration activity'}</button>
@@ -353,7 +420,7 @@ export default function RepositoryHubPage() {
           <h4>Changed files ({prDetail.files.length})</h4>
           <div className="repo-hub-pr-files">{prDetail.files.map((file, i) => <details key={(file.filename || 'file') + i}>
             <summary>{file.filename || 'Changed file'} · {file.status || 'changed'} {file.additions !== undefined ? '+' + file.additions : ''} {file.deletions !== undefined ? '-' + file.deletions : ''}</summary>
-            {file.patch ? <pre>{file.patch}</pre> : <p className="muted">No text patch is available for this file.</p>}
+            {file.patch ? <pre>{formatReviewPatch(file.patch)}</pre> : <p className="muted">No text patch is available for this file.</p>}
           </details>)}</div>
           <h4>Reviews and discussion ({prDetail.reviews.length + prDetail.comments.length})</h4>
           <div className="repo-hub-review-history">
@@ -361,10 +428,33 @@ export default function RepositoryHubPage() {
             {prDetail.comments.map((comment, i) => <article key={'comment-' + (comment.id || i)}><strong>{comment.author || 'Commenter'} · {fmtDate(comment.created_at)}</strong><p>{comment.path ? comment.path + (comment.line ? ':' + comment.line : '') + ' · ' : ''}{comment.body || ''}</p></article>)}
           </div>
           <div className="repo-hub-review-compose">
+            {forge === 'github' && prDetail.files.some(file => file.filename && file.patch) && <div className="repo-hub-inline-review">
+              <h4>Inline review comments</h4>
+              <p className="muted">Queue up to 30 comments on changed-file diff lines. The patch preview shows old and new file line numbers; choose LEFT or RIGHT to match the selected column. The forge validates the line against the current diff.</p>
+              <div className="repo-hub-inline">
+                <label>Changed file<select className="input" value={inlinePath} onChange={e => setInlinePath(e.target.value)}>
+                  {prDetail.files.filter(file => file.filename && file.patch).map(file => <option key={file.filename || 'changed-file'} value={file.filename || ''}>{file.filename}</option>)}
+                </select></label>
+                <label>File line<input className="input mono" type="number" min={1} max={1000000} value={inlineLine} onChange={e => setInlineLine(e.target.value)} /></label>
+                <label>Diff side<select className="input" value={inlineSide} onChange={e => setInlineSide(e.target.value as 'LEFT' | 'RIGHT')}>
+                  <option value="RIGHT">New version (RIGHT)</option><option value="LEFT">Old version (LEFT)</option>
+                </select></label>
+              </div>
+              <label>Inline comment<textarea className="input" rows={2} maxLength={5000} value={inlineBody} onChange={e => setInlineBody(e.target.value)} placeholder="Describe the issue at this diff line." /></label>
+              <button className="btn" disabled={!inlinePath || !Number.isSafeInteger(Number(inlineLine)) || Number(inlineLine) < 1 || Number(inlineLine) > 1000000 || !inlineBody.trim() || inlineBody.trim().length > 5000 || inlineComments.length >= 30 || !!busy} onClick={queueInlineComment}>Add inline comment</button>
+              {inlineComments.length > 0 && <div className="repo-hub-inline-review-queue">
+                <strong>Queued comments ({inlineComments.length}/30)</strong>
+                {inlineComments.map((comment, index) => <article key={index}>
+                  <span className="mono">{comment.path}:{comment.line} · {comment.side}</span>
+                  <p>{comment.body}</p>
+                  <button className="btn" disabled={!!busy} onClick={() => setInlineComments(current => current.filter((_, i) => i !== index))}>Remove</button>
+                </article>)}
+              </div>}
+            </div>}
             <label>Review action<select className="input" value={reviewEvent} onChange={e => setReviewEvent(e.target.value as 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES')}>
               <option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES" disabled={forge === 'gitlab' || forge === 'bitbucket'}>Request changes</option>
             </select></label>
-            <label>Review message<textarea className="input" rows={3} value={reviewBody} onChange={e => setReviewBody(e.target.value)} placeholder="Summarize your review and any requested changes." /></label>
+            <label>Review message<textarea className="input" rows={3} value={reviewBody} onChange={e => setReviewBody(e.target.value)} placeholder="Required for comments and change requests. Summarize your review and any requested changes." /></label>
             <button className="btn primary" disabled={(reviewEvent !== 'APPROVE' && !reviewBody.trim()) || !!busy} onClick={() => void submitReview()}>{busy === 'pr-review' ? 'Submitting…' : 'Submit review'}</button>
           </div>
         </div>}
@@ -393,7 +483,7 @@ export default function RepositoryHubPage() {
       <div className="repo-hub-section-head"><div><h2>AI Repository Copilot</h2><p>Builds an evidence-backed context pack from a registered local repository and opens it in Rama chat for model reasoning.</p></div></div>
       <div className="repo-hub-inline">
         <label>Registered repository<select className="input" value={localRepoId} onChange={e => {
-          setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([])
+          setLocalRepoId(e.target.value); setGit(null); setQuality(null); setWorktrees([]); setWorktreeBaseCommit('')
           setBisectPlan(null); setGoodCommit(''); setBadCommit(''); setMergeResult(null)
         }}>
           <option value="">Select a registered repository</option>
@@ -416,9 +506,11 @@ export default function RepositoryHubPage() {
     </section>
 
     <section className="repo-hub-section">
-      <div className="repo-hub-section-head"><div><h2>Worktree Task Orchestrator</h2><p>Spawn and retire isolated detached Git worktrees. The registered working tree is not changed.</p></div></div>
-      <div className="repo-hub-actions">
-        <button className="btn" disabled={!localRepo || !git?.head_commit || !!busy} onClick={() => void createWorktree()}>{busy === 'worktree' ? 'Creating…' : 'Create task worktree at HEAD'}</button>
+      <div className="repo-hub-section-head"><div><h2>Worktree Task Orchestrator</h2><p>Spawn isolated detached Git worktrees from a chosen commit. The registered working tree is not changed; removal refuses to discard uncommitted or untracked task changes.</p></div></div>
+      <div className="repo-hub-inline">
+        <label>Task/worktree ID<input className="input mono" value={worktreeTaskId} onChange={e => setWorktreeTaskId(e.target.value)} maxLength={32} placeholder="task-frontend-fix" /></label>
+        <label>Base commit<input className="input mono" value={worktreeBaseCommit} onChange={e => setWorktreeBaseCommit(e.target.value)} maxLength={40} placeholder={git?.head_commit || 'Load repository HEAD first'} /></label>
+        <button className="btn primary" disabled={!localRepo || !git?.head_commit || !worktreeTaskId.trim() || !!busy} onClick={() => void createWorktree()}>{busy === 'worktree' ? 'Creating…' : 'Create isolated task worktree'}</button>
         <button className="btn" disabled={!localRepo || !!busy} onClick={() => void loadLocalIntelligence()}>Refresh worktrees</button>
       </div>
       {worktrees.length === 0 ? <p className="muted">No managed task worktrees are listed.</p> : <ul className="repo-hub-worktrees">{worktrees.map(w => <li key={w.id}><span><strong>{w.id}</strong><small>{w.path}</small></span><button className="btn danger-outline" disabled={!!busy} onClick={() => void removeWorktree(w.id)}>Remove</button></li>)}</ul>}
