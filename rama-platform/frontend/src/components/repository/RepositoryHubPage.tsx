@@ -145,6 +145,7 @@ export default function RepositoryHubPage() {
   const [dispatchInputs, setDispatchInputs] = useState('{}')
   const [selectedRunId, setSelectedRunId] = useState('')
   const [runJobs, setRunJobs] = useState<ActionJob[]>([])
+  const [runJobsTruncated, setRunJobsTruncated] = useState(false)
   const [localRepos, setLocalRepos] = useState<EngRepo[]>([])
   const [localRepoId, setLocalRepoId] = useState('')
   const [git, setGit] = useState<GitOverview | null>(null)
@@ -335,6 +336,7 @@ export default function RepositoryHubPage() {
       const result = await rama<{ items: ActionJob[] }>(remoteRoot() + '/pipelines/' + enc(String(runId)) + '/jobs')
       setSelectedRunId(String(runId))
       setRunJobs(result.items ?? [])
+      setRunJobsTruncated(Boolean(result.truncated))
     })
   }
 
@@ -548,7 +550,7 @@ export default function RepositoryHubPage() {
           </div>
           <div><h3>CI/CD Pipeline Control Center</h3>
             {pipelines.length === 0 ? <p className="muted">No pipeline runs returned, or activity has not been loaded.</p> : <ul>{pipelines.map(x => <li key={String(x.id)}>
-              {forge === 'github' || forge === 'gitlab' ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
+              {['github', 'gitlab', 'gitea', 'forgejo'].includes(forge) ? <button className="repo-hub-link" onClick={() => void loadRunJobs(x.id)} disabled={!!busy}>{x.name || ('Run #' + x.id)}</button> : <a href={x.url || '#'} target="_blank" rel="noreferrer noopener">{x.name || ('Run #' + x.id)}</a>}
               <small>{x.status}{x.conclusion ? ' · ' + x.conclusion : ''}{x.branch ? ' · ' + x.branch : ''}</small>
               {(() => {
                 const status = String(x.status || '').toLowerCase()
@@ -643,6 +645,7 @@ export default function RepositoryHubPage() {
         </div>}
         {selectedRunId && <div className="repo-hub-run-jobs">
           <h3>Workflow run {selectedRunId} · Jobs</h3>
+          {runJobsTruncated && <p className="notice">Rama is showing the first 1,000 jobs returned by this forge. Use the forge UI to inspect the remaining jobs.</p>}
           {runJobs.length === 0 ? <p className="muted">No jobs were returned for this run.</p> : <ul>{runJobs.map(job => <li key={job.id}>
             <strong>{job.name}</strong><span>{job.stage ? job.stage + ' · ' : ''}{job.status}{job.conclusion && job.conclusion !== job.status ? ' · ' + job.conclusion : ''}{job.allow_failure ? ' · allowed to fail' : ''}</span>
             {job.failure_reason && <p>{job.failure_reason}</p>}

@@ -557,6 +557,49 @@ def forge_pipeline_jobs(provider: str, full_name: str, run_id: int,
             return {"items": items, "count": len(items)}
         except RepositoryHubError as exc:
             raise _map_error(exc) from None
+    if provider in {"gitea", "forgejo"}:
+        connection = _forge_connection(request, p, provider)
+        path = f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs"
+        page_size = 100
+        max_pages = 10
+        all_rows: list[dict] = []
+        total_count: int | None = None
+        last_page_count = 0
+        try:
+            for page in range(1, max_pages + 1):
+                payload = forge_get(
+                    connection, provider, path,
+                    {"page": page, "limit": page_size, "sort": "id", "order": "asc"},
+                )
+                if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+                    raise RepositoryHubError("Forge returned an invalid workflow job list.")
+                rows = [row for row in payload["jobs"] if isinstance(row, dict)]
+                last_page_count = len(rows)
+                all_rows.extend(rows)
+                raw_total = payload.get("total_count")
+                if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+                    total_count = raw_total
+                if total_count is not None and len(all_rows) >= total_count:
+                    break
+                if last_page_count < page_size:
+                    break
+            truncated = (
+                len(all_rows) < total_count if total_count is not None
+                else len(all_rows) >= max_pages * page_size and last_page_count == page_size
+            )
+            items = [{
+                "id": x.get("id"), "name": x.get("name"),
+                "status": x.get("status"), "conclusion": x.get("conclusion"),
+                "started_at": x.get("started_at"), "completed_at": x.get("completed_at"),
+                "html_url": x.get("html_url") or x.get("url"),
+                "steps": x.get("steps", []) if isinstance(x.get("steps"), list) else [],
+            } for x in all_rows]
+            return {
+                "items": items, "count": len(items),
+                "total_count": total_count, "truncated": truncated,
+            }
+        except RepositoryHubError as exc:
+            raise _map_error(exc) from None
     if provider != "github":
         raise HTTPException(501, "Job-level pipeline inspection is currently supported for GitHub Actions and GitLab.")
     connection = _forge_connection(request, p, provider)

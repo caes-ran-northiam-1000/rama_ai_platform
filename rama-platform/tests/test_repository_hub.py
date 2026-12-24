@@ -486,6 +486,85 @@ def test_gitlab_pipeline_jobs_route_uses_native_jobs_api(monkeypatch):
     )]
 
 
+@pytest.mark.parametrize("provider", ["gitea", "forgejo"])
+def test_gitea_and_forgejo_pipeline_jobs_route_uses_native_actions_api(monkeypatch, provider):
+    from rama_server.routers import repository_hub as routes
+
+    calls = []
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, selected_provider: {"token": selected_provider + "-token"},
+    )
+
+    def fake_get(connection, selected_provider, path, query=None):
+        calls.append((connection["token"], selected_provider, path, query))
+        if query["page"] == 1:
+            return {
+                "total_count": 101,
+                "jobs": [{
+                    "id": index + 1, "name": "test-" + str(index),
+                    "status": "success", "conclusion": "success",
+                    "started_at": "2026-12-25T01:00:00Z",
+                    "completed_at": "2026-12-25T01:01:00Z",
+                    "html_url": "https://forge.example/job/" + str(index + 1),
+                    "steps": [{"name": "pytest", "status": "success", "conclusion": "success"}],
+                } for index in range(100)],
+            }
+        return {
+            "total_count": 101,
+            "jobs": [{
+                "id": 101, "name": "final-check", "status": "failure",
+                "conclusion": "failure", "started_at": None, "completed_at": None,
+                "url": "https://forge.example/job/101",
+                "steps": [],
+            }],
+        }
+
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+    result = routes.forge_pipeline_jobs(provider, "team/demo", 55, None, None)
+
+    assert result["count"] == 101
+    assert result["total_count"] == 101
+    assert result["truncated"] is False
+    assert result["items"][0]["name"] == "test-0"
+    assert result["items"][0]["steps"][0]["name"] == "pytest"
+    assert result["items"][-1]["html_url"] == "https://forge.example/job/101"
+    assert calls == [
+        (
+            provider + "-token", provider,
+            "/repos/team/demo/actions/runs/55/jobs",
+            {"page": 1, "limit": 100, "sort": "id", "order": "asc"},
+        ),
+        (
+            provider + "-token", provider,
+            "/repos/team/demo/actions/runs/55/jobs",
+            {"page": 2, "limit": 100, "sort": "id", "order": "asc"},
+        ),
+    ]
+
+
+@pytest.mark.parametrize("provider", ["gitea", "forgejo"])
+def test_gitea_and_forgejo_pipeline_jobs_route_reports_page_cap(monkeypatch, provider):
+    from rama_server.routers import repository_hub as routes
+
+    monkeypatch.setattr(
+        routes, "_forge_connection",
+        lambda request, principal, selected_provider: {"token": "forge-token"},
+    )
+    def fake_get(connection, selected_provider, path, query=None):
+        return {"total_count": 1200, "jobs": [
+            {"id": (query["page"] - 1) * 100 + index + 1, "name": "job"}
+            for index in range(100)
+        ]}
+    monkeypatch.setattr(routes, "forge_get", fake_get)
+
+    result = routes.forge_pipeline_jobs(provider, "team/demo", 55, None, None)
+
+    assert result["count"] == 1000
+    assert result["total_count"] == 1200
+    assert result["truncated"] is True
+
+
 def test_pipeline_jobs_route_rejects_non_positive_ids():
     from fastapi import HTTPException
     from rama_server.routers import repository_hub as routes
