@@ -15,6 +15,39 @@ from rama_server.repository_hub import (
 )
 
 
+def test_forge_headers_apply_provider_auth_schemes_and_validate_tokens():
+    from rama_server.repository_hub import _forge_headers
+
+    token = "a-valid-test-token"
+    assert _forge_headers("gitlab", token)["PRIVATE-TOKEN"] == token
+    assert _forge_headers("bitbucket", token)["Authorization"] == "Bearer " + token
+    assert _forge_headers("gitea", token)["Authorization"] == "token " + token
+    assert _forge_headers("forgejo", token)["Authorization"] == "token " + token
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "too-short",
+        "a" * 8193,
+        "valid-token-with-newline\\n",
+        "valid-token-with-del\\x7f",
+    ],
+)
+def test_forge_headers_reject_invalid_legacy_or_corrupted_tokens(token):
+    from rama_server.repository_hub import _forge_headers
+
+    with pytest.raises(RepositoryHubError, match="invalid control characters|empty, too long"):
+        _forge_headers("gitea", token)
+
+
+def test_forge_headers_reject_unknown_provider():
+    from rama_server.repository_hub import _forge_headers
+
+    with pytest.raises(RepositoryHubError, match="Unsupported forge provider"):
+        _forge_headers("unknown", "a-valid-test-token")
+
+
 def test_forge_credentials_are_encrypted_and_user_scoped(tmp_path):
     db = tmp_path / "forges.sqlite3"
     store = ForgeConnectionStore(db, "test-secret", allowed_hosts=["git.example.test"])

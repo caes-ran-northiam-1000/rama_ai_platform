@@ -188,9 +188,14 @@ class ForgeConnectionStore:
 
 
 def _forge_headers(provider: str, token: str) -> dict[str, str]:
-    auth = FORGE_PROVIDERS[provider]["auth"]
+    """Build provider auth headers only from a validated token and known adapter."""
+    spec = FORGE_PROVIDERS.get(provider)
+    if spec is None:
+        raise RepositoryHubError("Unsupported forge provider.")
+    safe_token = ForgeConnectionStore.validate_token(token)
+    auth = spec["auth"]
     header = {"private-token": "PRIVATE-TOKEN", "bearer": "Authorization", "token": "Authorization"}[auth]
-    value = token if auth == "private-token" else ("Bearer " if auth == "bearer" else "token ") + token
+    value = safe_token if auth == "private-token" else ("Bearer " if auth == "bearer" else "token ") + safe_token
     return {"Accept": "application/json", "User-Agent": "Rama-Repository-Hub/1",
             "Authorization" if header == "Authorization" else header: value}
 
