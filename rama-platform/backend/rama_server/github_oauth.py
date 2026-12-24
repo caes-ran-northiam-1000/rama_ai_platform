@@ -123,15 +123,13 @@ def _validated_repo_path(api_path: str) -> str:
         raise GitHubOAuthError("Only GitHub repository API paths are allowed.", status_code=400)
     decoded = unquote(parts.path)
     segments = decoded.split("/")
+    import re
     if (len(segments) < 4 or segments[1] != "repos"
-            or not segments[2] or not segments[3]
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", segments[2])
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", segments[3])
             or any(part in {".", ".."} for part in segments)
             or "\\" in decoded or any(ord(ch) < 32 for ch in decoded)):
         raise GitHubOAuthError("The repository API path is invalid.", status_code=400)
-    # Repository deletion is intentionally excluded from the general API
-    # bridge, even if a future token has a wider scope.
-    if len(segments) == 4 and segments[1] == "repos":
-        return "/".join(segments)
     return parts.path
 
 
@@ -142,6 +140,8 @@ def github_repository_request(access_token: str, method: str, api_path: str,
     if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
         raise GitHubOAuthError("Unsupported GitHub API method.", status_code=400)
     path = _validated_repo_path(api_path)
+    if method == "DELETE" and len(path.rstrip("/").split("/")) == 4:
+        raise GitHubOAuthError("Deleting repositories through the Rama integration is disabled.", status_code=403)
     if method in {"POST", "PUT", "PATCH"} and body is not None and not isinstance(body, dict):
         raise GitHubOAuthError("The GitHub API request body must be a JSON object.", status_code=400)
     query_values: dict[str, str] = {}
