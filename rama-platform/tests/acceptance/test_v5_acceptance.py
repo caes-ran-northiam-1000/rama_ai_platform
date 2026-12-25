@@ -155,11 +155,15 @@ CAPABILITIES: tuple[Capability, ...] = (
         wp="WP-17",
         modules=("rama_server.v5.verification",),
         flags=("v5.evidence_verification",),
-        proofs=("tests/test_v5_wp17.py",),
-        status="library",
-        notes="Advisory verifier library; consumed by the research verify "
-              "stage. Flag v5.evidence_verification is registered for the "
-              "future HTTP surface — no dedicated endpoint yet.",
+        wiring=(("backend/rama_server/routers/v4_research.py",
+                 ("def _answer_verifier", "v5.evidence_verification",
+                  "answer_verifier=_answer_verifier(request)")),),
+        proofs=("tests/test_v5_wp17.py",
+                "tests/test_v5_verification_wiring.py"),
+        notes="Integrated into V5 research mission results behind the "
+              "v5.evidence_verification flag. Output remains explicitly "
+              "advisory; the rule-based lexical method is not semantic "
+              "entailment or a truth guarantee. No standalone endpoint.",
     ),
     Capability(
         id="wp18-research-missions",
