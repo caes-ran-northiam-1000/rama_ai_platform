@@ -1,10 +1,10 @@
 """V5 agent-registry tests — ``AgentRegistry`` unit + ``/api/v5/agent-catalog``.
 
-Unit coverage: derived states (registered/available/busy/degraded/
-quarantined/disabled/unavailable), versioned profile pinning, idempotent
-re-registration and durable-supervisor adoption. API coverage: flag
-gating (404 while ``v5.agent_registry`` off), auth (401 anonymous, 403
-API key without ``knowledge:read``), list + detail payloads.
+Unit coverage: derived agent states, versioned profile pins, idempotent
+re-registration, and durable-supervisor adoption. API coverage: flag
+gating, admin-only operational inventory (including API-key scope and
+non-admin escalation denial), and member-safe discovery with a scoped
+read-only API-key contract.
 """
 from __future__ import annotations
 
@@ -354,8 +354,11 @@ def test_member_discovery_preserves_auth_then_hides_flag_off_surface(tmp_path):
         user = register(c, "agent-discovery-off")
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 404, response.text
-        # The admin inventory follows the same flag-off posture before RBAC.
+        # Both operational and registry inventories stay absent while
+        # their feature flag is off, before any role check is evaluated.
         assert user.req("GET", "/api/v5/agents").status_code == 404
+        assert user.req("GET", "/api/v5/agent-catalog").status_code == 404
+        assert user.req("GET", "/api/v5/agent-catalog/worker-1").status_code == 404
 
 
 def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch):
@@ -414,6 +417,36 @@ def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch
             }],
         }
         assert "internal_secret" not in response.text
+
+
+def test_member_discovery_requires_knowledge_read_scope_for_api_keys(tmp_path):
+    with _client(tmp_path, enabled=True) as c:
+        register(c, "agent-discovery-key-bootstrap-admin")
+        member = register(c, "agent-discovery-key-member")
+
+        chat_key = member.req(
+            "POST", "/api/account/api-keys",
+            json={"name": "chat-only", "scopes": ["chat"]},
+        ).json()["key"]
+        c.cookies.clear()
+        response = c.get(
+            "/api/v5/agents/discovery",
+            headers={"Authorization": f"Bearer {chat_key}"},
+        )
+        assert response.status_code == 403
+
+        read_key = member.req(
+            "POST", "/api/account/api-keys",
+            json={"name": "agent-discovery-read", "scopes": ["knowledge:read"]},
+        ).json()["key"]
+        c.cookies.clear()
+        response = c.get(
+            "/api/v5/agents/discovery",
+            headers={"Authorization": f"Bearer {read_key}"},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["agents"] == []
+        assert response.json()["profiles"]
 
 
 def test_member_discovery_reports_503_only_when_enabled_runtime_is_unavailable(
