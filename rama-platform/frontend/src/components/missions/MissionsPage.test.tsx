@@ -102,12 +102,15 @@ describe('MissionsPage', () => {
 
   it('disables launch when no capability is available and explains the fix', async () => {
     mocks.missions.capabilities.mockResolvedValue({
-      ok: true, value: [{ ref: 'agent:none', agent_type: 'agent',
-        version: '1', description: 'Unavailable', capabilities: [], available: false }],
+      ok: true, value: [{ ref: 'engineering@1.0.0', agent_type: 'engineering',
+        version: '1.0.0', description: 'Unavailable', capabilities: [],
+        available: false, availability_reason: 'implementation_missing' }],
     })
     render(<MissionsPage />)
     fireEvent.click(screen.getByRole('button', { name: '+ New mission' }))
-    expect(await screen.findByText(/No usable capability is available/)).toBeInTheDocument()
+    expect(await screen.findByText(/No runnable capability is currently available/)).toBeInTheDocument()
+    expect(screen.getByText(/not launchable because no production implementation is wired yet: engineering/))
+      .toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review & launch' })).toBeDisabled()
   })
 
