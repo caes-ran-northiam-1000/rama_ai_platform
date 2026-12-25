@@ -40,6 +40,70 @@ def test_list_user_repositories_rejects_invalid_page():
         list_user_repositories("github-token", page=101)
 
 
+
+def test_github_repositories_exposes_pages_and_exact_permission_data(app_factory, monkeypatch):
+    with TestClient(app_factory()) as client:
+        user = register(client, "github-repository-page")
+        calls = []
+        monkeypatch.setattr(
+            github_integration,
+            "_access_token",
+            lambda request, user_id: calls.append(user_id) or "github-token",
+        )
+        monkeypatch.setattr(
+            github_integration,
+            "list_user_repositories",
+            lambda token, page=1: (
+                [
+                    {
+                        "id": 7,
+                        "name": "demo",
+                        "full_name": "team/demo",
+                        "permissions": {
+                            "admin": True,
+                            "maintain": False,
+                            "push": True,
+                            "triage": False,
+                            "pull": True,
+                        },
+                    },
+                    {
+                        "id": 8,
+                        "name": "external",
+                        "full_name": "other/external",
+                        "permissions": None,
+                    },
+                ],
+                page == 2,
+            ),
+        )
+
+        response = user.req("GET", "/api/integrations/github/repositories?page=2")
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["page"] == 2
+        assert payload["count"] == 2
+        assert payload["has_more"] is True
+        assert payload["repositories"][0]["permissions"] == {
+            "admin": True, "maintain": False, "push": True, "triage": False, "pull": True,
+        }
+        assert payload["repositories"][1]["permissions"] is None
+        assert calls == [user.data["user_id"]]
+
+
+def test_github_repositories_rejects_out_of_range_page_before_token_access(app_factory, monkeypatch):
+    with TestClient(app_factory()) as client:
+        user = register(client, "github-invalid-repository-page")
+        monkeypatch.setattr(
+            github_integration,
+            "_access_token",
+            lambda *args: (_ for _ in ()).throw(AssertionError("token must not be requested")),
+        )
+        for page in (0, 101):
+            response = user.req("GET", f"/api/integrations/github/repositories?page={page}")
+            assert response.status_code == 422, response.text
+
+
 def _make_device_flow_ready(client, user_id: str) -> None:
     with client.app.state.platform.connect() as connection:
         connection.execute(
