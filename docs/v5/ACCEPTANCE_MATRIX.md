@@ -36,7 +36,7 @@ Status vocabulary follows `RAMA_V5_INTEGRATION_ACCEPTANCE_FRAMEWORK.md`:
 | `wp21-data-compute` | Tabular computation jobs — allowlisted ops + provenance manifests (no arbitrary code) | WP-21 | `v5.compute.*` | `v5.data_compute` | `/api/v5/compute/ops|run|runs/{id}` (durable `v5.compute_run` job when `sydney_jobs_v1` on) | `tests/test_v5_wp21_compute.py`, `tests/test_v5_compute_api.py` | integrated |
 | `wp22-eng-workspace` | Software-engineering workspace — repo intel + approval-gated patch proposals | WP-22 | `v5.eng.*` | `v5.eng_workspace`, `v5.eng_isolated_exec` | `/api/v5/eng/repos*`, `/api/v5/eng/patches*`, `/api/v5/eng/approvals*` | `tests/test_v5_wp22_eng.py`, `tests/test_v5_wp22_isolation.py` | integrated |
 | `execution-spine` | Execution spine — task graph dispatch, checkpoints, idempotency, job adapter over Sydney JobStore | spine | `v5.execution.*`, `v5.task_runtime` | `v5.task_runtime_v2` | `/api/v5/tasks*`; `DispatchRun` → Sydney `JobStore` (`v5.task` jobs) | `tests/execution/`, `tests/test_v5_wp05.py`, `tests/test_v5_p5_job_adopt.py` | integrated |
-| `agents-runtime` | Agent runtime — catalog, profiles, routing, delegation, handoff, supervisor leases/quarantine | spine | `v5.agents.*` | — (library; rides execution spine) | `v5.tools.gateway` satisfies the `ToolGateway` port | `tests/agents/`, `tests/test_v4_agent_run_security.py` | library |
+| `agents-runtime` | Integrated agents — catalog, production implementations, principal-bound mission dispatch, member-safe discovery | spine | `v5.agents.*`, `v5.execution.task_handler`, agent/mission routers | `v5.resource_contracts`, `v5.agent_runtime`, `v5.agent_registry`, `v5.task_runtime_v2` | `/api/v5/missions/capabilities`, `/api/v5/agents/discovery`, admin-only `/api/v5/agents*` and `/api/v5/agent-catalog*`; production provider → worker → Sydney job handler | `tests/agents/`, `tests/test_v5_agent_registry.py`, `tests/test_v5_missions_p10_http.py`, `tests/test_v5_e2e_mission_agent.py` | integrated |
 | `boundary-contracts` | Boundary contract layer — URN/resource validation helpers over `v5.contracts` + `v5.resources` | foundation | `v5.boundary`, `v5.contracts`, `v5.resources` | `v5.resource_contracts` | validation layer over contracts/resources | `tests/test_v5_boundary.py`, `test_v5_wp01.py`, `test_v5_wp01r.py`, `test_v5_wp02.py`, `test_v5_wp03.py` | library |
 | `citations-resolution` | Repeatable authorized citation resolution — `GET /api/v5/citations/{cite_id}` → ResolvedCitation | WP-15 | `v5.index_service` | `v5.citations`, `v5.claim_evidence` | `GET /api/v5/citations/{cite_id}` | `tests/test_v5_citations.py` | integrated |
 | `evidence-lineage` | Evidence lineage — resolve evidence refs across intake snapshots, imported chunks and URNs; consistency auditor | WP-16 | `v5.evidence.lineage`, `v5.evidence.audit` | `v5.claim_evidence` | service layer; auditor flags cross-domain violations | `tests/test_v5_evidence_lineage.py`, `test_v5_p2_provenance.py`, `test_v5_p2_authz.py` | integrated |
@@ -52,9 +52,16 @@ Status vocabulary follows `RAMA_V5_INTEGRATION_ACCEPTANCE_FRAMEWORK.md`:
   registry contract (registered + default OFF + kill switch), not the repo's
   current enablement — enabling is an ops decision per environment.
 - **Dependency chain**: `v5.resource_contracts` is the Phase-1 foundation;
-  `provider_gateway`, `task_runtime_v2`, `research_missions`,
-  `data_compute`, `context_memory`, `citations`, `evidence_verification` all
-  declare it in `depends_on`, so they cannot be effective while it is off.
+  `provider_gateway`, `task_runtime_v2`, `agent_runtime`,
+  `agent_registry`, `research_missions`, `data_compute`, `context_memory`,
+  `citations` and `evidence_verification` declare it in their dependency
+  chain, so they cannot be effective while it is off.
+- **Agent capability truth**: mission capability discovery checks the actual
+  production worker implementation provider as well as catalog registration
+  and supervisor availability. Profiles without runnable implementations
+  remain visible but unavailable; they cannot be launched by bypassing the UI.
+  The operational inventory is admin-only; ordinary members receive the
+  sanitized discovery projection.
 - **Cross-cutting gates**: research/compute/intake durable runs additionally
   ride `sydney_jobs_v1` (Sydney job runtime) and `sydney_connector_sync_v1`
   for connector sync — outside the V5 flag registry.
