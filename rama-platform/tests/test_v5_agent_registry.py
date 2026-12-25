@@ -402,8 +402,8 @@ def test_member_discovery_reports_503_only_when_enabled_runtime_is_unavailable(
 
 
 
-def test_registry_persists_across_app_restarts(tmp_path):
-    """SQLiteAgentStore: supervisor state survives a new app instance."""
+def test_registry_rehydrates_across_app_restarts_and_closes_store(tmp_path):
+    """The HTTP catalog must restore durable registrations without manual reseeding."""
     s = _settings(tmp_path, True)
     with TestClient(create_app(s, frontend_dist=tmp_path / "nodist")) as c1:
         register(c1, "regpersist")
@@ -412,14 +412,16 @@ def test_registry_persists_across_app_restarts(tmp_path):
             "durable-1", agent_type="validator")
         c1.app.state.v5_agent_registry.supervisor.heartbeat("durable-1")
 
-    # second app over the SAME data_root -> same sqlite file
     s2 = _settings(tmp_path, True)
+    store2 = None
     with TestClient(create_app(s2, frontend_dist=tmp_path / "nodist")) as c2:
-        r = register(c2, "regpersist2")
-        # catalog is in-memory: re-register adopts the durable record
-        c2.get("/api/v5/agent-catalog")
-        reg2 = c2.app.state.v5_agent_registry
-        reg2.register_agent("durable-1", agent_type="validator")
-        body = r.req("GET", "/api/v5/agent-catalog").json()
+        user = register(c2, "regpersist2")
+        body = user.req("GET", "/api/v5/agent-catalog").json()
+        store2 = c2.app.state.v5_agent_registry_store
         states = {a["agent_id"]: a["state"] for a in body["agents"]}
         assert states["durable-1"] == "available"
+        assert body["total"] == 1
+
+    assert store2 is not None
+    with pytest.raises(RuntimeError, match="closed"):
+        store2.get("durable-1")
