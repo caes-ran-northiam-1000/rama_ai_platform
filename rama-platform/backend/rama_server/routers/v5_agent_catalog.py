@@ -1,10 +1,9 @@
 """V5 agent-catalog HTTP surface (registry discovery; distinct from /api/v5/agents runtime health) — ``GET /api/v5/agent-catalog[/{agent_id}]``.
 
-Read-only discovery over the unified :class:`AgentRegistry` view
-(catalog registrations × supervisor health). Flag-gated by
-``v5.agent_registry`` (404 while off — flags gate availability, never
-authz); every route still requires a principal with ``knowledge:read``
-for API keys (session users unaffected).
+Admin-only operational inventory over the unified :class:`AgentRegistry`
+view (catalog registrations × supervisor health). Flag-gated by
+``v5.agent_registry`` (404 while off before role checks). Member-safe,
+sanitized discovery is provided separately by ``/api/v5/agents/discovery``.
 
 The registry is built lazily on first use and cached on
 ``app.state.v5_agent_registry``: the catalog is in-memory (profiles from
@@ -22,7 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..security import Principal, require_scope
+from ..security import Principal, require_admin, require_user, require_verified
 from ..v5.agents.catalog import UnknownAgentError
 from ..v5.agents.default_profiles import iter_default_profiles
 from ..v5.agents.registry import AgentRegistry
@@ -34,7 +33,6 @@ log = logging.getLogger("rama.v5.agents")
 router = APIRouter(prefix="/api/v5/agent-catalog", tags=["v5-agents"])
 
 REGISTRY_FLAG = "v5.agent_registry"
-read_dep = require_scope("knowledge:read")
 _REGISTRY_INIT_LOCK = Lock()
 
 
@@ -46,6 +44,13 @@ def require_registry(request: Request) -> None:
     """404 while the flag is off (same posture as other v5 surfaces)."""
     if not _flag_on(request):
         raise HTTPException(404, "Not found.")
+
+
+def require_registry_admin(request: Request) -> Principal:
+    """Auth → flag → verified admin; inventory metadata is never member-wide."""
+    principal = require_user(request)
+    require_registry(request)
+    return require_admin(require_verified(principal))
 
 
 def agent_registry(request: Request) -> AgentRegistry:
@@ -105,7 +110,7 @@ def _list_payload(registry: AgentRegistry) -> dict[str, Any]:
 
 @router.get("")
 def list_agents(request: Request,
-                p: Principal = Depends(read_dep)) -> dict[str, Any]:
+                p: Principal = Depends(require_registry_admin)) -> dict[str, Any]:
     """All registered agents with derived ``state`` + ``load``."""
     require_registry(request)
     return _list_payload(agent_registry(request))
