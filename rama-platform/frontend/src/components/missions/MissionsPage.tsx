@@ -329,6 +329,8 @@ export default function MissionsPage() {
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const listRequest = useRef(0)
   const capOptions = useMemo(() => caps ?? [], [caps])
+  const implementationMissing = capOptions.filter(
+    capability => capability.availability_reason === 'implementation_missing')
   const capLabel = (ref: string) => {
     const c = capOptions.find(x => x.ref === ref)
     return c ? `${c.agent_type} — ${c.description || c.ref}` : ref
@@ -814,9 +816,13 @@ export default function MissionsPage() {
               Capability discovery failed: {capsError}
               <button className="link-btn" onClick={() => void loadCapabilities()}>Retry</button>
             </div>}
+            {implementationMissing.length > 0 && (
+              <div className="notice">
+                These registered profiles are not launchable because no production implementation is wired yet: {implementationMissing.map(c => c.agent_type).join(', ')}. They stay out of the launch picker until their execution adapters are shipped.
+              </div>)}
             {caps && capOptions.every(c => !c.available) && (
               <div className="notice error">
-                No usable capability is available, so launch is disabled. Start or register an agent with a compatible profile, then retry.
+                No runnable capability is currently available, so launch is disabled. Register a healthy agent for a supported profile, then retry.
               </div>)}
             {agentsLoading && <div className="muted">Checking registered agents…</div>}
             {agentsError && <div className="notice error">
