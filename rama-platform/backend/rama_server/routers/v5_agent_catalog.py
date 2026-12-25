@@ -47,7 +47,7 @@ def require_registry(request: Request) -> None:
 
 
 def agent_registry(request: Request) -> AgentRegistry:
-    """Cached ``AgentRegistry`` over catalog + sqlite-backed supervisor."""
+    """Cached, rehydrated AgentRegistry over the durable supervisor store."""
     registry = getattr(request.app.state, "v5_agent_registry", None)
     if registry is None:
         store = SQLiteAgentStore(
@@ -57,6 +57,22 @@ def agent_registry(request: Request) -> AgentRegistry:
             profile_sources=[iter_default_profiles],
             store=store,
         )
+        # Supervisor rows are the durable source of registration pins and
+        # health. Rebuild the process-local catalog on first request so a
+        # restart does not make persisted agents disappear from discovery.
+        for record in registry.supervisor.list_agents():
+            try:
+                registry.register_agent(
+                    record.agent_id,
+                    record.profile_key,
+                    **dict(record.metadata or {}),
+                )
+            except Exception as exc:  # noqa: BLE001 - stale profile fails closed
+                log.warning(
+                    "agent-catalog rehydration skipped %r: %s",
+                    record.agent_id, exc,
+                )
+        request.app.state.v5_agent_registry_store = store
         request.app.state.v5_agent_registry = registry
     return registry
 
