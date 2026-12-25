@@ -305,7 +305,7 @@ def test_api_key_scope_enforced(tmp_path):
         member = register(c, "regkey-member")
         member_key = member.req(
             "POST", "/api/account/api-keys",
-            json={"name": "cannot-escalate", "scopes": ["admin"]},
+            json={"name": "read-only-member", "scopes": ["knowledge:read"]},
         ).json()["key"]
         c.cookies.clear()
         member_auth = {"Authorization": f"Bearer {member_key}"}
@@ -313,6 +313,14 @@ def test_api_key_scope_enforced(tmp_path):
         assert c.get(
             "/api/v5/agent-catalog/worker-1", headers=member_auth,
         ).status_code == 403
+
+        # The account API also refuses to mint an admin-scoped key for a
+        # non-admin, preventing privilege escalation before key use.
+        elevation = member.req(
+            "POST", "/api/account/api-keys",
+            json={"name": "cannot-escalate", "scopes": ["admin"]},
+        )
+        assert elevation.status_code == 403
 
 
 def test_list_and_detail_endpoints(tmp_path):
