@@ -7,7 +7,7 @@ import time
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..github_oauth import (
@@ -295,15 +295,24 @@ def github_device_cancel(body: DevicePollBody, request: Request,
 
 
 @router.get("/repositories", dependencies=[Depends(rate_limit("github_repositories", "api_rate_per_minute"))])
-def github_repositories(request: Request, p: Principal = Depends(session_only)) -> dict:
+def github_repositories(
+    request: Request,
+    page: int = Query(default=1, ge=1, le=100),
+    p: Principal = Depends(session_only),
+) -> dict:
+    """List one bounded page and preserve GitHub's per-repository access data."""
     token = _access_token(request, p.user_id)
     try:
-        items, has_more = list_user_repositories(token)
+        items, has_more = list_user_repositories(token, page=page)
     except GitHubOAuthError as exc:
         raise _oauth_error(exc) from None
     safe_items = []
     for item in items:
-        permissions = item.get("permissions") if isinstance(item.get("permissions"), dict) else {}
+        raw_permissions = item.get("permissions")
+        permissions = (
+            {key: bool(raw_permissions.get(key)) for key in ("admin", "maintain", "push", "triage", "pull")}
+            if isinstance(raw_permissions, dict) else None
+        )
         safe_items.append({
             "id": item.get("id"),
             "name": item.get("name"),
@@ -314,9 +323,9 @@ def github_repositories(request: Request, p: Principal = Depends(session_only)) 
             "default_branch": item.get("default_branch"),
             "updated_at": item.get("updated_at"),
             "pushed_at": item.get("pushed_at"),
-            "permissions": {key: bool(permissions.get(key)) for key in ("admin", "maintain", "push", "triage", "pull")},
+            "permissions": permissions,
         })
-    return {"repositories": safe_items, "count": len(safe_items), "has_more": has_more}
+    return {"repositories": safe_items, "count": len(safe_items), "has_more": has_more, "page": page}
 
 
 @router.post("/request", dependencies=[Depends(rate_limit("github_api", "api_rate_per_minute"))])
