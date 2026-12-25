@@ -439,3 +439,31 @@ def test_acceptance_matrix_doc_covers_all() -> None:
     # sanity: the doc must carry the required columns
     for col in ("Capability", "Proof test", "Flag", "Status"):
         assert col in text, f"ACCEPTANCE_MATRIX.md missing column {col!r}"
+
+
+
+def test_acceptance_matrix_status_and_proofs_match_catalog() -> None:
+    """Prevent the executable catalog and published matrix from drifting."""
+    text = MATRIX_DOC.read_text(encoding="utf-8")
+    rows: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        if not line.startswith("| `"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split(" | ")]
+        if len(cells) != 8:
+            continue
+        capability_id = cells[0].strip("`")
+        rows[capability_id] = cells
+
+    assert set(rows) == set(CAPABILITY_IDS), (
+        "acceptance matrix rows must match the executable capability catalog")
+
+    for cap in CAPABILITIES:
+        row = rows[cap.id]
+        assert row[7] == cap.status, (
+            f"{cap.id}: matrix status {row[7]!r} != executable status {cap.status!r}")
+        proof_cell = row[6]
+        for proof in cap.proofs:
+            proof_name = Path(proof).name
+            assert proof_name in proof_cell, (
+                f"{cap.id}: proof {proof!r} is missing from the matrix")
