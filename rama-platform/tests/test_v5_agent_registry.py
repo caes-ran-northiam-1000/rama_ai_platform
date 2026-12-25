@@ -9,6 +9,7 @@ API key without ``knowledge:read``), list + detail payloads.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from fastapi.testclient import TestClient
 from conftest import register
 from rama_server.app import create_app
 from rama_server.settings import load_settings
+from rama_server.routers import v5_agents
 from rama_server.v5.agents.catalog import (
     UnknownAgentError,
 )
@@ -51,8 +53,9 @@ def _settings(tmp_path: Path, enabled: bool):
            "model": {"backend": "echo", "embedding_model": "echo-hash-64"},
            "server": {"allowed_hosts": ["testserver", "127.0.0.1", "localhost"]},
            "v5": {"agent_registry_v1": enabled,
-                  # depends_on v5.resource_contracts — enable the dep or the
-                  # flag resolves off (404).
+                  "agent_runtime_v1": enabled,
+                  # Agent runtime and registry both depend on resource
+                  # contracts; enable the dependency for the on-state.
                   "resource_contracts_v1": enabled}}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     return load_settings(tmp_path / "config.json", tmp_path)
@@ -311,6 +314,84 @@ def test_list_and_detail_endpoints(tmp_path):
         assert r.json()["supervisor_health"] == "available"
 
         assert u.req("GET", "/api/v5/agent-catalog/ghost").status_code == 404
+
+
+
+# ------------------------------------------------ member agent discovery API
+
+
+def test_member_discovery_preserves_auth_then_hides_flag_off_surface(tmp_path):
+    with _client(tmp_path, enabled=False) as c:
+        assert c.get("/api/v5/agents/discovery").status_code == 401
+        user = register(c, "agent-discovery-off")
+        response = user.req("GET", "/api/v5/agents/discovery")
+        assert response.status_code == 404, response.text
+
+
+def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch):
+    with _client(tmp_path, enabled=True) as c:
+        user = register(c, "agent-discovery-on")
+        runtime = SimpleNamespace(
+            catalog=SimpleNamespace(
+                list_agents=lambda: [
+                    SimpleNamespace(
+                        agent_id="worker-1",
+                        profile_key="researcher@1.0.0",
+                        metadata={"internal_secret": "must-not-leak"},
+                    )
+                ],
+                list_profiles=lambda: [
+                    SimpleNamespace(
+                        profile_key="researcher@1.0.0",
+                        agent_type="researcher",
+                        capabilities={"knowledge.search", "source.get"},
+                        tool_ids={"context.retrieve"},
+                    )
+                ],
+            ),
+            supervisor=SimpleNamespace(
+                health=lambda _agent_id: SimpleNamespace(value="available"),
+            ),
+        )
+        monkeypatch.setattr(
+            v5_agents.composition,
+            "get_agent_runtime",
+            lambda _state: runtime,
+        )
+
+        response = user.req("GET", "/api/v5/agents/discovery")
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload == {
+            "agents": [{
+                "agent_id": "worker-1",
+                "profile_key": "researcher@1.0.0",
+                "health": "available",
+            }],
+            "profiles": [{
+                "profile_key": "researcher@1.0.0",
+                "agent_type": "researcher",
+                "capabilities": ["knowledge.search", "source.get"],
+                "tool_ids": ["context.retrieve"],
+            }],
+        }
+        assert "internal_secret" not in response.text
+
+
+def test_member_discovery_reports_503_only_when_enabled_runtime_is_unavailable(
+    tmp_path, monkeypatch,
+):
+    with _client(tmp_path, enabled=True) as c:
+        user = register(c, "agent-discovery-unavailable")
+        monkeypatch.setattr(
+            v5_agents.composition,
+            "get_agent_runtime",
+            lambda _state: None,
+        )
+        response = user.req("GET", "/api/v5/agents/discovery")
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Agent runtime unavailable."
+
 
 
 def test_registry_persists_across_app_restarts(tmp_path):
