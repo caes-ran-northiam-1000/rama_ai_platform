@@ -285,7 +285,7 @@ def test_api_key_scope_enforced(tmp_path):
                      ).json()["key"]
         assert c.get("/api/v5/agent-catalog",
                      headers={"Authorization": f"Bearer {key2}"}
-                     ).status_code == 200
+                     ).status_code == 403
 
 
 def test_list_and_detail_endpoints(tmp_path):
@@ -367,6 +367,7 @@ def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch
         # A verified ordinary member may discover safe profile data but
         # cannot read the operational inventory endpoint.
         assert user.req("GET", "/api/v5/agents").status_code == 403
+        assert user.req("GET", "/api/v5/agent-catalog").status_code == 403
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 200, response.text
         payload = response.json()
