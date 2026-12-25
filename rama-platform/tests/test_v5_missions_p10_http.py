@@ -78,21 +78,25 @@ def _add_member(tmp_path, org_id, actor_id, user_id, role):
         svc._connection.close()  # noqa: SLF001
 
 
-def _register_capability(app) -> str:
-    """Register one dispatchable agent so capability resolution succeeds."""
+def _register_profile(app, profile_key: str, agent_id: str):
+    """Register one concrete profile in both catalog and durable supervisor."""
     rt = get_agent_runtime(app.state)
     assert rt is not None, "agent runtime should build with flag on"
-    prof = rt.catalog.list_profiles()[0]
-    agent_id = "e2e-agent-1"
     try:
-        rt.supervisor.register(agent_id, prof.profile_key)
+        rt.supervisor.register(agent_id, profile_key)
     except Exception:
         pass  # already registered on repeat calls
     try:
-        rt.catalog.register_agent(agent_id, prof.profile_key)
+        rt.catalog.register_agent(agent_id, profile_key)
     except Exception:
         pass
-    return prof.profile_key
+    return profile_key
+
+
+def _register_capability(app) -> str:
+    """Register a profile with a shipped production implementation."""
+    return _register_profile(
+        app, "researcher@1.0.0", "e2e-agent-1")
 
 
 def _create_body(project_id=None, scope_type="personal", mid=None,
@@ -182,10 +186,37 @@ def test_capabilities_endpoint_member_safe(tmp_path):
         assert items, "expected at least one capability"
         for it in items:
             assert set(it) <= {"ref", "agent_type", "version", "description",
-                               "capabilities", "available"}
+                               "capabilities", "available", "availability_reason"}
             assert "agent_id" not in it
         # an available capability exists after registration
         assert any(i["available"] for i in items)
+
+
+def test_registered_profile_without_implementation_is_not_launchable(tmp_path):
+    app = _app(tmp_path)
+    with TestClient(app) as c:
+        _register_profile(app, "engineering@1.0.0", "engineer-only")
+        researcher_ref = _register_capability(app)
+        alice = register(c, "m10implementation")
+
+        response = alice.req("GET", "/api/v5/missions/capabilities")
+        assert response.status_code == 200, response.text
+        items = {item["agent_type"]: item
+                 for item in response.json()["items"]}
+
+        assert items["researcher"]["available"] is True
+        assert items["researcher"]["availability_reason"] is None
+        assert items["engineering"]["available"] is False
+        assert items["engineering"]["availability_reason"] == "implementation_missing"
+
+        # The backend enforces the same rule even if a caller bypasses the
+        # UI and submits a registered-but-unimplemented profile directly.
+        response = alice.req(
+            "POST", "/api/v5/missions",
+            json=_create_body(cap="engineering@1.0.0"),
+        )
+        assert response.status_code == 422, response.text
+        assert researcher_ref == "researcher@1.0.0"
 
 
 def test_unknown_capability_rejected(tmp_path):
