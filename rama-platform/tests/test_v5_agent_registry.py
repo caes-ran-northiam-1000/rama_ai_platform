@@ -274,18 +274,45 @@ def test_requires_auth(tmp_path):
 
 def test_api_key_scope_enforced(tmp_path):
     with _client(tmp_path, enabled=True) as c:
-        u = register(c, "regkey")
-        key = u.req("POST", "/api/account/api-keys",
-                    json={"name": "k", "scopes": ["chat"]}).json()["key"]
+        admin = register(c, "regkey")  # first account is the bootstrap admin
+
+        for name, scopes in (
+            ("chat-only", ["chat"]),
+            ("read-only", ["knowledge:read"]),
+        ):
+            key = admin.req(
+                "POST", "/api/account/api-keys",
+                json={"name": name, "scopes": scopes},
+            ).json()["key"]
+            c.cookies.clear()
+            auth = {"Authorization": f"Bearer {key}"}
+            assert c.get("/api/v5/agent-catalog", headers=auth).status_code == 403
+            assert c.get(
+                "/api/v5/agent-catalog/worker-1", headers=auth,
+            ).status_code == 403
+
+        admin_key = admin.req(
+            "POST", "/api/account/api-keys",
+            json={"name": "admin-inventory", "scopes": ["admin"]},
+        ).json()["key"]
         c.cookies.clear()
-        auth = {"Authorization": f"Bearer {key}"}
-        assert c.get("/api/v5/agent-catalog", headers=auth).status_code == 403
-        key2 = u.req("POST", "/api/account/api-keys",
-                     json={"name": "k2", "scopes": ["knowledge:read"]}
-                     ).json()["key"]
-        assert c.get("/api/v5/agent-catalog",
-                     headers={"Authorization": f"Bearer {key2}"}
-                     ).status_code == 403
+        admin_auth = {"Authorization": f"Bearer {admin_key}"}
+        assert c.get("/api/v5/agent-catalog", headers=admin_auth).status_code == 200
+        assert c.get(
+            "/api/v5/agent-catalog/worker-1", headers=admin_auth,
+        ).status_code == 404
+
+        member = register(c, "regkey-member")
+        member_key = member.req(
+            "POST", "/api/account/api-keys",
+            json={"name": "cannot-escalate", "scopes": ["admin"]},
+        ).json()["key"]
+        c.cookies.clear()
+        member_auth = {"Authorization": f"Bearer {member_key}"}
+        assert c.get("/api/v5/agent-catalog", headers=member_auth).status_code == 403
+        assert c.get(
+            "/api/v5/agent-catalog/worker-1", headers=member_auth,
+        ).status_code == 403
 
 
 def test_list_and_detail_endpoints(tmp_path):
