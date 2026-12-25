@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { rama } from '../../lib/api/ramaAdapter'
+import { getGitHubRepositoryAccess, type GitHubRepositoryPermissions } from './githubRepositoryAccess'
 
 type GitHubAccount = {
   login?: string
@@ -44,10 +45,15 @@ type GitHubRepository = {
   html_url: string
   default_branch?: string
   updated_at?: string
-  permissions?: { admin?: boolean; maintain?: boolean; push?: boolean; triage?: boolean; pull?: boolean }
+  permissions?: GitHubRepositoryPermissions | null
 }
 
-type RepositoryResponse = { repositories: GitHubRepository[]; count: number; has_more: boolean }
+type RepositoryResponse = {
+  repositories: GitHubRepository[]
+  count: number
+  has_more: boolean
+  page: number
+}
 
 const dateLabel = (value?: number | null) => {
   if (!value) return 'Does not expire'
@@ -61,6 +67,7 @@ export default function GitHubIntegrationPanel() {
   const [pollAfter, setPollAfter] = useState(5)
   const [repositories, setRepositories] = useState<GitHubRepository[]>([])
   const [hasMore, setHasMore] = useState(false)
+  const [repositoryPage, setRepositoryPage] = useState(0)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -79,14 +86,17 @@ export default function GitHubIntegrationPanel() {
     return () => { live = false }
   }, [])
 
-  const loadRepositories = useCallback(async () => {
+  const loadRepositories = useCallback(async (page = 1, append = false) => {
     setBusy('repositories')
     setError('')
     try {
-      const result = await rama<RepositoryResponse>('/api/integrations/github/repositories')
-      setRepositories(result.repositories ?? [])
+      const result = await rama<RepositoryResponse>(`/api/integrations/github/repositories?page=${page}`)
+      setRepositories(current => append
+        ? [...current, ...(result.repositories ?? [])]
+        : (result.repositories ?? []))
       setHasMore(Boolean(result.has_more))
-      setNotice('Loaded ' + result.count + ' repositories' + (result.has_more ? ' (more are available on GitHub)' : '') + '.')
+      setRepositoryPage(result.page || page)
+      setNotice(`Loaded ${result.count} repositories from page ${result.page || page}${result.has_more ? '; more are available.' : '.'}`)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -99,6 +109,8 @@ export default function GitHubIntegrationPanel() {
     setError('')
     setNotice('')
     setRepositories([])
+    setHasMore(false)
+    setRepositoryPage(0)
     try {
       const flow = await rama<DeviceFlow>('/api/integrations/github/device/start', { body: {} })
       setAttempt(flow)
@@ -157,6 +169,7 @@ export default function GitHubIntegrationPanel() {
       await rama('/api/integrations/github/connection', { method: 'DELETE' })
       setRepositories([])
       setHasMore(false)
+      setRepositoryPage(0)
       await refreshStatus()
       setNotice('GitHub disconnected from Rama. Use GitHub settings to revoke the OAuth grant itself.')
     } catch (err) {
@@ -206,15 +219,44 @@ export default function GitHubIntegrationPanel() {
             </button>
           </div>
           {repositories.length > 0 && (
-            <div className="github-repository-list">
-              {repositories.map(repo => (
-                <a className="github-repository-row" key={repo.id} href={repo.html_url} target="_blank" rel="noreferrer noopener">
-                  <span><strong>{repo.full_name}</strong><small>{repo.description || (repo.private ? 'Private repository' : 'Public repository')}</small></span>
-                  <span className="github-repository-branch">{repo.default_branch || '—'}</span>
-                </a>
-              ))}
-              {hasMore && <p className="row-desc">Showing the most recently updated 100 repositories. More are available through the GitHub API.</p>}
-            </div>
+            <>
+              <div className="github-repository-list">
+                {repositories.map(repo => {
+                  const access = getGitHubRepositoryAccess(repo.permissions)
+                  return (
+                    <a className="github-repository-row" key={repo.id} href={repo.html_url} target="_blank" rel="noreferrer noopener">
+                      <span>
+                        <strong>{repo.full_name}</strong>
+                        <small>{repo.description || (repo.private ? 'Private repository' : 'Public repository')}</small>
+                      </span>
+                      <span className="github-repository-meta">
+                        <small className="github-repository-branch">{repo.default_branch || 'No default branch'}</small>
+                        <small
+                          className={`github-repository-access github-repository-access--${access.level}`}
+                          title={access.description}
+                          aria-label={`GitHub access: ${access.label}`}
+                        >
+                          {access.label}
+                        </small>
+                      </span>
+                    </a>
+                  )
+                })}
+              </div>
+              {hasMore && (
+                <div className="github-repository-more">
+                  <span className="row-desc">Showing {repositories.length} repositories. Load the next page to continue.</span>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => void loadRepositories(repositoryPage + 1, true)}
+                    disabled={!!busy}
+                  >
+                    {busy === 'repositories' ? 'Loading…' : 'Load next 100 repositories'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
           <p className="row-desc">Granted scopes: {(account.scopes ?? []).join(', ') || 'not reported'}. Refresh-token expiry: {dateLabel(account.refresh_expires_at)}.</p>
         </>
