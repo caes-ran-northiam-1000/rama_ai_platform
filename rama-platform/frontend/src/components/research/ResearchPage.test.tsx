@@ -144,3 +144,68 @@ describe('ResearchPage', () => {
     await waitFor(() => expect(mocks.missions.get).toHaveBeenCalledWith('m1'))
   })
 })
+
+
+describe('ResearchPage advisory verification', () => {
+  it('shows claim-level WP-17 checks with explicit heuristic and non-proof wording', async () => {
+    const mission = {
+      id: 'mission-verification',
+      mission_id: 'mission-verification',
+      title: 'Advisory review mission',
+      question: 'What did the trial report?',
+      status: 'completed',
+      result: {
+        report: 'Research summary.',
+        citations: [],
+        verification: {
+          status: 'completed',
+          method: 'v5.rule_based_v1',
+          advisory_only: true,
+          uncertainty: {
+            level: 'elevated',
+            contested_claims: 1,
+            unsupported_claims: 0,
+            uncited_claims: 0,
+            invented_citations: 0,
+          },
+          claims: [{
+            claim_id: 'C-01',
+            text: 'The reported trial reduced symptoms.',
+            material: true,
+            verdict: 'contested',
+            covered: true,
+            cited_ids: ['S1'],
+            relations: [
+              { source_id: 'S1', relation: 'SUPPORTS', coverage: 0.75 },
+              { source_id: 'S2', relation: 'CONTRADICTS', coverage: 0.75 },
+            ],
+          }],
+        },
+      },
+    }
+    mocks.missions.list.mockResolvedValue({
+      ok: true, value: { missions: [mission] },
+    })
+    mocks.missions.get.mockResolvedValue({
+      ok: true, value: { mission },
+    })
+    mocks.missions.approvals.mockResolvedValue({
+      ok: true, value: { approvals: [] },
+    })
+
+    render(<ResearchPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Advisory review mission/ }))
+
+    expect(await screen.findByText(/Advisory verification — uncertainty: elevated/))
+      .toBeVisible()
+    expect(screen.getByText(/do not establish truth and never alter the answer text/))
+      .toBeVisible()
+
+    fireEvent.click(screen.getByText('Review claim-level checks (1)'))
+    expect(screen.getByText('The reported trial reduced symptoms.')).toBeVisible()
+    expect(screen.getByText('Citation markers: S1')).toBeVisible()
+    expect(screen.getByText('supports — source S1 · 75% lexical term overlap')).toBeVisible()
+    expect(screen.getByText('contradicts — source S2 · 75% lexical term overlap')).toBeVisible()
+    expect(screen.getByText(/not an independent semantic verification/)).toBeVisible()
+  })
+})
