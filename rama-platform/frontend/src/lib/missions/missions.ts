@@ -107,6 +107,7 @@ export interface CapabilityItem {
   description: string
   capabilities: string[]
   available: boolean
+  availability_reason?: 'no_available_agent' | 'implementation_missing' | null
 }
 
 export interface MissionCreateInput {
