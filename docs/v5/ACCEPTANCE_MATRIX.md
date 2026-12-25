@@ -19,7 +19,7 @@ proof test file(s) pass in a subprocess.
 
 Status vocabulary follows `RAMA_V5_INTEGRATION_ACCEPTANCE_FRAMEWORK.md`:
 **integrated** = flag-gated surface live and proof suite green;
-**library** = proven module layer with no dedicated HTTP surface yet.
+**library** = proven module layer with no dedicated HTTP surface yet. A capability may still be integrated through another flag-gated product flow when its wiring and end-to-end result are covered by proof tests.
 
 | Check ID | Capability | WP | Module(s) | Flag(s) — all default OFF | Endpoint / wiring | Proof test(s) | Status |
 |---|---|---|---|---|---|---|---|
@@ -29,7 +29,7 @@ Status vocabulary follows `RAMA_V5_INTEGRATION_ACCEPTANCE_FRAMEWORK.md`:
 | `wp14-source-parse` | V5 parse pipeline — normalize/structure + provenance sidecar | WP-14 | `v5.parse.*` | `v5.intake_index`, `v5.knowledge_index` | runs inside intake `index` action; provenance → `v5_parse.sqlite3` | `tests/test_v5_wp14_parse.py` | integrated |
 | `wp15-knowledge-index` | V5 knowledge index service — source lifecycle + citation-ready retrieval adapter | WP-15 | `v5.index_service` | `v5.knowledge_index`, `v5.citations` | consumed by citations resolver + intake index | `tests/test_v5_wp15.py` | integrated |
 | `wp16-claim-evidence` | Claim ledger + claim↔evidence links (research domain) | WP-16 | `v5.evidence.claims` | `v5.claim_evidence` | `/api/v5/claims*`, `/api/v5/evidence-links*` | `tests/test_v5_wp16.py` | integrated |
-| `wp17-evidence-verification` | Claim-level citation verification, contradiction detection, uncertainty (advisory) | WP-17 | `v5.verification` | `v5.evidence_verification` | advisory library; no dedicated endpoint yet | `tests/test_v5_wp17.py` | library |
+| `wp17-evidence-verification` | Claim-level citation verification, contradiction detection, uncertainty (advisory) | WP-17 | `v5.verification` | `v5.evidence_verification` | advisory report attached to V5 research mission results when enabled; no standalone verification endpoint | `tests/test_v5_wp17.py`, `tests/test_v5_verification_wiring.py` | integrated |
 | `wp18-research-missions` | Durable research missions — plan→retrieve→extract→synthesize→verify over V4 engine + approval-gated actions | WP-18 | `v5.research.*` | `v5.research_missions` | `/api/v5/research/missions*` (runs via `v5.research_run` job when `sydney_jobs_v1` on) | `tests/test_v5_wp18.py`, `test_v5_p2_research_ledger.py`, `test_v5_p2_research_wire.py`, `test_v5_p3_mission_bridge.py` | integrated |
 | `wp19-shelf-notes` | Personal Shelf Notes — versioned notes, tags, promotion | WP-19 | `v5.shelf_notes` | `v5.shelf_notes` | `/api/v5/shelf/notes*` | `tests/test_v5_wp19.py` | integrated |
 | `wp20-context-memory` | Scoped personal context — explicit-vs-inferred authority, confirmation gating, supersession | WP-20 | `v5.context.*` | `v5.context_memory` (security-sensitive) | `/api/v5/context/items*`, `/api/v5/context/retrieve` | `tests/test_v5_wp20.py` | integrated |
