@@ -323,6 +323,7 @@ def test_list_and_detail_endpoints(tmp_path):
 def test_member_discovery_preserves_auth_then_hides_flag_off_surface(tmp_path):
     with _client(tmp_path, enabled=False) as c:
         assert c.get("/api/v5/agents/discovery").status_code == 401
+        register(c, "agent-discovery-off-bootstrap-admin")
         user = register(c, "agent-discovery-off")
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 404, response.text
