@@ -1281,27 +1281,74 @@ export default function ResearchPage() {
             </>}
           </>}
           {(() => {
-            // WP-17 advisory verification block (v5.evidence_verification).
+            // WP-17 is explicitly advisory: these lexical checks describe
+            // overlap/polarity signals, never semantic entailment or truth.
             const verification = result?.verification as
               Record<string, unknown> | undefined
             if (!verification) return null
             if (verification.status === 'disabled')
               return <p className="muted" style={{ fontSize: 12 }}>
                 Advisory answer verification is disabled for this deployment.</p>
+            if (verification.status === 'error')
+              return <p className="muted" role="status" style={{ fontSize: 12 }}>
+                Advisory answer verification could not be completed. The answer was not changed.</p>
             if (verification.status !== 'completed') return null
             const u = (verification.uncertainty ?? {}) as Record<string, unknown>
+            const claims = Array.isArray(verification.claims)
+              ? verification.claims as Record<string, unknown>[] : []
             const num = (k: string) => typeof u[k] === 'number' ? u[k] : 0
-            return <div className="notice" role="status" style={{ fontSize: 12 }}>
-              Advisory verification — uncertainty:{' '}
-              <strong>{String(u.level ?? 'unknown')}</strong>
-              {' '}· contested {num('contested_claims')}
-              {' '}· unsupported {num('unsupported_claims')}
-              {' '}· uncited {num('uncited_claims')}
-              {' '}· invented citations {num('invented_citations')}
-              <div className="muted">
-                Rule-based annotations over the retrieved evidence — they
-                never alter the answer text.</div>
-            </div>
+            return <>
+              <div className="notice" role="status" style={{ fontSize: 12 }}>
+                Advisory verification — uncertainty:{' '}
+                <strong>{String(u.level ?? 'unknown')}</strong>
+                {' '}· contested {num('contested_claims')}
+                {' '}· unsupported {num('unsupported_claims')}
+                {' '}· uncited {num('uncited_claims')}
+                {' '}· invented citations {num('invented_citations')}
+                <div className="muted">
+                  Rule-based annotations over retrieved evidence. They do not
+                  establish truth and never alter the answer text.</div>
+              </div>
+              {claims.length > 0 && <details className="research-verification-details">
+                <summary>Review claim-level checks ({claims.length})</summary>
+                <ol className="research-verification-claims">
+                  {claims.map((claim, index) => {
+                    const claimId = String(claim.claim_id ?? `C-${index + 1}`)
+                    const verdict = String(claim.verdict ?? 'not assessed').replace(/_/g, ' ')
+                    const cited = Array.isArray(claim.cited_ids)
+                      ? claim.cited_ids.map(String) : []
+                    const relations = Array.isArray(claim.relations)
+                      ? claim.relations as Record<string, unknown>[] : []
+                    return <li key={claimId}>
+                      <div><strong>{verdict}</strong> <span className="muted mono">{claimId}</span></div>
+                      <p>{String(claim.text ?? 'Claim text unavailable.')}</p>
+                      <p className="muted">
+                        {cited.length ? `Citation markers: ${cited.join(', ')}` : 'No citation marker recorded.'}
+                      </p>
+                      {relations.length > 0 && <ul aria-label={`Evidence relationships for ${claimId}`}>
+                        {relations.slice(0, 4).map((relation, relationIndex) => {
+                          const kind = String(relation.relation ?? 'unclassified')
+                            .replace(/_/g, ' ').toLowerCase()
+                          const sourceId = String(relation.source_id ?? 'unknown source')
+                          const coverage = typeof relation.coverage === 'number' &&
+                            Number.isFinite(relation.coverage)
+                            ? ` · ${Math.round(relation.coverage * 100)}% lexical term overlap` : ''
+                          return <li key={`${claimId}-relation-${relationIndex}`}>
+                            {kind} — source {sourceId}{coverage}
+                          </li>
+                        })}
+                      </ul>}
+                      {relations.length > 4 && <p className="muted">
+                        Showing 4 of {relations.length} source relationships.</p>}
+                    </li>
+                  })}
+                </ol>
+                <p className="muted">
+                  These are bounded lexical overlap and polarity heuristics, not
+                  an independent semantic verification. Review the cited sources
+                  before relying on a claim.</p>
+              </details>}
+            </>
           })()}
           {selected.project_id && <section className="research-review">
             <h3 className="panel-title-sm">Project report review</h3>
