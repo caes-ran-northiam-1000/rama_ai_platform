@@ -83,7 +83,15 @@ def v5_agents_list(request: Request,
 
 
 def _member_verified(request: Request) -> Principal:
-    return require_verified(require_user(request))
+    """Apply the same auth → flag → verification order as the admin surface.
+
+    A disabled feature is consistently absent (404); only an enabled runtime
+    that cannot be composed is reported as unavailable (503).
+    """
+    principal = require_user(request)
+    if not flag_enabled(request.app.state.settings, AGENT_FLAG):
+        raise HTTPException(404, "Not Found.")
+    return require_verified(principal)
 
 
 @router.get("/api/v5/agents/discovery")
