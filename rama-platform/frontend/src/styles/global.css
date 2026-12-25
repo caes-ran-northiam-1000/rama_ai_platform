@@ -3427,8 +3427,15 @@ html { scroll-behavior: smooth; }
 .github-repository-row > span:first-child { display: grid; gap: 3px; min-width: 0; }
 .github-repository-row strong { overflow-wrap: anywhere; font-size: 0.88rem; }
 .github-repository-row small { color: var(--muted); font-size: 0.78rem; }
-.github-repository-branch { flex-shrink: 0; color: var(--muted); font-size: 0.75rem; }
+.github-repository-branch { color: var(--muted); font-size: 0.75rem; }
+.github-repository-meta { display: grid; justify-items: end; align-content: center; gap: 5px; flex-shrink: 0; }
+.github-repository-access { display: inline-flex; width: fit-content; align-items: center; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.68rem; font-weight: 650; line-height: 1.4; white-space: nowrap; }
+.github-repository-access--admin { color: var(--accent); border-color: var(--accent); }
+.github-repository-access--maintain, .github-repository-access--write { color: var(--text); }
+.github-repository-access--unknown { border-style: dashed; }
+.github-repository-more { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; }
 @media (max-width: 600px) {
   .github-integration .settings-section-tools { align-items: flex-start; flex-direction: column; }
   .github-repository-row { align-items: flex-start; flex-direction: column; }
+  .github-repository-meta { display: flex; align-items: center; justify-items: start; flex-wrap: wrap; }
 }
