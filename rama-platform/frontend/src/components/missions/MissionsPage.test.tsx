@@ -109,8 +109,12 @@ describe('MissionsPage', () => {
     render(<MissionsPage />)
     fireEvent.click(screen.getByRole('button', { name: '+ New mission' }))
     expect(await screen.findByText(/No runnable capability is currently available/)).toBeInTheDocument()
-    expect(screen.getByText(/not launchable because no production implementation is wired yet: engineering/))
-      .toBeInTheDocument()
+    expect(screen.getByText((_, element) =>
+      element?.classList.contains('notice') === true &&
+      element.textContent?.includes(
+        'not launchable because no production implementation is wired yet: engineering',
+      ) === true,
+    )).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review & launch' })).toBeDisabled()
   })
 
