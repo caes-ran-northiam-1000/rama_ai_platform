@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from ..data_paths import store_path
 import logging
+from threading import Lock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/api/v5/agent-catalog", tags=["v5-agents"])
 
 REGISTRY_FLAG = "v5.agent_registry"
 read_dep = require_scope("knowledge:read")
+_REGISTRY_INIT_LOCK = Lock()
 
 
 def _flag_on(request: Request) -> bool:
@@ -48,33 +50,44 @@ def require_registry(request: Request) -> None:
 
 def agent_registry(request: Request) -> AgentRegistry:
     """Cached, rehydrated AgentRegistry over the durable supervisor store."""
-    registry = getattr(request.app.state, "v5_agent_registry", None)
-    if registry is None:
-        store = SQLiteAgentStore(
-            store_path(request.app.state.settings.data_root, "v5", "v5_agents.sqlite3")
-        )
-        registry = AgentRegistry(
-            profile_sources=[iter_default_profiles],
-            store=store,
-        )
-        # Supervisor rows are the durable source of registration pins and
-        # health. Rebuild the process-local catalog on first request so a
-        # restart does not make persisted agents disappear from discovery.
-        for record in registry.supervisor.list_agents():
-            try:
-                registry.register_agent(
-                    record.agent_id,
-                    record.profile_key,
-                    **dict(record.metadata or {}),
-                )
-            except Exception as exc:  # noqa: BLE001 - stale profile fails closed
-                log.warning(
-                    "agent-catalog rehydration skipped %r: %s",
-                    record.agent_id, exc,
-                )
-        request.app.state.v5_agent_registry_store = store
-        request.app.state.v5_agent_registry = registry
-    return registry
+    state = request.app.state
+    # Sync routes can be entered from multiple worker threads. Serialize the
+    # first open so exactly one SQLite handle is cached and later closed.
+    with _REGISTRY_INIT_LOCK:
+        registry = getattr(state, "v5_agent_registry", None)
+        if registry is not None:
+            return registry
+        store: SQLiteAgentStore | None = None
+        try:
+            store = SQLiteAgentStore(
+                store_path(state.settings.data_root, "v5", "v5_agents.sqlite3")
+            )
+            registry = AgentRegistry(
+                profile_sources=[iter_default_profiles],
+                store=store,
+            )
+            # Supervisor rows are the durable source of registration pins
+            # and health. Rebuild the process-local catalog on first request
+            # so a restart does not make persisted agents disappear.
+            for record in registry.supervisor.list_agents():
+                try:
+                    registry.register_agent(
+                        record.agent_id,
+                        record.profile_key,
+                        **dict(record.metadata or {}),
+                    )
+                except Exception as exc:  # noqa: BLE001 - stale profile fails closed
+                    log.warning(
+                        "agent-catalog rehydration skipped %r: %s",
+                        record.agent_id, exc,
+                    )
+        except Exception:
+            if store is not None:
+                store.close()
+            raise
+        state.v5_agent_registry_store = store
+        state.v5_agent_registry = registry
+        return registry
 
 
 def _list_payload(registry: AgentRegistry) -> dict[str, Any]:
