@@ -78,12 +78,17 @@ class ForgeConnectionStore:
         """Return a safe, normalized token before it is placed in an HTTP header."""
         if not isinstance(token, str):
             raise RepositoryHubError("The access token must be text.")
+        # Check the raw value before trimming: str.strip() removes CR/LF,
+        # tabs and other edge controls, which would otherwise turn a malformed
+        # header credential into an apparently valid token.
+        if any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in token):
+            raise RepositoryHubError("The access token contains invalid control characters.")
         clean_token = token.strip()
         if (
             not 16 <= len(clean_token) <= 8192
-            or any(ord(char) < 32 or ord(char) == 127 for char in clean_token)
+            or any(ord(char) < 33 or ord(char) > 126 for char in clean_token)
         ):
-            raise RepositoryHubError("The access token is empty, too long or contains invalid control characters.")
+            raise RepositoryHubError("The access token is empty, too long or contains invalid header characters.")
         return clean_token
 
     def validate_base_url(self, provider: str, base_url: str | None) -> str:
