@@ -302,22 +302,31 @@ def _capability_profile(runtime: Any, ref: str) -> Any:
             422, f"unknown capability reference: {ref!r}") from exc
 
 
-def _available_agent_id(runtime: Any, profile: Any) -> str:
-    """First available registered agent bound to ``profile``.
-
-    Deterministic (catalog candidates are sorted by agent_id). Raises
-    422 when the capability exists but nothing can currently execute it —
-    never silently substitutes another capability.
-    """
+def _runnable_candidates(runtime: Any) -> list[Any]:
+    """Catalog candidates whose pinned profiles have a real implementation."""
     cat = getattr(runtime, "catalog", None)
-    if cat is None:
-        raise HTTPException(503, "Agent runtime unavailable.")
+    worker = getattr(runtime, "worker", None)
+    can_execute = getattr(worker, "can_execute", None)
+    if cat is None or not callable(can_execute):
+        return []
+    return [
+        candidate for candidate in cat.candidates(loads={})
+        if can_execute(candidate.agent_id, candidate.profile)
+    ]
+
+
+def _available_agent_id(runtime: Any, profile: Any) -> str:
+    """First registered, healthy agent with a runnable implementation.
+
+    A healthy registration alone is insufficient: unsupported agent types
+    must not be advertised or accepted for dispatch.
+    """
     key = profile.profile_key
-    for cand in cat.candidates(loads={}):
-        if cand.profile.profile_key == key:
-            return str(cand.agent_id)
+    for candidate in _runnable_candidates(runtime):
+        if candidate.profile.profile_key == key:
+            return str(candidate.agent_id)
     raise HTTPException(
-        422, f"capability {key!r} is currently unavailable")
+        422, f"capability {key!r} is currently unavailable or unimplemented")
 
 
 def _resolve_capability(request: Request, ref: str) -> tuple[str, Any]:
@@ -346,17 +355,30 @@ def v5_mission_capabilities(request: Request,
     cat = getattr(runtime, "catalog", None)
     if cat is None:
         raise HTTPException(503, "Agent runtime unavailable.")
-    available_keys = {
-        c.profile.profile_key for c in cat.candidates(loads={})}
+    healthy_candidates = cat.candidates(loads={})
+    runnable_keys = {
+        candidate.profile.profile_key
+        for candidate in _runnable_candidates(runtime)
+    }
+    healthy_keys = {
+        candidate.profile.profile_key for candidate in healthy_candidates
+    }
     items = []
     for prof in cat.list_profiles():
+        available = prof.profile_key in runnable_keys
+        reason = (
+            None if available
+            else "implementation_missing" if prof.profile_key in healthy_keys
+            else "no_available_agent"
+        )
         items.append({
             "ref": prof.profile_key,
             "agent_type": prof.agent_type,
             "version": prof.version,
             "description": prof.description,
             "capabilities": sorted(prof.capabilities),
-            "available": prof.profile_key in available_keys,
+            "available": available,
+            "availability_reason": reason,
         })
     return {"items": items, "schema_version": "v5.contracts/1"}
 
