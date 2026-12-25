@@ -6,7 +6,7 @@ permissions:
 
 on:
   push:
-    branches: [main, master, caes, "caes-*", "cathey_*", "1000"]
+    branches: [main, master, caes, "caes-*", "cathey_*", "1000", "further_development"]
   pull_request:
   schedule:
     # Nightly run so the e2e job (workflow_dispatch/schedule only) executes.
