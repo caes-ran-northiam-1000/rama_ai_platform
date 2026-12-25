@@ -269,23 +269,68 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         id="agents-runtime",
-        title="Agent runtime — catalog, profiles, routing, delegation, "
-              "handoff, supervisor leases/quarantine",
+        title="Integrated agent runtime — catalog, profiles, real worker "
+              "implementations, mission dispatch, member-safe discovery",
         wp="spine",
-        modules=("rama_server.v5.agents", "rama_server.v5.agents.catalog",
-                 "rama_server.v5.agents.context", "rama_server.v5.agents.delegation",
-                 "rama_server.v5.agents.events", "rama_server.v5.agents.handoff",
-                 "rama_server.v5.agents.handoff_validation",
-                 "rama_server.v5.agents.profiles", "rama_server.v5.agents.routing",
-                 "rama_server.v5.agents.supervisor", "rama_server.v5.agents.worker"),
-        # Library layer: the ToolGateway dispatch seam (v5.tools.gateway)
-        # satisfies the worker port; no dedicated HTTP surface yet.
-        wiring=(("backend/rama_server/v5/tools/gateway.py",
-                 ("v5.agents.worker", "ToolGateway")),),
-        proofs=("tests/agents", "tests/test_v4_agent_run_security.py"),
-        status="library",
-        notes="Supervisor/worker contracts proven by tests/agents; integration "
-              "into mission runs rides the execution spine.",
+        modules=(
+            "rama_server.v5.agents",
+            "rama_server.v5.agents.catalog",
+            "rama_server.v5.agents.composition",
+            "rama_server.v5.agents.context",
+            "rama_server.v5.agents.default_profiles",
+            "rama_server.v5.agents.delegation",
+            "rama_server.v5.agents.events",
+            "rama_server.v5.agents.handoff",
+            "rama_server.v5.agents.handoff_validation",
+            "rama_server.v5.agents.implementations",
+            "rama_server.v5.agents.profiles",
+            "rama_server.v5.agents.registry",
+            "rama_server.v5.agents.routing",
+            "rama_server.v5.agents.supervisor",
+            "rama_server.v5.agents.worker",
+            "rama_server.v5.execution.task_handler",
+            "rama_server.v5.tools.gateway",
+            "rama_server.routers.v5_agents",
+            "rama_server.routers.v5_agent_catalog",
+            "rama_server.routers.v5_missions",
+        ),
+        flags=(
+            "v5.resource_contracts",
+            "v5.agent_runtime",
+            "v5.agent_registry",
+            "v5.task_runtime_v2",
+        ),
+        wiring=(
+            ("backend/rama_server/app.py",
+             ("pipeline_implementations", "v5_agent_implementations")),
+            ("backend/rama_server/v5/agents/composition.py",
+             ("AgentWorkerAdapter", "worker_for_principal")),
+            ("backend/rama_server/v5/execution/task_handler.py",
+             ('bound_factory = _get(runtime, "worker_for_principal")',
+              "AgentWorkerAdapter")),
+            ("backend/rama_server/routers/v5_missions.py",
+             ("def v5_mission_capabilities", "_resolve_capability",
+              "v5.task_runtime_v2")),
+            ("backend/rama_server/routers/v5_agents.py",
+             ("def v5_agents_discovery", "require_agent_admin",
+              "AGENT_FLAG")),
+            ("backend/rama_server/routers/v5_agent_catalog.py",
+             ("require_registry_admin", "agent_registry")),
+        ),
+        proofs=(
+            "tests/agents",
+            "tests/test_v5_agent_registry.py",
+            "tests/test_v5_missions_p10_http.py",
+            "tests/test_v5_e2e_mission_agent.py",
+        ),
+        status="integrated",
+        notes="Production researcher/orchestrator implementations are bound "
+              "through the canonical task handler and principal-scoped worker. "
+              "Mission capability discovery rejects registered profiles with "
+              "no runnable implementation. Full inventory is admin-only; "
+              "member discovery returns a sanitized projection. Engineering "
+              "and validator profiles remain visible but unavailable until "
+              "their production execution adapters are implemented.",
     ),
     Capability(
         id="boundary-contracts",
