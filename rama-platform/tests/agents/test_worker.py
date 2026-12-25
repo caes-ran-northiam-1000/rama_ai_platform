@@ -165,6 +165,33 @@ def test_impl_resolution_by_agent_type_and_wildcard():
     assert wildcard.seen_context is not None
 
 
+def test_can_execute_checks_implementation_support_without_running_agent():
+    catalog = make_catalog()
+
+    class Provider:
+        def __call__(self, agent_id, profile):
+            if profile.agent_type != "researcher":
+                raise UnknownImplementationError(
+                    f"no implementation for {profile.agent_type}")
+            return EchoImpl(agent_id)
+
+    adapter = AgentWorkerAdapter(
+        catalog, tool_gateway=FakeGateway(), implementations=Provider())
+    researcher = catalog.get_profile(RESEARCHER.profile_key)
+    engineer = catalog.get_profile("engineering@1.0.0")
+
+    assert adapter.can_execute("agent-1", researcher) is True
+    assert adapter.can_execute("agent-1", engineer) is False
+
+
+def test_can_execute_rejects_non_runnable_factory_results():
+    catalog = make_catalog()
+    adapter = AgentWorkerAdapter(
+        catalog, tool_gateway=FakeGateway(), implementations={"agent-1": object()})
+
+    assert adapter.can_execute("agent-1", RESEARCHER) is False
+
+
 def test_unknown_agent_rejected():
     adapter = AgentWorkerAdapter(make_catalog(), tool_gateway=FakeGateway())
     with pytest.raises(WorkerError):
