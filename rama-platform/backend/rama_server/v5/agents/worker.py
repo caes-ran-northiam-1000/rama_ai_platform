@@ -229,12 +229,26 @@ class AgentWorkerAdapter:
                 or mapping.get(profile.agent_type)
                 or mapping.get("*")
             )
-        if impl is None or not hasattr(impl, "run"):
+        if impl is None or not callable(getattr(impl, "run", None)):
             raise UnknownImplementationError(
                 f"no AgentImplementation for agent {agent_id!r} "
                 f"(profile {profile.profile_key})"
             )
         return impl
+
+    def can_execute(self, agent_id: str, profile: AgentProfile) -> bool:
+        """Return whether this adapter can resolve a runnable implementation.
+
+        This is a read-only capability check: the factory may construct its
+        adapter, but the agent's run method is never called. Unsupported
+        profiles fail closed so discovery cannot promise work that dispatch
+        will reject later.
+        """
+        try:
+            self._resolve_implementation(agent_id, profile)
+        except UnknownImplementationError:
+            return False
+        return True
 
     def _resolve_profile(self, agent_id: str) -> tuple[Any, AgentProfile]:
         try:
