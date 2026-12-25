@@ -326,6 +326,8 @@ def test_member_discovery_preserves_auth_then_hides_flag_off_surface(tmp_path):
         user = register(c, "agent-discovery-off")
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 404, response.text
+        # The admin inventory follows the same flag-off posture before RBAC.
+        assert user.req("GET", "/api/v5/agents").status_code == 404
 
 
 def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch):
@@ -359,6 +361,9 @@ def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch
             lambda _state: runtime,
         )
 
+        # A verified ordinary member may discover safe profile data but
+        # cannot read the operational inventory endpoint.
+        assert user.req("GET", "/api/v5/agents").status_code == 403
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 200, response.text
         payload = response.json()
