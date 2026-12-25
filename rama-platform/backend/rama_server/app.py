@@ -185,6 +185,13 @@ def create_app(settings: Settings | None = None, *, load_model: bool = True, imp
                     _msvc.close()
                 except Exception:
                     pass
+            _registry_store = getattr(
+                app.state, "v5_agent_registry_store", None)
+            if _registry_store is not None:
+                try:
+                    _registry_store.close()
+                except Exception:
+                    log.exception("v5 agent registry store shutdown failed")
             _agent_rt = getattr(app.state, "v5_agent_runtime", None)
             if _agent_rt is not None and _agent_rt != "unset" \
                     and callable(getattr(_agent_rt, "close", None)):
