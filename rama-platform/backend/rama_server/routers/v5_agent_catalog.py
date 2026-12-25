@@ -119,9 +119,8 @@ def list_agents(request: Request,
 @router.get("/{agent_id}")
 def get_agent(agent_id: str,
               request: Request,
-              p: Principal = Depends(read_dep)) -> dict[str, Any]:
-    """One agent's unified view; 404 when unregistered."""
-    require_registry(request)
+              p: Principal = Depends(require_registry_admin)) -> dict[str, Any]:
+    """One agent's unified view; admin-only and 404 when unregistered."""
     registry = agent_registry(request)
     try:
         view = registry.agent_view(agent_id)
