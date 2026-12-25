@@ -332,6 +332,9 @@ def test_member_discovery_preserves_auth_then_hides_flag_off_surface(tmp_path):
 
 def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch):
     with _client(tmp_path, enabled=True) as c:
+        # The first registered account is the bootstrap administrator; use a
+        # second account to prove ordinary-member access stays read-only.
+        register(c, "agent-discovery-bootstrap-admin")
         user = register(c, "agent-discovery-on")
         runtime = SimpleNamespace(
             catalog=SimpleNamespace(
