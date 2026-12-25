@@ -31,7 +31,11 @@ def test_forge_headers_apply_provider_auth_schemes_and_validate_tokens():
         "too-short",
         "a" * 8193,
         "valid-token-with-newline\n",
+        "valid-token-with-carriage-return\r",
+        "valid-token-with-tab\t",
+        "valid-token-with-unit-separator\x1f",
         "valid-token-with-del\x7f",
+        "valid-token-with-c1-control\x85",
     ],
 )
 def test_forge_headers_reject_invalid_legacy_or_corrupted_tokens(token):
