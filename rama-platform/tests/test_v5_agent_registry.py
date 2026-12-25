@@ -369,6 +369,7 @@ def test_member_discovery_returns_only_safe_catalog_fields(tmp_path, monkeypatch
         # cannot read the operational inventory endpoint.
         assert user.req("GET", "/api/v5/agents").status_code == 403
         assert user.req("GET", "/api/v5/agent-catalog").status_code == 403
+        assert user.req("GET", "/api/v5/agent-catalog/worker-1").status_code == 403
         response = user.req("GET", "/api/v5/agents/discovery")
         assert response.status_code == 200, response.text
         payload = response.json()
