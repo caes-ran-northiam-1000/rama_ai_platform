@@ -196,10 +196,12 @@ describe('ResearchPage advisory verification', () => {
     render(<ResearchPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Advisory review mission/ }))
 
-    expect(await screen.findByText(/Advisory verification — uncertainty: elevated/))
-      .toBeVisible()
-    expect(screen.getByText(/do not establish truth and never alter the answer text/))
-      .toBeVisible()
+    expect(await screen.findByText((_, element) =>
+      element?.textContent?.includes('Advisory verification — uncertainty: elevated') ?? false,
+    )).toBeVisible()
+    expect(screen.getByText((_, element) =>
+      element?.textContent?.includes('do not establish truth and never alter the answer text') ?? false,
+    )).toBeVisible()
 
     fireEvent.click(screen.getByText('Review claim-level checks (1)'))
     expect(screen.getByText('The reported trial reduced symptoms.')).toBeVisible()
