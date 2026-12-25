@@ -11,14 +11,16 @@ Gating: ``v5.agent_runtime`` (v5 FlagRegistry; config section ``v5``, key
 ``Agent runtime unavailable`` — the capability is honestly absent, never
 faked.
 
-Authz: admin-only — agent ids, profile keys and health states are
-operational metadata (same posture as ``/api/v5/tasks``).
+Authz: the full operational inventory is admin-only. The separate
+member discovery projection omits metadata and gateway details; API keys
+must carry ``knowledge:read`` to access that read-only view.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..security import Principal, require_admin, require_user, require_verified
+from ..security import (Principal, require_admin, require_scope, require_user,
+                        require_verified)
 from ..v5.agents import composition
 from ..v5.agents.supervisor import AgentNotRegisteredError
 from ..v5.flags import flag_enabled
@@ -91,7 +93,7 @@ def _member_verified(request: Request) -> Principal:
     principal = require_user(request)
     if not flag_enabled(request.app.state.settings, AGENT_FLAG):
         raise HTTPException(404, "Not Found.")
-    return require_verified(principal)
+    return require_scope("knowledge:read")(require_verified(principal))
 
 
 @router.get("/api/v5/agents/discovery")
