@@ -48,7 +48,7 @@ def get_apps(
     Returns:
         List of app specification dictionaries
     """
-    desktop = Path.home() / "Desktop"
+    desktop = Path.home() / "Desktop" / "mariana"
     d = lambda name: str(desktop / name)                     # noqa: E731
     first_existing = lambda *c: next((str(p) for p in map(Path, c) if p.exists()), gui_py)  # noqa: E731
     apps = [
@@ -191,7 +191,7 @@ def get_apps(
                     "and task boards.",
             "kind": "app", "section": "Desktop",
             "cmd": [npm, "run", "launcher"],
-            "cwd": d("manas_notes_2026"),
+            "cwd": d("manas_notes_web_platform"),
         },
         {
             "key": "b2ran", "name": "B2ran", "glyph": "∑",
@@ -216,7 +216,7 @@ def get_apps(
             "desc": "Desktop book conversion workspace for EPUB and PDF extraction.",
             "kind": "app", "section": "Desktop",
             "cmd": [gui_py, "books_to_md_gui.py"],
-            "cwd": d("b2md"),
+            "cwd": d("B2md"),
             "process_pattern": re.escape("books_to_md_gui.py"),
         },
         {

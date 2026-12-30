@@ -170,15 +170,15 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   width: var(--sidebar-w); height: 100%;
   padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-height: 0;
 }
-.sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 6px; }
+.sidebar-head { display: flex; align-items: flex-start; justify-content: flex-start; gap: 8px; padding: 0 4px 0 6px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 640; letter-spacing: -0.02em; font-size: 16px; }
 .brand-mark {
   width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; letter-spacing: 0;
 }
 img.brand-mark { display: block; object-fit: contain; background: transparent; }
-.brand-home { width: 100%; justify-content: center; flex-direction: column; gap: 2px; }
-.brand-home img.brand-mark { width: 66px; height: 66px; flex: 0 0 66px; }
+.brand-home { width: auto; flex: 0 0 auto; justify-content: flex-start; flex-direction: row; gap: 0; }
+.brand-home img.brand-mark { width: 52px; height: 52px; flex: 0 0 52px; }
 .brand-caption { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1; letter-spacing: 0; }
 
 .nav { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; max-height: 45%; overflow-y: auto; min-height: 0; }
@@ -1151,7 +1151,7 @@ button:disabled { opacity: .48; }
 }
 .sidebar-inner { position: relative; padding: 8px 14px 14px; gap: 8px; }
 .sidebar-inner { min-height: 0; }
-.sidebar-head { min-height: 66px; padding: 0 5px; }
+.sidebar-head { min-height: 48px; padding: 0 5px; align-items: center; }
 .brand-home { display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 680; letter-spacing: -.045em; }
 .brand-mark { width: 27px; height: 27px; border-radius: 50%; font-size: 13px; font-weight: 700; box-shadow: none; }
 .brand-edition { margin-left: -5px; color: var(--muted); font-size: 13px; font-weight: 450; letter-spacing: -.015em; }
